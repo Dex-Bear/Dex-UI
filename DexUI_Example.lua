@@ -1,6 +1,6 @@
-local Library = loadstring(game:HttpGetAsync(""))() -- DexUI_Library.lua
-local BugReportManager = loadstring(game:HttpGetAsync(""))() -- Addons/DexUI_BugReport.lua
-local InterfaceManager = loadstring(game:HttpGetAsync(""))() -- Addons/DexUI_Interface.lua
+local Library = loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/DexUI_Library.lua"))()
+local BugReportManager = loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/Addons/DexUI_BugReport.lua"))()
+local InterfaceManager = loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/Addons/DexUI_Interface.lua"))()
 
 local Window = Library:CreateWindow{
 	Title = "Dex UI",

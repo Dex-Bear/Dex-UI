@@ -43,12 +43,12 @@ Dex UI/
 
 ## Quick Start (`loadstring`)
 
-Host this repository on GitHub (for example `<USERNAME>/Dex-UI` on branch `main`) and load the modular files just like Fluent:
+Load the modular files directly from [`Dex-Bear/Dex-UI`](https://github.com/Dex-Bear/Dex-UI) (branch `main`) just like Fluent:
 
 ```lua
-local Library = loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/<USERNAME>/Dex-UI/main/DexUI_Library.lua"))()
-local BugReportManager = loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/<USERNAME>/Dex-UI/main/Addons/DexUI_BugReport.lua"))()
-local InterfaceManager = loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/<USERNAME>/Dex-UI/main/Addons/DexUI_Interface.lua"))()
+local Library = loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/DexUI_Library.lua"))()
+local BugReportManager = loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/Addons/DexUI_BugReport.lua"))()
+local InterfaceManager = loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/Addons/DexUI_Interface.lua"))()
 
 local Window = Library:CreateWindow{
 	Title = "Dex UI",
@@ -95,7 +95,11 @@ Library:Notify{
 InterfaceManager:LoadAutoloadConfig()
 ```
 
-Run the full showcase right away with [`DexUI_Example.lua`](./DexUI_Example.lua).
+Run the full showcase right away with [`DexUI_Example.lua`](./DexUI_Example.lua):
+
+```lua
+loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/DexUI_Example.lua"))()
+```
 
 ---
 
