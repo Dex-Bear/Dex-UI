@@ -728,24 +728,6 @@ function Core.LoadCustomFigtree()
 end
 
 function Core.LoadFonts()
-	local ok, native = pcall(function()
-		return {
-			Regular = Font.new(
-				"rbxasset://fonts/families/Figtree.json",
-				Enum.FontWeight.Regular,
-				Enum.FontStyle.Normal
-			),
-			SemiBold = Font.new(
-				"rbxasset://fonts/families/Figtree.json",
-				Enum.FontWeight.SemiBold,
-				Enum.FontStyle.Normal
-			),
-		}
-	end)
-	if ok and native then
-		return native
-	end
-
 	local custom = Core.LoadCustomFigtree()
 	if custom and custom.Regular and custom.SemiBold then
 		return custom
