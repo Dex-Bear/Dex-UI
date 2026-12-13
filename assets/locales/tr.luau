@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "Arama sekmeleri, kontroller ve ayarlar...",
+	["No matching controls found"] = "Eşleşen kontrol bulunamadı",
+	["Jump"] = "Zıplamak",
+	["Enter"] = "Girmek",
+	["Esc"] = "Esc",
 	["Search"] = "Aramak",
 	["There's nothing here yet"] = "Burada henüz hiçbir şey yok",
 	["No matching options"] = "Eşleştirme seçeneği yok",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "{1}'e demir atıldı",
 	["__FMT_KEY_STATUS"] = "Plan: {1} • Süre: {2} • Kayıtlı Anahtar: {3}\nExecutor: {4} • Hesap: {5}",
 	["__FMT_OVERVIEW"] = "Dünya: {1} • Place ID: {2}\nPlan: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "Başarıyla yüklendi. Menüde geçiş yapmak için LeftControl'e basın veya kayan düğmeye tıklayın.",
 }

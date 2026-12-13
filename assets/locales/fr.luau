@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "Rechercher des onglets, des commandes et des paramètres...",
+	["No matching controls found"] = "Aucun contrôle correspondant trouvé",
+	["Jump"] = "Saut",
+	["Enter"] = "Entrer",
+	["Esc"] = "Échap",
 	["Search"] = "Rechercher",
 	["There's nothing here yet"] = "Il n'y a encore rien ici",
 	["No matching options"] = "Aucune option correspondante",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "Ancré à {1}",
 	["__FMT_KEY_STATUS"] = "Plan : {1} • Durée : {2} • Clé enregistrée : {3}\nExecutor : {4} • Compte : {5}",
 	["__FMT_OVERVIEW"] = "Monde : {1} • Place ID : {2}\nForfait : {3} • Executor : {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "Chargé avec succès. Appuyez sur LeftControl ou cliquez sur le bouton flottant pour basculer le menu.",
 }

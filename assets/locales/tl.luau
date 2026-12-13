@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "Maghanap ng mga tab, kontrol, at setting...",
+	["No matching controls found"] = "Walang nakitang tumutugmang kontrol",
+	["Jump"] = "Tumalon",
+	["Enter"] = "Pumasok",
+	["Esc"] = "Esc",
 	["Search"] = "Maghanap",
 	["There's nothing here yet"] = "Wala pa dito",
 	["No matching options"] = "Walang mga pagpipiliang tumutugma",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "Naka-angkla sa {1}",
 	["__FMT_KEY_STATUS"] = "Plano: {1} • Tagal: {2} • Naka-save na Key: {3}\nExecutor: {4} • Account: {5}",
 	["__FMT_OVERVIEW"] = "Mundo: {1} • Place ID: {2}\nPlano: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "Matagumpay na na-load. Pindutin ang LeftControl o i-click ang lumulutang na button upang i-toggle ang menu.",
 }

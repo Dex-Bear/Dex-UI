@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "탭, 컨트롤, 설정 검색...",
+	["No matching controls found"] = "일치하는 컨트롤이 없습니다.",
+	["Jump"] = "도약",
+	["Enter"] = "입력하다",
+	["Esc"] = "Esc",
 	["Search"] = "검색",
 	["There's nothing here yet"] = "아직 아무것도 없습니다",
 	["No matching options"] = "일치하는 옵션이 없습니다.",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "{1}에 정박됨",
 	["__FMT_KEY_STATUS"] = "계획: {1} • 기간: {2} • 저장된 키: {3}\nExecutor: {4} • 계정: {5}",
 	["__FMT_OVERVIEW"] = "월드: {1} • Place ID: {2}\n계획: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "성공적으로 로드되었습니다. 메뉴를 전환하려면 LeftControl을 누르거나 부동 버튼을 클릭하세요.",
 }

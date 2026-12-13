@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "Suchregisterkarten, Steuerelemente und Einstellungen ...",
+	["No matching controls found"] = "Keine passenden Steuerelemente gefunden",
+	["Jump"] = "Springen",
+	["Enter"] = "Eingeben",
+	["Esc"] = "Esc",
 	["Search"] = "Suchen",
 	["There's nothing here yet"] = "Hier ist noch nichts",
 	["No matching options"] = "Keine passenden Optionen",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "Verankert bei {1}",
 	["__FMT_KEY_STATUS"] = "Plan: {1} • Dauer: {2} • Gespeicherter Schlüssel: {3}\nExecutor: {4} • Account: {5}",
 	["__FMT_OVERVIEW"] = "World: {1} • Place ID: {2}\nPlan: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "Erfolgreich geladen. Drücken Sie die linke Strg-Taste oder klicken Sie auf die schwebende Schaltfläche, um das Menü umzuschalten.",
 }

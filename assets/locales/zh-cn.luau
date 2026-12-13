@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "搜索选项卡、控件和设置...",
+	["No matching controls found"] = "未找到匹配的控件",
+	["Jump"] = "跳",
+	["Enter"] = "进入",
+	["Esc"] = "Esc键",
 	["Search"] = "搜索",
 	["There's nothing here yet"] = "这里还什么都没有",
 	["No matching options"] = "没有匹配的选项",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "锚定于 {1}",
 	["__FMT_KEY_STATUS"] = "计划：{1} • 持续时间：{2} • 保存的密钥：{3}\nExecutor：{4} • 帐户：{5}",
 	["__FMT_OVERVIEW"] = "世界：{1} • Place ID：{2}\n计划：{3} • Executor：{4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "加载成功。按 LeftControl 或单击浮动按钮可切换菜单。",
 }

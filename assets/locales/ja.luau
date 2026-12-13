@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "タブ、コントロール、設定を検索...",
+	["No matching controls found"] = "一致するコントロールが見つかりません",
+	["Jump"] = "ジャンプ",
+	["Enter"] = "入力",
+	["Esc"] = "ESC",
 	["Search"] = "検索",
 	["There's nothing here yet"] = "ここにはまだ何もありません",
 	["No matching options"] = "一致するオプションはありません",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "{1} に固定されています",
 	["__FMT_KEY_STATUS"] = "プラン: {1} • 期間: {2} • 保存されたキー: {3}\nExecutor: {4} • アカウント: {5}",
 	["__FMT_OVERVIEW"] = "ワールド: {1} • Place ID: {2}\nプラン: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "正常にロードされました。 LeftControl を押すか、フローティング ボタンをクリックしてメニューを切り替えます。",
 }

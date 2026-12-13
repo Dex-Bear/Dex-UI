@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "البحث في علامات التبويب وعناصر التحكم والإعدادات...",
+	["No matching controls found"] = "لم يتم العثور على عناصر تحكم مطابقة",
+	["Jump"] = "القفز",
+	["Enter"] = "يدخل",
+	["Esc"] = "خروج",
 	["Search"] = "بحث",
 	["There's nothing here yet"] = "لا يوجد شيء هنا بعد",
 	["No matching options"] = "لا توجد خيارات مطابقة",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "الراسية في {1}",
 	["__FMT_KEY_STATUS"] = "الخطة: {1} • المدة: {2} • المفتاح المحفوظ: {3}\nExecutor: {4} • الحساب: {5}",
 	["__FMT_OVERVIEW"] = "العالم: {1} • Place ID: {2}\nالخطة: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "تم التحميل بنجاح. اضغط على LeftControl أو انقر فوق الزر العائم لتبديل القائمة.",
 }

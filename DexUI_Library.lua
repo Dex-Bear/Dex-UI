@@ -3907,6 +3907,13 @@ function Core.GetRoot()
 		end)
 	end
 
+	local staleOv = parent:FindFirstChild("DexUI_Overlay")
+	if staleOv then
+		pcall(function()
+			staleOv:Destroy()
+		end)
+	end
+
 	local screenGui = Instance.new("ScreenGui")
 	screenGui.Name = "DexUI"
 	screenGui.AutoLocalize = false
@@ -3930,7 +3937,56 @@ function Core.GetRoot()
 	return screenGui
 end
 
+function Core.GetOverlayRoot()
+	if DexUI._OverlayRoot and DexUI._OverlayRoot.Parent then
+		return DexUI._OverlayRoot
+	end
+	local parent = PlayerGui
+	if DexUI.UseHiddenGui then
+		local hidden = Core.hasFn("gethui")
+		if hidden then
+			local ok, container = pcall(hidden)
+			if ok and container then
+				parent = container
+			end
+		end
+	end
+	local stale = parent:FindFirstChild("DexUI_Overlay")
+	if stale then
+		pcall(function()
+			stale:Destroy()
+		end)
+	end
+	local ovGui = Instance.new("ScreenGui")
+	ovGui.Name = "DexUI_Overlay"
+	ovGui.AutoLocalize = false
+	ovGui.ResetOnSpawn = false
+	ovGui.IgnoreGuiInset = true
+	pcall(function()
+		ovGui.ScreenInsets = Enum.ScreenInsets.None
+	end)
+	ovGui.DisplayOrder = 10000
+	ovGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+	local ok = pcall(function()
+		ovGui.Parent = parent
+	end)
+	if not ok or not ovGui.Parent then
+		ovGui.Parent = PlayerGui
+	end
+	local protect = Core.hasFn("protect_gui") or Core.hasFn("protectgui")
+	if protect and ovGui.Parent ~= PlayerGui then
+		pcall(protect, ovGui)
+	end
+	DexUI._OverlayRoot = ovGui
+	if DexUI._OnOverlayCreated then
+		pcall(DexUI._OnOverlayCreated, ovGui)
+	end
+	return ovGui
+end
+
 DexUI._Root = Core.GetRoot()
+DexUI._OverlayRoot = Core.GetOverlayRoot()
 
 do
 	local Fn = {}
@@ -4016,11 +4072,16 @@ do
 		if DexUI.Config.FontName == "Figtree" and (DexUI.Config.TextSizeOffset or 0) == 0 then
 			return
 		end
-		DexUI._Vfx.FontConn = DexUI._Root.DescendantAdded:Connect(function(obj)
+		local onAdd
+		onAdd = function(obj)
 			if DexUI.Config.FontName ~= "Figtree" or (DexUI.Config.TextSizeOffset or 0) ~= 0 then
 				Fn.ApplyTypographyObj(obj)
 			end
-		end)
+		end
+		DexUI._Vfx.FontConn = DexUI._Root.DescendantAdded:Connect(onAdd)
+		if DexUI._OverlayRoot then
+			LibJanitor:Add(DexUI._OverlayRoot.DescendantAdded:Connect(onAdd))
+		end
 	end
 
 	local SIZE_ORDER = { "Mini", "Compact", "Standard", "Balanced", "Wide", "Large", "Cinematic" }
@@ -4410,7 +4471,9 @@ function Core.MakePopupBackdrop(onClose)
 	backdrop.AutoButtonColor = false
 	backdrop.BackgroundTransparency = 1
 	backdrop.BorderSizePixel = 0
-	backdrop.Size = UDim2.fromScale(1, 1)
+	backdrop.AnchorPoint = Vector2.new(0.5, 0.5)
+	backdrop.Position = UDim2.fromScale(0.5, 0.5)
+	backdrop.Size = UDim2.fromScale(4, 4)
 	backdrop.ZIndex = Z.Backdrop
 	backdrop.Parent = DexUI._Root
 	backdrop.InputBegan:Connect(function(input)
@@ -4422,6 +4485,41 @@ function Core.MakePopupBackdrop(onClose)
 		end
 	end)
 	return backdrop
+end
+
+function Core.MakeOverlayBackdrop(onClose)
+	local ovRoot = Core.GetOverlayRoot()
+	local backdrop = Instance.new("TextButton")
+	backdrop.Name = "OverlayBackdrop"
+	backdrop.Text = ""
+	backdrop.AutoButtonColor = false
+	backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
+	backdrop.BackgroundTransparency = 1
+	backdrop.BorderSizePixel = 0
+	backdrop.Position = UDim2.fromScale(0, 0)
+	backdrop.Size = UDim2.fromScale(1, 1)
+	backdrop.ZIndex = Z.Modal - 5
+	backdrop.Parent = ovRoot
+
+	local vig = Instance.new("ImageLabel")
+	vig.Name = "BackdropVignette"
+	vig.BackgroundTransparency = 1
+	vig.Size = UDim2.fromScale(1, 1)
+	vig.Image = ASSET_VIGNETTE
+	vig.ImageColor3 = Color3.new(0, 0, 0)
+	vig.ImageTransparency = 1
+	vig.ZIndex = Z.Modal - 4
+	vig.Parent = backdrop
+
+	backdrop.InputBegan:Connect(function(input)
+		if
+			input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			onClose()
+		end
+	end)
+	return backdrop, vig
 end
 
 LibJanitor:Add(UserInputService.InputBegan:Connect(function(input, gameProcessed)
@@ -5243,6 +5341,220 @@ function Core.ComputeDialogCenter(anchorFrame)
 	return cx, cy
 end
 
+function Core.ComputeOverlayCenter(anchorFrame, halfW, halfH)
+	local ov = Core.GetOverlayRoot()
+	local ovSize = (ov and ov.AbsoluteSize.X > 0) and ov.AbsoluteSize or Core.ViewportSize()
+	local ovOrigin = (ov and ov.AbsolutePosition) or Vector2.zero
+	local s = Core.GetUIScale()
+	local padW = math.min((halfW or 180) * s + 16, math.max(120, ovSize.X * 0.45))
+	local padH = math.min((halfH or 130) * s + 16, math.max(90, ovSize.Y * 0.45))
+	if anchorFrame and anchorFrame.Parent and anchorFrame.Visible and anchorFrame.AbsoluteSize.X > 0 then
+		local absCenter = anchorFrame.AbsolutePosition + anchorFrame.AbsoluteSize * 0.5 - ovOrigin
+		local cx = Core.SafeClamp(absCenter.X, padW, math.max(padW, ovSize.X - padW))
+		local cy = Core.SafeClamp(absCenter.Y, padH, math.max(padH, ovSize.Y - padH))
+		return math.round(cx), math.round(cy)
+	end
+	return math.round(ovSize.X * 0.5), math.round(ovSize.Y * 0.5)
+end
+
+function Core.BuildDialogShell(anchorFrame, widthPx, danger, iconName, titleText, jan)
+	local ovRoot = Core.GetOverlayRoot()
+	local baseScale = Core.GetUIScale()
+	local maxFit = math.floor(math.max(260, ((ovRoot and ovRoot.AbsoluteSize.X > 0 and ovRoot.AbsoluteSize.X or Core.ViewportSize().X) / baseScale) - 32))
+	local cardW = math.min(widthPx or 350, maxFit)
+	local tintColor = danger and DexUI.Theme.Danger or DexUI.Theme.Accent
+
+	local wrap = Instance.new("Frame")
+	wrap.Name = "DialogWrap"
+	wrap.BackgroundTransparency = 1
+	wrap.BorderSizePixel = 0
+	wrap.AnchorPoint = Vector2.new(0.5, 0.5)
+	local cx, cy = Core.ComputeOverlayCenter(anchorFrame, cardW * 0.5, 120)
+	wrap.Position = UDim2.fromOffset(cx, cy)
+	wrap.AutomaticSize = Enum.AutomaticSize.Y
+	wrap.Size = UDim2.new(0, cardW, 0, 0)
+	wrap.ZIndex = Z.ModalTop
+	wrap.Parent = ovRoot
+
+	local scale = Instance.new("UIScale")
+	scale.Scale = baseScale * 0.92
+	scale.Parent = wrap
+
+	local shadow = Instance.new("ImageLabel")
+	shadow.Name = "DialogShadow"
+	shadow.BackgroundTransparency = 1
+	shadow.Image = ASSET_SHADOW
+	shadow.ImageColor3 = Color3.new(0, 0, 0)
+	shadow.ImageTransparency = 1
+	shadow.ScaleType = Enum.ScaleType.Slice
+	shadow.SliceCenter = Rect.new(49, 49, 450, 450)
+	shadow.AnchorPoint = Vector2.new(0.5, 0.5)
+	shadow.Position = UDim2.fromScale(0.5, 0.5)
+	shadow.Size = UDim2.new(1, 44, 1, 44)
+	shadow.ZIndex = Z.ModalTop - 1
+	shadow.Parent = wrap
+
+	local dialog = Instance.new("Frame")
+	dialog.Name = "DialogCard"
+	dialog.BackgroundColor3 = DexUI.Theme.Background:Lerp(DexUI.Theme.Surface, 0.34)
+	dialog.BackgroundTransparency = 1
+	dialog.BorderSizePixel = 0
+	dialog.Active = true
+	dialog.ClipsDescendants = true
+	dialog.AutomaticSize = Enum.AutomaticSize.Y
+	dialog.Size = UDim2.new(1, 0, 0, 0)
+	dialog.ZIndex = Z.ModalTop
+	dialog.Parent = wrap
+	Core.Corner(dialog, 16)
+	local dialogStroke = Core.Stroke(dialog, tintColor, 1.25, 1)
+
+	local topRim = Instance.new("Frame")
+	topRim.Name = "AccentRim"
+	topRim.BackgroundColor3 = tintColor
+	topRim.BackgroundTransparency = 1
+	topRim.BorderSizePixel = 0
+	topRim.Position = UDim2.new(0, 24, 0, 0)
+	topRim.Size = UDim2.new(1, -48, 0, 2)
+	topRim.ZIndex = Z.ModalTop + 3
+	topRim.Parent = dialog
+	Core.Corner(topRim, 1)
+	local rimGrad = Instance.new("UIGradient")
+	rimGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.25, 0.2),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(0.75, 0.2),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	rimGrad.Parent = topRim
+
+	local body = Instance.new("Frame")
+	body.Name = "Body"
+	body.BackgroundTransparency = 1
+	body.AutomaticSize = Enum.AutomaticSize.Y
+	body.Size = UDim2.new(1, 0, 0, 0)
+	body.ZIndex = Z.ModalTop + 1
+	body.Parent = dialog
+
+	local padding = Instance.new("UIPadding")
+	padding.PaddingTop = UDim.new(0, 20)
+	padding.PaddingBottom = UDim.new(0, 18)
+	padding.PaddingLeft = UDim.new(0, 20)
+	padding.PaddingRight = UDim.new(0, 20)
+	padding.Parent = body
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 11)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = body
+
+	local headerRow = Instance.new("Frame")
+	headerRow.BackgroundTransparency = 1
+	headerRow.AutomaticSize = Enum.AutomaticSize.Y
+	headerRow.Size = UDim2.new(1, 0, 0, 32)
+	headerRow.LayoutOrder = 1
+	headerRow.ZIndex = Z.ModalTop + 1
+	headerRow.Parent = body
+
+	local iconBox = Instance.new("Frame")
+	iconBox.BackgroundColor3 = tintColor
+	iconBox.BackgroundTransparency = 1
+	iconBox.BorderSizePixel = 0
+	iconBox.Size = UDim2.fromOffset(32, 32)
+	iconBox.AnchorPoint = Vector2.new(0, 0.5)
+	iconBox.Position = UDim2.new(0, 0, 0.5, 0)
+	iconBox.ZIndex = Z.ModalTop + 2
+	iconBox.Parent = headerRow
+	Core.Corner(iconBox, 9)
+	local iconStroke = Core.Stroke(iconBox, tintColor, 1, 1)
+
+	local iconImg = Instance.new("ImageLabel")
+	iconImg.BackgroundTransparency = 1
+	iconImg.Image = Core.ResolveIcon(iconName or (danger and "triangle-alert" or "circle-help"))
+	iconImg.ImageColor3 = tintColor
+	iconImg.ImageTransparency = 1
+	iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
+	iconImg.Position = UDim2.fromScale(0.5, 0.5)
+	iconImg.Size = UDim2.fromOffset(16, 16)
+	iconImg.ZIndex = Z.ModalTop + 3
+	iconImg.Parent = iconBox
+
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.FontFace = DexUI.Theme.Font
+	titleLabel.Text = titleText
+	titleLabel.TextColor3 = danger and DexUI.Theme.Danger or DexUI.Theme.Text
+	titleLabel.TextTransparency = 1
+	titleLabel.TextSize = 17
+	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	titleLabel.TextYAlignment = Enum.TextYAlignment.Center
+	titleLabel.TextWrapped = true
+	titleLabel.AutomaticSize = Enum.AutomaticSize.Y
+	titleLabel.Position = UDim2.new(0, 42, 0, 0)
+	titleLabel.Size = UDim2.new(1, -42, 0, 32)
+	titleLabel.ZIndex = Z.ModalTop + 2
+	titleLabel.Parent = headerRow
+
+	return {
+		Wrap = wrap,
+		Scale = scale,
+		BaseScale = baseScale,
+		Shadow = shadow,
+		Dialog = dialog,
+		Stroke = dialogStroke,
+		TopRim = topRim,
+		Body = body,
+		IconBox = iconBox,
+		IconStroke = iconStroke,
+		IconImg = iconImg,
+		TitleLabel = titleLabel,
+		TintColor = tintColor,
+	}
+end
+
+function Core.MakeDialogButton(buttonsRow, jan, text_, order, filled, danger)
+	local accentFill = danger and DexUI.Theme.Danger or DexUI.Theme.Accent
+	local btnBg = filled and accentFill or DexUI.Theme.Surface
+	local baseAlpha = filled and 0.1 or 0.25
+	local hoverAlpha = filled and 0 or 0.08
+	local strokeTint = filled and accentFill or Color3.new(1, 1, 1)
+	local baseStrokeAlpha = filled and 0.4 or 0.78
+
+	local btn = Instance.new("TextButton")
+	btn.Text = ""
+	btn.AutoButtonColor = false
+	btn.BackgroundColor3 = btnBg
+	btn.BackgroundTransparency = baseAlpha
+	btn.BorderSizePixel = 0
+	btn.Size = UDim2.new(0.5, -4, 1, 0)
+	btn.LayoutOrder = order
+	btn.ZIndex = Z.ModalTop + 2
+	btn.Parent = buttonsRow
+	Core.Corner(btn, 10)
+	local btnStroke = Core.Stroke(btn, strokeTint, 1, baseStrokeAlpha)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.BackgroundTransparency = 1
+	lbl.FontFace = DexUI.Theme.Font
+	lbl.Text = text_
+	lbl.TextColor3 = filled and Color3.new(1, 1, 1) or DexUI.Theme.Text
+	lbl.TextSize = 14
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.ZIndex = Z.ModalTop + 3
+	lbl.Parent = btn
+
+	jan:Add(btn.MouseEnter:Connect(function()
+		Core.Tween(btn, { BackgroundTransparency = hoverAlpha }, 0.12)
+		Core.Tween(btnStroke, { Transparency = math.max(baseStrokeAlpha - 0.22, 0.1) }, 0.12)
+	end))
+	jan:Add(btn.MouseLeave:Connect(function()
+		Core.Tween(btn, { BackgroundTransparency = baseAlpha }, 0.12)
+		Core.Tween(btnStroke, { Transparency = baseStrokeAlpha }, 0.12)
+	end))
+
+	return btn
+end
+
 function DexUI:Confirm(opts)
 	local Fn = {}
 	opts = opts or {}
@@ -5256,71 +5568,13 @@ function DexUI:Confirm(opts)
 		anchorFrame = anchorFrame._gui
 	end
 
-	local root = DexUI._Root
 	local jan = Janitor.new()
-
-	local backdrop = Instance.new("TextButton")
-	backdrop.Name = "ConfirmBackdrop"
-	backdrop.Text = ""
-	backdrop.AutoButtonColor = false
-	backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
-	backdrop.BackgroundTransparency = 1
-	backdrop.BorderSizePixel = 0
-	backdrop.Size = UDim2.fromScale(1, 1)
-	backdrop.ZIndex = Z.Modal
-	backdrop.Parent = root
-
-	local dialog = Instance.new("Frame")
-	dialog.Name = "ConfirmDialog"
-	dialog.AnchorPoint = Vector2.new(0.5, 0.5)
-	do
-		local cx, cy = Core.ComputeDialogCenter(anchorFrame)
-		local s = Core.GetUIScale()
-		dialog.Position = UDim2.fromOffset(math.round(cx / s), math.round(cy / s))
-	end
-	dialog.BackgroundColor3 = DexUI.Theme.Background:Lerp(DexUI.Theme.Surface, 0.55)
-	dialog.BackgroundTransparency = 1
-	dialog.BorderSizePixel = 0
-	dialog.Active = true
-	dialog.ClipsDescendants = true
-	dialog.AutomaticSize = Enum.AutomaticSize.Y
-	dialog.Size = UDim2.new(0, 340, 0, 0)
-	dialog.ZIndex = Z.ModalTop
-	dialog.Parent = backdrop
-	Core.Corner(dialog, 16)
-	local dialogStroke = Core.Stroke(dialog, danger and DexUI.Theme.Danger or DexUI.Theme.Accent, 1.2, 1)
-
-
-	local scale = Instance.new("UIScale")
-	scale.Scale = 0.9
-	scale.Parent = dialog
-
-	local padding = Instance.new("UIPadding")
-	padding.PaddingTop = UDim.new(0, 20)
-	padding.PaddingBottom = UDim.new(0, 18)
-	padding.PaddingLeft = UDim.new(0, 20)
-	padding.PaddingRight = UDim.new(0, 20)
-	padding.Parent = dialog
-
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 10)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = dialog
-
-	local titleLabel = Instance.new("TextLabel")
-	titleLabel.BackgroundTransparency = 1
-	titleLabel.FontFace = DexUI.Theme.Font
-	titleLabel.Text = title
-	titleLabel.TextColor3 = danger and DexUI.Theme.Danger or DexUI.Theme.Text
-	titleLabel.TextTransparency = 1
-	titleLabel.TextSize = 18
-	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	titleLabel.TextWrapped = true
-	titleLabel.AutomaticSize = Enum.AutomaticSize.Y
-	titleLabel.Size = UDim2.new(1, 0, 0, 20)
-	titleLabel.LayoutOrder = 1
-	titleLabel.ZIndex = Z.ModalTop + 1
-	titleLabel.Parent = dialog
+	local closed = false
+	local backdrop, vig
+	local shell = Core.BuildDialogShell(anchorFrame, 356, danger, danger and "triangle-alert" or "circle-help", title, jan)
+	backdrop, vig = Core.MakeOverlayBackdrop(function()
+		Fn.close(false)
+	end)
 
 	local textLabel
 	if text ~= "" then
@@ -5331,23 +5585,23 @@ function DexUI:Confirm(opts)
 		textLabel.TextColor3 = DexUI.Theme.TextDim
 		Core.Role(textLabel, "TextDim")
 		textLabel.TextTransparency = 1
-		textLabel.TextSize = 14
+		textLabel.TextSize = 13.5
 		textLabel.TextWrapped = true
 		textLabel.TextXAlignment = Enum.TextXAlignment.Left
-		textLabel.LineHeight = 1.25
+		textLabel.LineHeight = 1.28
 		textLabel.AutomaticSize = Enum.AutomaticSize.Y
 		textLabel.Size = UDim2.new(1, 0, 0, 14)
 		textLabel.LayoutOrder = 2
 		textLabel.ZIndex = Z.ModalTop + 1
-		textLabel.Parent = dialog
+		textLabel.Parent = shell.Body
 	end
 
 	local buttonsRow = Instance.new("Frame")
 	buttonsRow.BackgroundTransparency = 1
-	buttonsRow.Size = UDim2.new(1, 0, 0, 38)
+	buttonsRow.Size = UDim2.new(1, 0, 0, 40)
 	buttonsRow.LayoutOrder = 3
 	buttonsRow.ZIndex = Z.ModalTop + 1
-	buttonsRow.Parent = dialog
+	buttonsRow.Parent = shell.Body
 
 	local rowPad = Instance.new("UIPadding")
 	rowPad.PaddingTop = UDim.new(0, 6)
@@ -5359,70 +5613,37 @@ function DexUI:Confirm(opts)
 	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	rowLayout.Parent = buttonsRow
 
-	function Fn.makeButton(text_, order, filled)
-		local tint = (filled and danger) and DexUI.Theme.Danger or Color3.new(1, 1, 1)
+	local cancelBtn = Core.MakeDialogButton(buttonsRow, jan, cancelText, 1, false, danger)
+	local confirmBtn = Core.MakeDialogButton(buttonsRow, jan, confirmText, 2, true, danger)
 
-		local btn = Instance.new("TextButton")
-		btn.Text = ""
-		btn.AutoButtonColor = false
-		btn.BackgroundColor3 = tint
-		btn.BackgroundTransparency = filled and (danger and 0.55 or 0.82) or 1
-		btn.BorderSizePixel = 0
-		btn.Size = UDim2.new(0.5, -4, 1, 0)
-		btn.LayoutOrder = order
-		btn.ZIndex = Z.ModalTop + 1
-		btn.Parent = buttonsRow
-		Core.Corner(btn, 10)
-		local btnStroke = Core.Stroke(btn, tint, 1, filled and 0.7 or 0.85)
-
-		local lbl = Instance.new("TextLabel")
-		lbl.BackgroundTransparency = 1
-		lbl.FontFace = DexUI.Theme.Font
-		lbl.Text = text_
-		lbl.TextColor3 = (filled and danger) and DexUI.Theme.Danger or DexUI.Theme.Text
-		lbl.TextSize = 14
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.ZIndex = Z.ModalTop + 2
-		lbl.Parent = btn
-
-		local baseBg = btn.BackgroundTransparency
-		local baseStroke = btnStroke.Transparency
-
-		jan:Add(btn.MouseEnter:Connect(function()
-			Core.Tween(btn, { BackgroundTransparency = math.max(baseBg - 0.1, 0) }, 0.12)
-			Core.Tween(btnStroke, { Transparency = math.max(baseStroke - 0.15, 0) }, 0.12)
-		end))
-		jan:Add(btn.MouseLeave:Connect(function()
-			Core.Tween(btn, { BackgroundTransparency = baseBg }, 0.12)
-			Core.Tween(btnStroke, { Transparency = baseStroke }, 0.12)
-		end))
-
-		return btn
-	end
-
-	local cancelBtn = Fn.makeButton(cancelText, 1, false)
-	local confirmBtn = Fn.makeButton(confirmText, 2, true)
-
-	local closed = false
 	function Fn.close(confirmed)
 		if closed then
 			return
 		end
 		closed = true
 
-		Core.Tween(scale, { Scale = 0.94 }, 0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-		Core.Tween(dialog, { BackgroundTransparency = 1 }, 0.18)
-		Core.Tween(dialogStroke, { Transparency = 1 }, 0.18)
-		Core.Tween(backdrop, { BackgroundTransparency = 1 }, 0.18)
-		Core.Tween(titleLabel, { TextTransparency = 1 }, 0.12)
+		Core.Tween(shell.Scale, { Scale = shell.BaseScale * 0.92 }, 0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		Core.Tween(shell.Shadow, { ImageTransparency = 1 }, 0.16)
+		Core.Tween(shell.Dialog, { BackgroundTransparency = 1 }, 0.16)
+		Core.Tween(shell.Stroke, { Transparency = 1 }, 0.16)
+		Core.Tween(shell.TopRim, { BackgroundTransparency = 1 }, 0.12)
+		Core.Tween(shell.IconBox, { BackgroundTransparency = 1 }, 0.12)
+		Core.Tween(shell.IconStroke, { Transparency = 1 }, 0.12)
+		Core.Tween(shell.IconImg, { ImageTransparency = 1 }, 0.12)
+		Core.Tween(shell.TitleLabel, { TextTransparency = 1 }, 0.12)
 		if textLabel then
 			Core.Tween(textLabel, { TextTransparency = 1 }, 0.12)
 		end
+		Core.Tween(backdrop, { BackgroundTransparency = 1 }, 0.18)
+		Core.Tween(vig, { ImageTransparency = 1 }, 0.18)
 
 		Core.SafeDelay(0.18, function()
 			jan:Destroy()
 			if backdrop then
 				backdrop:Destroy()
+			end
+			if shell.Wrap then
+				shell.Wrap:Destroy()
 			end
 		end)
 
@@ -5431,9 +5652,6 @@ function DexUI:Confirm(opts)
 		end
 	end
 
-	jan:Add(backdrop.MouseButton1Click:Connect(function()
-		Fn.close(false)
-	end))
 	jan:Add(cancelBtn.MouseButton1Click:Connect(function()
 		Fn.close(false)
 	end))
@@ -5452,14 +5670,20 @@ function DexUI:Confirm(opts)
 		end
 	end))
 
-	Core.Tween(backdrop, { BackgroundTransparency = 0.5 }, 0.18)
-	Core.Tween(dialog, { BackgroundTransparency = 0.04 }, 0.18)
-	Core.Tween(dialogStroke, { Transparency = 0.35 }, 0.18)
-	Core.Tween(titleLabel, { TextTransparency = 0 }, 0.18)
+	Core.Tween(backdrop, { BackgroundTransparency = 0.48 }, 0.2)
+	Core.Tween(vig, { ImageTransparency = 0.45 }, 0.2)
+	Core.Tween(shell.Shadow, { ImageTransparency = 0.34 }, 0.22)
+	Core.Tween(shell.Dialog, { BackgroundTransparency = 0 }, 0.16)
+	Core.Tween(shell.Stroke, { Transparency = 0.36 }, 0.18)
+	Core.Tween(shell.TopRim, { BackgroundTransparency = 0.25 }, 0.2)
+	Core.Tween(shell.IconBox, { BackgroundTransparency = 0.84 }, 0.18)
+	Core.Tween(shell.IconStroke, { Transparency = 0.48 }, 0.18)
+	Core.Tween(shell.IconImg, { ImageTransparency = 0 }, 0.18)
+	Core.Tween(shell.TitleLabel, { TextTransparency = 0 }, 0.18)
 	if textLabel then
 		Core.Tween(textLabel, { TextTransparency = 0 }, 0.18)
 	end
-	Core.Tween(scale, { Scale = 1 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	Core.Tween(shell.Scale, { Scale = shell.BaseScale }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 	return { Close = Fn.close }
 end
@@ -5522,71 +5746,13 @@ function DexUI:Modal(opts)
 		anchorFrame = anchorFrame._gui
 	end
 
-	local root = DexUI._Root
 	local jan = Janitor.new()
-
-	local backdrop = Instance.new("TextButton")
-	backdrop.Name = "ModalBackdrop"
-	backdrop.Text = ""
-	backdrop.AutoButtonColor = false
-	backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
-	backdrop.BackgroundTransparency = 1
-	backdrop.BorderSizePixel = 0
-	backdrop.Size = UDim2.fromScale(1, 1)
-	backdrop.ZIndex = Z.Modal
-	backdrop.Parent = root
-
-	local dialog = Instance.new("Frame")
-	dialog.Name = "ModalDialog"
-	dialog.AnchorPoint = Vector2.new(0.5, 0.5)
-	do
-		local cx, cy = Core.ComputeDialogCenter(anchorFrame)
-		local s = Core.GetUIScale()
-		dialog.Position = UDim2.fromOffset(math.round(cx / s), math.round(cy / s))
-	end
-	dialog.BackgroundColor3 = DexUI.Theme.Background:Lerp(DexUI.Theme.Surface, 0.55)
-	dialog.BackgroundTransparency = 1
-	dialog.BorderSizePixel = 0
-	dialog.Active = true
-	dialog.ClipsDescendants = true
-	dialog.AutomaticSize = Enum.AutomaticSize.Y
-	dialog.Size = UDim2.new(0, 360, 0, 0)
-	dialog.ZIndex = Z.ModalTop
-	dialog.Parent = backdrop
-	Core.Corner(dialog, 16)
-	local dialogStroke = Core.Stroke(dialog, danger and DexUI.Theme.Danger or DexUI.Theme.Accent, 1.2, 1)
-
-
-	local scale = Instance.new("UIScale")
-	scale.Scale = 0.9
-	scale.Parent = dialog
-
-	local padding = Instance.new("UIPadding")
-	padding.PaddingTop = UDim.new(0, 20)
-	padding.PaddingBottom = UDim.new(0, 18)
-	padding.PaddingLeft = UDim.new(0, 20)
-	padding.PaddingRight = UDim.new(0, 20)
-	padding.Parent = dialog
-
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 14)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = dialog
-
-	local titleLabel = Instance.new("TextLabel")
-	titleLabel.BackgroundTransparency = 1
-	titleLabel.FontFace = DexUI.Theme.Font
-	titleLabel.Text = title
-	titleLabel.TextColor3 = danger and DexUI.Theme.Danger or DexUI.Theme.Text
-	titleLabel.TextTransparency = 1
-	titleLabel.TextSize = 18
-	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	titleLabel.TextWrapped = true
-	titleLabel.AutomaticSize = Enum.AutomaticSize.Y
-	titleLabel.Size = UDim2.new(1, 0, 0, 20)
-	titleLabel.LayoutOrder = 1
-	titleLabel.ZIndex = Z.ModalTop + 1
-	titleLabel.Parent = dialog
+	local closed = false
+	local backdrop, vig
+	local shell = Core.BuildDialogShell(anchorFrame, 372, danger, danger and "triangle-alert" or "sliders-horizontal", title, jan)
+	backdrop, vig = Core.MakeOverlayBackdrop(function()
+		Fn.close(false)
+	end)
 
 	local textLabel
 	if text ~= "" then
@@ -5605,7 +5771,7 @@ function DexUI:Modal(opts)
 		textLabel.Size = UDim2.new(1, 0, 0, 14)
 		textLabel.LayoutOrder = 2
 		textLabel.ZIndex = Z.ModalTop + 1
-		textLabel.Parent = dialog
+		textLabel.Parent = shell.Body
 	end
 
 	local fieldsHolder = Instance.new("Frame")
@@ -5614,7 +5780,7 @@ function DexUI:Modal(opts)
 	fieldsHolder.Size = UDim2.new(1, 0, 0, 0)
 	fieldsHolder.LayoutOrder = 3
 	fieldsHolder.ZIndex = Z.ModalTop + 1
-	fieldsHolder.Parent = dialog
+	fieldsHolder.Parent = shell.Body
 
 	local fieldsLayout = Instance.new("UIListLayout")
 	fieldsLayout.Padding = UDim.new(0, 10)
@@ -5627,7 +5793,7 @@ function DexUI:Modal(opts)
 	for i, field in ipairs(fields) do
 		local isTextarea = field.Type == "textarea"
 		local labelH = field.Label and field.Label ~= "" and 16 or 0
-		local boxH = isTextarea and 60 or 34
+		local boxH = isTextarea and 60 or 36
 
 		local holder = Instance.new("Frame")
 		holder.BackgroundTransparency = 1
@@ -5657,15 +5823,15 @@ function DexUI:Modal(opts)
 		end
 
 		local fieldFrame = Instance.new("Frame")
-		fieldFrame.BackgroundColor3 = Color3.new(1, 1, 1)
-		fieldFrame.BackgroundTransparency = 0.93
+		fieldFrame.BackgroundColor3 = DexUI.Theme.Surface
+		fieldFrame.BackgroundTransparency = 0.25
 		fieldFrame.BorderSizePixel = 0
 		fieldFrame.Size = UDim2.new(1, 0, 0, boxH)
 		fieldFrame.LayoutOrder = 2
 		fieldFrame.ZIndex = Z.ModalTop + 2
 		fieldFrame.Parent = holder
 		Core.Corner(fieldFrame, 9)
-		local fieldStroke = Core.Stroke(fieldFrame, Color3.new(1, 1, 1), 1, 0.88)
+		local fieldStroke = Core.Stroke(fieldFrame, Color3.new(1, 1, 1), 1, 0.82)
 
 		local fieldPad = Instance.new("UIPadding")
 		fieldPad.PaddingLeft = UDim.new(0, 10)
@@ -5678,7 +5844,7 @@ function DexUI:Modal(opts)
 		box.MultiLine = isTextarea
 		box.FontFace = DexUI.Theme.FontRegular
 		box.PlaceholderText = field.Placeholder or ""
-		box.PlaceholderColor3 = Color3.fromRGB(120, 120, 122)
+		box.PlaceholderColor3 = DexUI.Theme.TextDim
 		box.Text = tostring(field.Default or "")
 		box.TextColor3 = DexUI.Theme.Text
 		Core.Role(box, "Text")
@@ -5701,12 +5867,12 @@ function DexUI:Modal(opts)
 		end
 
 		jan:Add(box.Focused:Connect(function()
-			Core.Tween(fieldStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
-			Core.Tween(fieldFrame, { BackgroundTransparency = 0.85 }, 0.18)
+			Core.Tween(fieldStroke, { Color = DexUI.Theme.Accent, Transparency = 0.22 }, 0.18)
+			Core.Tween(fieldFrame, { BackgroundTransparency = 0.08 }, 0.18)
 		end))
 		jan:Add(box.FocusLost:Connect(function()
-			Core.Tween(fieldStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
-			Core.Tween(fieldFrame, { BackgroundTransparency = 0.93 }, 0.18)
+			Core.Tween(fieldStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.82 }, 0.18)
+			Core.Tween(fieldFrame, { BackgroundTransparency = 0.25 }, 0.18)
 		end))
 
 		local entry = { Type = field.Type, Box = box, Multiline = isTextarea }
@@ -5716,10 +5882,10 @@ function DexUI:Modal(opts)
 
 	local buttonsRow = Instance.new("Frame")
 	buttonsRow.BackgroundTransparency = 1
-	buttonsRow.Size = UDim2.new(1, 0, 0, 38)
+	buttonsRow.Size = UDim2.new(1, 0, 0, 40)
 	buttonsRow.LayoutOrder = 4
 	buttonsRow.ZIndex = Z.ModalTop + 1
-	buttonsRow.Parent = dialog
+	buttonsRow.Parent = shell.Body
 
 	local rowPad = Instance.new("UIPadding")
 	rowPad.PaddingTop = UDim.new(0, 4)
@@ -5731,49 +5897,8 @@ function DexUI:Modal(opts)
 	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	rowLayout.Parent = buttonsRow
 
-	function Fn.makeButton(text_, order, filled)
-		local tint = (filled and danger) and DexUI.Theme.Danger or Color3.new(1, 1, 1)
-
-		local btn = Instance.new("TextButton")
-		btn.Text = ""
-		btn.AutoButtonColor = false
-		btn.BackgroundColor3 = tint
-		btn.BackgroundTransparency = filled and (danger and 0.55 or 0.82) or 1
-		btn.BorderSizePixel = 0
-		btn.Size = UDim2.new(0.5, -4, 1, 0)
-		btn.LayoutOrder = order
-		btn.ZIndex = Z.ModalTop + 1
-		btn.Parent = buttonsRow
-		Core.Corner(btn, 10)
-		local btnStroke = Core.Stroke(btn, tint, 1, filled and 0.7 or 0.85)
-
-		local lbl = Instance.new("TextLabel")
-		lbl.BackgroundTransparency = 1
-		lbl.FontFace = DexUI.Theme.Font
-		lbl.Text = text_
-		lbl.TextColor3 = (filled and danger) and DexUI.Theme.Danger or DexUI.Theme.Text
-		lbl.TextSize = 14
-		lbl.Size = UDim2.fromScale(1, 1)
-		lbl.ZIndex = Z.ModalTop + 2
-		lbl.Parent = btn
-
-		local baseBg = btn.BackgroundTransparency
-		local baseStroke = btnStroke.Transparency
-
-		jan:Add(btn.MouseEnter:Connect(function()
-			Core.Tween(btn, { BackgroundTransparency = math.max(baseBg - 0.1, 0) }, 0.12)
-			Core.Tween(btnStroke, { Transparency = math.max(baseStroke - 0.15, 0) }, 0.12)
-		end))
-		jan:Add(btn.MouseLeave:Connect(function()
-			Core.Tween(btn, { BackgroundTransparency = baseBg }, 0.12)
-			Core.Tween(btnStroke, { Transparency = baseStroke }, 0.12)
-		end))
-
-		return btn
-	end
-
-	local cancelBtn = Fn.makeButton(cancelText, 1, false)
-	local confirmBtn = Fn.makeButton(confirmText, 2, true)
+	local cancelBtn = Core.MakeDialogButton(buttonsRow, jan, cancelText, 1, false, danger)
+	local confirmBtn = Core.MakeDialogButton(buttonsRow, jan, confirmText, 2, true, danger)
 
 	function Fn.collectValues()
 		local values = {}
@@ -5794,26 +5919,34 @@ function DexUI:Modal(opts)
 		return values
 	end
 
-	local closed = false
 	function Fn.close(confirmed)
 		if closed then
 			return
 		end
 		closed = true
 
-		Core.Tween(scale, { Scale = 0.94 }, 0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-		Core.Tween(dialog, { BackgroundTransparency = 1 }, 0.18)
-		Core.Tween(dialogStroke, { Transparency = 1 }, 0.18)
-		Core.Tween(backdrop, { BackgroundTransparency = 1 }, 0.18)
-		Core.Tween(titleLabel, { TextTransparency = 1 }, 0.12)
+		Core.Tween(shell.Scale, { Scale = shell.BaseScale * 0.92 }, 0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		Core.Tween(shell.Shadow, { ImageTransparency = 1 }, 0.16)
+		Core.Tween(shell.Dialog, { BackgroundTransparency = 1 }, 0.16)
+		Core.Tween(shell.Stroke, { Transparency = 1 }, 0.16)
+		Core.Tween(shell.TopRim, { BackgroundTransparency = 1 }, 0.12)
+		Core.Tween(shell.IconBox, { BackgroundTransparency = 1 }, 0.12)
+		Core.Tween(shell.IconStroke, { Transparency = 1 }, 0.12)
+		Core.Tween(shell.IconImg, { ImageTransparency = 1 }, 0.12)
+		Core.Tween(shell.TitleLabel, { TextTransparency = 1 }, 0.12)
 		if textLabel then
 			Core.Tween(textLabel, { TextTransparency = 1 }, 0.12)
 		end
+		Core.Tween(backdrop, { BackgroundTransparency = 1 }, 0.18)
+		Core.Tween(vig, { ImageTransparency = 1 }, 0.18)
 
 		Core.SafeDelay(0.18, function()
 			jan:Destroy()
 			if backdrop then
 				backdrop:Destroy()
+			end
+			if shell.Wrap then
+				shell.Wrap:Destroy()
 			end
 		end)
 
@@ -5822,9 +5955,6 @@ function DexUI:Modal(opts)
 		end
 	end
 
-	jan:Add(backdrop.MouseButton1Click:Connect(function()
-		Fn.close(false)
-	end))
 	jan:Add(cancelBtn.MouseButton1Click:Connect(function()
 		Fn.close(false)
 	end))
@@ -5841,14 +5971,20 @@ function DexUI:Modal(opts)
 		end
 	end))
 
-	Core.Tween(backdrop, { BackgroundTransparency = 0.5 }, 0.18)
-	Core.Tween(dialog, { BackgroundTransparency = 0.04 }, 0.18)
-	Core.Tween(dialogStroke, { Transparency = 0.35 }, 0.18)
-	Core.Tween(titleLabel, { TextTransparency = 0 }, 0.18)
+	Core.Tween(backdrop, { BackgroundTransparency = 0.48 }, 0.2)
+	Core.Tween(vig, { ImageTransparency = 0.45 }, 0.2)
+	Core.Tween(shell.Shadow, { ImageTransparency = 0.34 }, 0.22)
+	Core.Tween(shell.Dialog, { BackgroundTransparency = 0 }, 0.16)
+	Core.Tween(shell.Stroke, { Transparency = 0.36 }, 0.18)
+	Core.Tween(shell.TopRim, { BackgroundTransparency = 0.25 }, 0.2)
+	Core.Tween(shell.IconBox, { BackgroundTransparency = 0.84 }, 0.18)
+	Core.Tween(shell.IconStroke, { Transparency = 0.48 }, 0.18)
+	Core.Tween(shell.IconImg, { ImageTransparency = 0 }, 0.18)
+	Core.Tween(shell.TitleLabel, { TextTransparency = 0 }, 0.18)
 	if textLabel then
 		Core.Tween(textLabel, { TextTransparency = 0 }, 0.18)
 	end
-	Core.Tween(scale, { Scale = 1 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	Core.Tween(shell.Scale, { Scale = shell.BaseScale }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 	if fieldOrder[1] and opts.AutoFocus ~= false then
 		Core.SafeDefer(function()
@@ -9066,17 +9202,21 @@ end
 function Window:_OpenSearch()
 	local Fn = {}
 	local self_ = self
-	local root = DexUI._Root
-	local panelW = math.min(440, Core.ViewportSize().X / Core.GetUIScale() - 40)
-	local HEADER_H = 50
-	local MAX_RESULTS_H = 280
-	local ROW_H = 40
+	local ovRoot = Core.GetOverlayRoot()
+	local baseScale = Core.GetUIScale()
+	local ovSize = (ovRoot and ovRoot.AbsoluteSize.X > 0) and ovRoot.AbsoluteSize or Core.ViewportSize()
+	local availW = math.floor(ovSize.X / baseScale)
+	local availH = math.floor(ovSize.Y / baseScale)
+	local panelW = math.clamp(math.floor(availW * 0.9), 300, 480)
+	local HEADER_H = 54
+	local FOOTER_H = 30
+	local MAX_RESULTS_H = math.clamp(math.floor(availH * 0.52), 140, 290)
+	local ROW_H = 46
 
 	local open = true
-	local backdrop, panel, scale
+	local backdrop, vig, panelWrap, shadow, panel, scale
 	local heartbeatConn, textConn, focusConn
 	local lastMatches = {}
-
 	local restY
 
 	function Fn.closeSearch()
@@ -9098,104 +9238,189 @@ function Window:_OpenSearch()
 			focusConn = nil
 		end
 
-		local b, p = backdrop, panel
-		backdrop, panel = nil, nil
+		local b, v, w, p, sc = backdrop, vig, panelWrap, panel, scale
+		backdrop, vig, panelWrap, panel = nil, nil, nil, nil
+		if sc then
+			Core.Tween(sc, { Scale = baseScale * 0.94 }, 0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		end
+		if shadow then
+			Core.Tween(shadow, { ImageTransparency = 1 }, 0.2)
+		end
 		if p then
-			Core.Tween(
-				p,
-				{ Size = UDim2.new(p.Size.X.Scale, p.Size.X.Offset, 0, 0) },
-				0.32,
-				Enum.EasingStyle.Quint,
-				Enum.EasingDirection.In
-			)
-			Core.Tween(p, { GroupTransparency = 1 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+			Core.Tween(p, { GroupTransparency = 1 }, 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 		end
 		if b then
-			Core.Tween(b, { BackgroundTransparency = 1 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+			Core.Tween(b, { BackgroundTransparency = 1 }, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 		end
-		Core.SafeDelay(0.32, function()
+		if v then
+			Core.Tween(v, { ImageTransparency = 1 }, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		end
+		Core.SafeDelay(0.25, function()
 			if b then
 				b:Destroy()
 			end
-			if p then
-				p:Destroy()
+			if w then
+				w:Destroy()
 			end
 		end)
 	end
 
 	Core.RegisterPopupOpen(Fn.closeSearch)
-	backdrop = Core.MakePopupBackdrop(Fn.closeSearch)
-	backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
-	Core.Tween(backdrop, { BackgroundTransparency = 0.4 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	backdrop, vig = Core.MakeOverlayBackdrop(Fn.closeSearch)
+	Core.Tween(backdrop, { BackgroundTransparency = 0.44 }, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	Core.Tween(vig, { ImageTransparency = 0.42 }, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+
+	panelWrap = Instance.new("Frame")
+	panelWrap.Name = "SearchPaletteWrap"
+	panelWrap.BackgroundTransparency = 1
+	panelWrap.BorderSizePixel = 0
+	panelWrap.AnchorPoint = Vector2.new(0.5, 0.5)
+	do
+		local cx, cy = Core.ComputeOverlayCenter(self_._gui, panelW * 0.5, 195)
+		restY = cy
+		panelWrap.Position = UDim2.fromOffset(cx, cy - math.round(16 * baseScale))
+	end
+	panelWrap.Size = UDim2.fromOffset(panelW, HEADER_H + FOOTER_H)
+	panelWrap.ZIndex = Z.ModalTop
+	panelWrap.Parent = ovRoot
+
+	scale = Instance.new("UIScale")
+	scale.Scale = baseScale * 0.94
+	scale.Parent = panelWrap
+
+	shadow = Instance.new("ImageLabel")
+	shadow.Name = "SearchShadow"
+	shadow.BackgroundTransparency = 1
+	shadow.Image = ASSET_SHADOW
+	shadow.ImageColor3 = Color3.new(0, 0, 0)
+	shadow.ImageTransparency = 1
+	shadow.ScaleType = Enum.ScaleType.Slice
+	shadow.SliceCenter = Rect.new(49, 49, 450, 450)
+	shadow.AnchorPoint = Vector2.new(0.5, 0.5)
+	shadow.Position = UDim2.fromScale(0.5, 0.5)
+	shadow.Size = UDim2.new(1, 48, 1, 48)
+	shadow.ZIndex = Z.ModalTop - 1
+	shadow.Parent = panelWrap
 
 	panel = Instance.new("CanvasGroup")
 	panel.Name = "SearchPalette"
-	panel.AnchorPoint = Vector2.new(0.5, 0.5)
-	do
-		local cx, cy = Core.ComputeDialogCenter(self_._gui)
-		local s = Core.GetUIScale()
-		local px, py = math.round(cx / s), math.round(cy / s)
-		restY = py
-		panel.Position = UDim2.fromOffset(px, py - 18)
-	end
-	panel.Size = UDim2.new(0, panelW, 0, HEADER_H)
-	panel.BackgroundColor3 = DexUI.Theme.Background
-	panel.BackgroundTransparency = 0.05
+	panel.BackgroundColor3 = DexUI.Theme.Background:Lerp(DexUI.Theme.Surface, 0.28)
+	panel.BackgroundTransparency = 0
 	panel.GroupTransparency = 1
 	panel.BorderSizePixel = 0
+	panel.Size = UDim2.fromScale(1, 1)
 	panel.ClipsDescendants = true
-	panel.ZIndex = Z.Modal
-	panel.Parent = root
-	Core.Corner(panel, 14)
-	Core.Stroke(panel, Color3.new(1, 1, 1), 1, 0.8)
-	Core.GlassLayer(panel, 14, 0.985)
+	panel.ZIndex = Z.ModalTop
+	panel.Parent = panelWrap
+	Core.Corner(panel, 16)
+	Core.Stroke(panel, DexUI.Theme.Accent, 1.2, 0.45)
 
-	scale = Instance.new("UIScale")
-	scale.Scale = 0.94
-	scale.Parent = panel
+	local topRim = Instance.new("Frame")
+	topRim.Name = "TopAccentRim"
+	topRim.BackgroundColor3 = DexUI.Theme.Accent
+	topRim.BackgroundTransparency = 0.2
+	topRim.BorderSizePixel = 0
+	topRim.Position = UDim2.new(0, 28, 0, 0)
+	topRim.Size = UDim2.new(1, -56, 0, 2)
+	topRim.ZIndex = Z.ModalTop + 4
+	topRim.Parent = panel
+	Core.Corner(topRim, 1)
+	local rimGrad = Instance.new("UIGradient")
+	rimGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.25, 0.18),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(0.75, 0.18),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	rimGrad.Parent = topRim
+
+	local header = Instance.new("Frame")
+	header.Name = "Header"
+	header.BackgroundTransparency = 1
+	header.Size = UDim2.new(1, 0, 0, HEADER_H)
+	header.ZIndex = Z.ModalTop + 2
+	header.Parent = panel
+
+	local iconBadge = Instance.new("Frame")
+	iconBadge.BackgroundColor3 = DexUI.Theme.Accent
+	iconBadge.BackgroundTransparency = 0.84
+	iconBadge.BorderSizePixel = 0
+	iconBadge.AnchorPoint = Vector2.new(0, 0.5)
+	iconBadge.Position = UDim2.new(0, 14, 0.5, 0)
+	iconBadge.Size = UDim2.fromOffset(30, 30)
+	iconBadge.ZIndex = Z.ModalTop + 2
+	iconBadge.Parent = header
+	Core.Corner(iconBadge, 9)
+	Core.Stroke(iconBadge, DexUI.Theme.Accent, 1, 0.58)
 
 	local searchIcon = Instance.new("ImageLabel")
 	searchIcon.BackgroundTransparency = 1
 	searchIcon.Image = Core.ResolveIcon("search")
-	searchIcon.ImageColor3 = DexUI.Theme.TextDim
-	Core.Role(searchIcon, "TextDim")
-	searchIcon.Size = UDim2.fromOffset(16, 16)
-	searchIcon.AnchorPoint = Vector2.new(0, 0.5)
-	searchIcon.Position = UDim2.new(0, 16, 0, HEADER_H / 2)
-	searchIcon.ZIndex = Z.Modal + 2
-	searchIcon.Parent = panel
+	searchIcon.ImageColor3 = DexUI.Theme.Accent
+	Core.Role(searchIcon, "Accent")
+	searchIcon.Size = UDim2.fromOffset(15, 15)
+	searchIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+	searchIcon.Position = UDim2.fromScale(0.5, 0.5)
+	searchIcon.ZIndex = Z.ModalTop + 3
+	searchIcon.Parent = iconBadge
+
+	local countPill = Instance.new("TextLabel")
+	countPill.Name = "MatchCountPill"
+	countPill.BackgroundColor3 = DexUI.Theme.Surface
+	countPill.BackgroundTransparency = 0.15
+	countPill.BorderSizePixel = 0
+	countPill.FontFace = DexUI.Theme.Font
+	countPill.Text = "0"
+	countPill.TextColor3 = DexUI.Theme.TextDim
+	countPill.TextSize = 11
+	countPill:SetAttribute("DexUINoTranslate", true)
+	countPill.AnchorPoint = Vector2.new(1, 0.5)
+	countPill.Position = UDim2.new(1, -48, 0.5, 0)
+	countPill.AutomaticSize = Enum.AutomaticSize.X
+	countPill.Size = UDim2.fromOffset(0, 22)
+	countPill.ZIndex = Z.ModalTop + 2
+	countPill.Parent = header
+	Core.Corner(countPill, 7)
+	local cPad = Instance.new("UIPadding")
+	cPad.PaddingLeft = UDim.new(0, 8)
+	cPad.PaddingRight = UDim.new(0, 8)
+	cPad.Parent = countPill
 
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.Name = "CloseButton"
 	closeBtn.Text = ""
 	closeBtn.AutoButtonColor = false
-	closeBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-	closeBtn.BackgroundTransparency = 1
+	closeBtn.BackgroundColor3 = DexUI.Theme.Surface
+	closeBtn.BackgroundTransparency = 0.35
 	closeBtn.BorderSizePixel = 0
 	closeBtn.AnchorPoint = Vector2.new(1, 0.5)
-	closeBtn.Size = UDim2.fromOffset(24, 24)
-	closeBtn.Position = UDim2.new(1, -10, 0, HEADER_H / 2)
-	closeBtn.ZIndex = Z.Modal + 2
-	closeBtn.Parent = panel
-	Core.Corner(closeBtn, 7)
+	closeBtn.Size = UDim2.fromOffset(28, 28)
+	closeBtn.Position = UDim2.new(1, -12, 0.5, 0)
+	closeBtn.ZIndex = Z.ModalTop + 2
+	closeBtn.Parent = header
+	Core.Corner(closeBtn, 8)
+	local closeStroke = Core.Stroke(closeBtn, Color3.new(1, 1, 1), 1, 0.85)
 
 	local closeIcon = Instance.new("ImageLabel")
 	closeIcon.BackgroundTransparency = 1
 	closeIcon.Image = Core.ResolveIcon("x")
 	closeIcon.ImageColor3 = DexUI.Theme.TextDim
 	Core.Role(closeIcon, "TextDim")
-	closeIcon.Size = UDim2.fromOffset(12, 12)
+	closeIcon.Size = UDim2.fromOffset(13, 13)
 	closeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	closeIcon.Position = UDim2.fromScale(0.5, 0.5)
-	closeIcon.ZIndex = Z.Modal + 3
+	closeIcon.ZIndex = Z.ModalTop + 3
 	closeIcon.Parent = closeBtn
 
 	closeBtn.MouseEnter:Connect(function()
-		Core.Tween(closeBtn, { BackgroundTransparency = 0.9 }, 0.12)
+		Core.Tween(closeBtn, { BackgroundTransparency = 0.1 }, 0.12)
+		Core.Tween(closeStroke, { Transparency = 0.58 }, 0.12)
 		Core.Tween(closeIcon, { ImageColor3 = DexUI.Theme.Text }, 0.12)
 	end)
 	closeBtn.MouseLeave:Connect(function()
-		Core.Tween(closeBtn, { BackgroundTransparency = 1 }, 0.12)
+		Core.Tween(closeBtn, { BackgroundTransparency = 0.35 }, 0.12)
+		Core.Tween(closeStroke, { Transparency = 0.85 }, 0.12)
 		Core.Tween(closeIcon, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
 	end)
 	closeBtn.MouseButton1Click:Connect(Fn.closeSearch)
@@ -9204,29 +9429,38 @@ function Window:_OpenSearch()
 	box.Name = "SearchBox"
 	box.BackgroundTransparency = 1
 	box.FontFace = DexUI.Theme.FontRegular
-	box.PlaceholderText = "Search everything..."
+	box.PlaceholderText = "Search tabs, controls, and settings..."
 	box.Text = ""
 	box.TextColor3 = DexUI.Theme.Text
 	Core.Role(box, "Text")
 	box.PlaceholderColor3 = DexUI.Theme.TextDim
-	box.TextSize = 15
+	box.TextSize = 14
 	box.ClearTextOnFocus = false
 	box.TextXAlignment = Enum.TextXAlignment.Left
-	box.Position = UDim2.new(0, 40, 0, 0)
-	box.Size = UDim2.new(1, -78, 0, HEADER_H)
-	box.ZIndex = Z.Modal + 2
-	box.Parent = panel
+	box.ClipsDescendants = true
+	box.Position = UDim2.new(0, 52, 0, 0)
+	box.Size = UDim2.new(1, -148, 1, 0)
+	box.ZIndex = Z.ModalTop + 2
+	box.Parent = header
 
 	local divider = Instance.new("Frame")
 	divider.Name = "Divider"
-	divider.BackgroundColor3 = Color3.new(1, 1, 1)
-	divider.BackgroundTransparency = 0.92
+	divider.BackgroundColor3 = DexUI.Theme.Accent
+	divider.BackgroundTransparency = 0.68
 	divider.BorderSizePixel = 0
 	divider.Position = UDim2.new(0, 0, 0, HEADER_H)
 	divider.Size = UDim2.new(1, 0, 0, 1)
 	divider.Visible = false
-	divider.ZIndex = Z.Modal + 1
+	divider.ZIndex = Z.ModalTop + 2
 	divider.Parent = panel
+	local divGrad = Instance.new("UIGradient")
+	divGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.15, 0.25),
+		NumberSequenceKeypoint.new(0.85, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	divGrad.Parent = divider
 
 	local resultsHolder = Instance.new("ScrollingFrame")
 	resultsHolder.Name = "Results"
@@ -9239,18 +9473,18 @@ function Window:_OpenSearch()
 	resultsHolder.ScrollBarThickness = 0
 	resultsHolder.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	resultsHolder.CanvasSize = UDim2.new(0, 0, 0, 0)
-	resultsHolder.ZIndex = Z.Modal + 1
+	resultsHolder.ZIndex = Z.ModalTop + 1
 	resultsHolder.Parent = panel
 
 	local resultsPad = Instance.new("UIPadding")
 	resultsPad.PaddingTop = UDim.new(0, 6)
 	resultsPad.PaddingBottom = UDim.new(0, 6)
-	resultsPad.PaddingLeft = UDim.new(0, 6)
-	resultsPad.PaddingRight = UDim.new(0, 16)
+	resultsPad.PaddingLeft = UDim.new(0, 8)
+	resultsPad.PaddingRight = UDim.new(0, 12)
 	resultsPad.Parent = resultsHolder
 
 	local resultsLayout = Instance.new("UIListLayout")
-	resultsLayout.Padding = UDim.new(0, 2)
+	resultsLayout.Padding = UDim.new(0, 3)
 	resultsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	resultsLayout.Parent = resultsHolder
 
@@ -9261,18 +9495,99 @@ function Window:_OpenSearch()
 		end,
 	})
 
+	local emptyWrap = Instance.new("Frame")
+	emptyWrap.Name = "EmptyWrap"
+	emptyWrap.BackgroundTransparency = 1
+	emptyWrap.Position = UDim2.new(0, 0, 0, HEADER_H + 1)
+	emptyWrap.Size = UDim2.new(1, 0, 0, 66)
+	emptyWrap.Visible = false
+	emptyWrap.ZIndex = Z.ModalTop + 2
+	emptyWrap.Parent = panel
+
 	local emptyLabel = Instance.new("TextLabel")
 	emptyLabel.BackgroundTransparency = 1
 	emptyLabel.FontFace = DexUI.Theme.FontRegular
-	emptyLabel.Text = "No results"
+	emptyLabel.Text = "No matching controls found"
 	emptyLabel.TextColor3 = DexUI.Theme.TextDim
 	Core.Role(emptyLabel, "TextDim")
 	emptyLabel.TextSize = 13
-	emptyLabel.Visible = false
-	emptyLabel.Position = UDim2.new(0, 0, 0, HEADER_H + 9)
-	emptyLabel.Size = UDim2.new(1, 0, 0, 26)
-	emptyLabel.ZIndex = Z.Modal + 1
-	emptyLabel.Parent = panel
+	emptyLabel.Size = UDim2.fromScale(1, 1)
+	emptyLabel.ZIndex = Z.ModalTop + 2
+	emptyLabel.Parent = emptyWrap
+
+	local footer = Instance.new("Frame")
+	footer.Name = "Footer"
+	footer.BackgroundColor3 = DexUI.Theme.Background:Lerp(DexUI.Theme.Surface, 0.55)
+	footer.BackgroundTransparency = 0.2
+	footer.BorderSizePixel = 0
+	footer.AnchorPoint = Vector2.new(0, 1)
+	footer.Position = UDim2.new(0, 0, 1, 0)
+	footer.Size = UDim2.new(1, 0, 0, FOOTER_H)
+	footer.ZIndex = Z.ModalTop + 2
+	footer.Parent = panel
+
+	local fLine = Instance.new("Frame")
+	fLine.BackgroundColor3 = Color3.new(1, 1, 1)
+	fLine.BackgroundTransparency = 0.92
+	fLine.BorderSizePixel = 0
+	fLine.Size = UDim2.new(1, 0, 0, 1)
+	fLine.ZIndex = Z.ModalTop + 3
+	fLine.Parent = footer
+
+	local fPad = Instance.new("UIPadding")
+	fPad.PaddingLeft = UDim.new(0, 14)
+	fPad.PaddingRight = UDim.new(0, 14)
+	fPad.Parent = footer
+
+	local fHints = Instance.new("Frame")
+	fHints.BackgroundTransparency = 1
+	fHints.Size = UDim2.fromScale(1, 1)
+	fHints.ZIndex = Z.ModalTop + 3
+	fHints.Parent = footer
+
+	local fLay = Instance.new("UIListLayout")
+	fLay.FillDirection = Enum.FillDirection.Horizontal
+	fLay.VerticalAlignment = Enum.VerticalAlignment.Center
+	fLay.Padding = UDim.new(0, 6)
+	fLay.SortOrder = Enum.SortOrder.LayoutOrder
+	fLay.Parent = fHints
+
+	function Fn.addHintTag(keyTxt, actionTxt, ord)
+		local cap = Instance.new("TextLabel")
+		cap.BackgroundColor3 = DexUI.Theme.Surface
+		cap.BackgroundTransparency = 0.1
+		cap.BorderSizePixel = 0
+		cap.FontFace = DexUI.Theme.Font
+		cap.Text = keyTxt
+		cap.TextColor3 = DexUI.Theme.Text
+		cap.TextSize = 10
+		cap.AutomaticSize = Enum.AutomaticSize.X
+		cap.Size = UDim2.fromOffset(0, 18)
+		cap.LayoutOrder = ord * 2 - 1
+		cap.ZIndex = Z.ModalTop + 3
+		cap.Parent = fHints
+		Core.Corner(cap, 5)
+		Core.Stroke(cap, Color3.new(1, 1, 1), 1, 0.86)
+		local p = Instance.new("UIPadding")
+		p.PaddingLeft = UDim.new(0, 6)
+		p.PaddingRight = UDim.new(0, 6)
+		p.Parent = cap
+
+		local lbl = Instance.new("TextLabel")
+		lbl.BackgroundTransparency = 1
+		lbl.FontFace = DexUI.Theme.FontRegular
+		lbl.Text = actionTxt
+		lbl.TextColor3 = DexUI.Theme.TextDim
+		lbl.TextSize = 11
+		lbl.AutomaticSize = Enum.AutomaticSize.X
+		lbl.Size = UDim2.fromOffset(0, 18)
+		lbl.LayoutOrder = ord * 2
+		lbl.ZIndex = Z.ModalTop + 3
+		lbl.Parent = fHints
+	end
+
+	Fn.addHintTag("Enter", "Jump", 1)
+	Fn.addHintTag("Esc", "Close", 2)
 
 	function Fn.activate(entry)
 		Fn.closeSearch()
@@ -9288,35 +9603,77 @@ function Window:_OpenSearch()
 
 		local q = query:lower():match("^%s*(.-)%s*$")
 		local matches = {}
+		local totalIndexed = 0
 		for _, entry in ipairs(self_._searchIndex) do
 			if entry.instance and entry.instance.Parent then
-				if q == "" or entry.title:lower():find(q, 1, true) then
-					table.insert(matches, entry)
-					if #matches >= 15 then
-						break
+				totalIndexed = totalIndexed + 1
+				local pathStr = Core.SearchEntryPath(entry.tabObj)
+				if q == "" or entry.title:lower():find(q, 1, true) or pathStr:lower():find(q, 1, true) then
+					if #matches < 25 then
+						table.insert(matches, entry)
 					end
 				end
 			end
 		end
 		lastMatches = matches
+		countPill.Text = tostring(#matches) .. " / " .. tostring(totalIndexed)
 
-		local showEmpty = (#matches == 0 and q ~= "")
-		emptyLabel.Visible = showEmpty
+		local showEmpty = (#matches == 0)
+		emptyWrap.Visible = showEmpty
 		resultsHolder.Visible = (#matches > 0)
 		divider.Visible = (#matches > 0) or showEmpty
 
+		local fallbackSearchIcon = Core.ResolveIcon("search")
 		for i, entry in ipairs(matches) do
 			local row = Instance.new("TextButton")
 			row.Text = ""
 			row.AutoButtonColor = false
-			row.BackgroundColor3 = Color3.new(1, 1, 1)
+			row.BackgroundColor3 = DexUI.Theme.Surface
 			row.BackgroundTransparency = 1
 			row.BorderSizePixel = 0
 			row.Size = UDim2.new(1, 0, 0, ROW_H)
 			row.LayoutOrder = i
-			row.ZIndex = Z.Modal + 2
+			row.ZIndex = Z.ModalTop + 2
 			row.Parent = resultsHolder
-			Core.Corner(row, 8)
+			Core.Corner(row, 10)
+
+			local accentBar = Instance.new("Frame")
+			accentBar.BackgroundColor3 = DexUI.Theme.Accent
+			accentBar.BackgroundTransparency = 1
+			accentBar.BorderSizePixel = 0
+			accentBar.AnchorPoint = Vector2.new(0, 0.5)
+			accentBar.Position = UDim2.new(0, 4, 0.5, 0)
+			accentBar.Size = UDim2.fromOffset(3, 22)
+			accentBar.ZIndex = Z.ModalTop + 3
+			accentBar.Parent = row
+			Core.Corner(accentBar, 2)
+
+			local chip = Instance.new("Frame")
+			chip.BackgroundColor3 = DexUI.Theme.Surface:Lerp(DexUI.Theme.Accent, 0.16)
+			chip.BackgroundTransparency = 0.2
+			chip.BorderSizePixel = 0
+			chip.AnchorPoint = Vector2.new(0, 0.5)
+			chip.Position = UDim2.new(0, 12, 0.5, 0)
+			chip.Size = UDim2.fromOffset(30, 30)
+			chip.ZIndex = Z.ModalTop + 3
+			chip.Parent = row
+			Core.Corner(chip, 8)
+			Core.Stroke(chip, DexUI.Theme.Accent, 1, 0.7)
+
+		local subImg = (entry.tabObj and entry.tabObj.Icon and entry.tabObj.Icon.Image) or ""
+		local tabImg = (entry.tabObj and entry.tabObj._icon and entry.tabObj._icon.Image) or ""
+		local parImg = (entry.tabObj and entry.tabObj._parentTab and entry.tabObj._parentTab._icon and entry.tabObj._parentTab._icon.Image) or ""
+		local rowImg = (subImg ~= "" and subImg) or (tabImg ~= "" and tabImg) or (parImg ~= "" and parImg) or fallbackSearchIcon
+
+			local chipIcon = Instance.new("ImageLabel")
+			chipIcon.BackgroundTransparency = 1
+			chipIcon.Image = rowImg
+			chipIcon.ImageColor3 = DexUI.Theme.Accent
+			chipIcon.AnchorPoint = Vector2.new(0.5, 0.5)
+			chipIcon.Position = UDim2.fromScale(0.5, 0.5)
+			chipIcon.Size = UDim2.fromOffset(15, 15)
+			chipIcon.ZIndex = Z.ModalTop + 4
+			chipIcon.Parent = chip
 
 			local titleLbl = Instance.new("TextLabel")
 			titleLbl.BackgroundTransparency = 1
@@ -9324,12 +9681,12 @@ function Window:_OpenSearch()
 			titleLbl.Text = entry.title
 			titleLbl.TextColor3 = DexUI.Theme.Text
 			Core.Role(titleLbl, "Text")
-			titleLbl.TextSize = 13
+			titleLbl.TextSize = 13.5
 			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 			titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
-			titleLbl.Position = UDim2.fromOffset(12, 5)
-			titleLbl.Size = UDim2.new(1, -24, 0, 16)
-			titleLbl.ZIndex = Z.Modal + 3
+			titleLbl.Position = UDim2.fromOffset(52, 6)
+			titleLbl.Size = UDim2.new(1, -84, 0, 17)
+			titleLbl.ZIndex = Z.ModalTop + 3
 			titleLbl.Parent = row
 
 			local pathLbl = Instance.new("TextLabel")
@@ -9341,44 +9698,58 @@ function Window:_OpenSearch()
 			pathLbl.TextSize = 11
 			pathLbl.TextXAlignment = Enum.TextXAlignment.Left
 			pathLbl.TextTruncate = Enum.TextTruncate.AtEnd
-			pathLbl.Position = UDim2.fromOffset(12, 21)
-			pathLbl.Size = UDim2.new(1, -24, 0, 12)
-			pathLbl.ZIndex = Z.Modal + 3
+			pathLbl.Position = UDim2.fromOffset(52, 24)
+			pathLbl.Size = UDim2.new(1, -84, 0, 14)
+			pathLbl.ZIndex = Z.ModalTop + 3
 			pathLbl.Parent = row
 
+			local arrowIcon = Instance.new("ImageLabel")
+			arrowIcon.BackgroundTransparency = 1
+			arrowIcon.Image = Core.ResolveIcon("chevron-right")
+			arrowIcon.ImageColor3 = DexUI.Theme.TextDim
+			arrowIcon.ImageTransparency = 0.5
+			arrowIcon.AnchorPoint = Vector2.new(1, 0.5)
+			arrowIcon.Position = UDim2.new(1, -10, 0.5, 0)
+			arrowIcon.Size = UDim2.fromOffset(14, 14)
+			arrowIcon.ZIndex = Z.ModalTop + 3
+			arrowIcon.Parent = row
+
 			row.MouseEnter:Connect(function()
-				Core.Tween(row, { BackgroundTransparency = 0.92 }, 0.12)
+				Core.Tween(row, { BackgroundTransparency = 0.28 }, 0.12)
+				Core.Tween(accentBar, { BackgroundTransparency = 0 }, 0.12)
+				Core.Tween(arrowIcon, { ImageColor3 = DexUI.Theme.Accent, ImageTransparency = 0 }, 0.12)
 			end)
 			row.MouseLeave:Connect(function()
 				Core.Tween(row, { BackgroundTransparency = 1 }, 0.12)
+				Core.Tween(accentBar, { BackgroundTransparency = 1 }, 0.12)
+				Core.Tween(arrowIcon, { ImageColor3 = DexUI.Theme.TextDim, ImageTransparency = 0.5 }, 0.12)
 			end)
 			row.MouseButton1Click:Connect(function()
 				Fn.activate(entry)
 			end)
 		end
 
-		local resultsH = math.min(#matches * (ROW_H + 2), MAX_RESULTS_H)
-
+		local resultsH = math.min(#matches > 0 and (#matches * (ROW_H + 3) + 12) or 0, MAX_RESULTS_H)
 		local extraH = 0
 		if resultsH > 0 then
 			extraH = resultsH + 1
 		elseif showEmpty then
-			extraH = 36
+			extraH = 67
 		end
 
 		Core.Tween(
 			resultsHolder,
 			{ Size = UDim2.new(1, 0, 0, resultsH) },
-			0.32,
+			0.26,
 			Enum.EasingStyle.Quint,
-			Enum.EasingDirection.InOut
+			Enum.EasingDirection.Out
 		)
 		Core.Tween(
-			panel,
-			{ Size = UDim2.new(0, panelW, 0, HEADER_H + extraH) },
-			0.32,
+			panelWrap,
+			{ Size = UDim2.fromOffset(panelW, HEADER_H + extraH + FOOTER_H) },
+			0.26,
 			Enum.EasingStyle.Quint,
-			Enum.EasingDirection.InOut
+			Enum.EasingDirection.Out
 		)
 	end
 
@@ -9387,7 +9758,7 @@ function Window:_OpenSearch()
 		rebuildToken = rebuildToken + 1
 		local myToken = rebuildToken
 		local text = box.Text
-		Core.SafeDelay(0.12, function()
+		Core.SafeDelay(0.1, function()
 			if rebuildToken == myToken and box.Parent then
 				Fn.rebuild(text)
 			end
@@ -9402,12 +9773,10 @@ function Window:_OpenSearch()
 
 	Fn.rebuild("")
 
-	scale.Scale = 0.94
-	Core.Tween(panel, {
-		GroupTransparency = 0,
-		Position = UDim2.fromOffset(panel.Position.X.Offset, restY),
-	}, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-	Core.Tween(scale, { Scale = 1 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	Core.Tween(shadow, { ImageTransparency = 0.34 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	Core.Tween(panel, { GroupTransparency = 0 }, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	Core.Tween(panelWrap, { Position = UDim2.fromOffset(panelWrap.Position.X.Offset, restY) }, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	Core.Tween(scale, { Scale = baseScale }, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 	Core.SafeDefer(function()
 		if box.Parent then
@@ -17966,6 +18335,12 @@ function DexUI:Unload()
 		end)
 		DexUI._Root = nil
 	end
+	if DexUI._OverlayRoot then
+		pcall(function()
+			DexUI._OverlayRoot:Destroy()
+		end)
+		DexUI._OverlayRoot = nil
+	end
 	DexUI._Windows = {}
 	DexUI.Flags = {}
 	DexUI.Options = DexUI.Flags
@@ -18024,6 +18399,11 @@ do
 		},
 		Dict = {
 			vi = {
+				["Search tabs, controls, and settings..."] = "Tìm nhanh tab, tính năng và cài đặt...",
+				["No matching controls found"] = "Không tìm thấy mục nào phù hợp",
+				["Jump"] = "Đi tới",
+				["Enter"] = "Enter",
+				["Esc"] = "Esc",
 				["Search"] = "Tìm kiếm",
 				["There's nothing here yet"] = "Chưa có nội dung nào",
 				["No matching options"] = "Không có lựa chọn phù hợp",
@@ -18917,8 +19297,14 @@ do
 		end
 	end
 
+	DexUI._OnOverlayCreated = function(ovGui)
+		I18n.AttachRoot(ovGui)
+	end
 	if DexUI._Root then
 		I18n.AttachRoot(DexUI._Root)
+	end
+	if DexUI._OverlayRoot then
+		I18n.AttachRoot(DexUI._OverlayRoot)
 	end
 end
 

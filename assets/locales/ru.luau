@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "Поиск по вкладкам, элементам управления и настройкам...",
+	["No matching controls found"] = "Соответствующие элементы управления не найдены",
+	["Jump"] = "Прыжок",
+	["Enter"] = "Входить",
+	["Esc"] = "Esc",
 	["Search"] = "Поиск",
 	["There's nothing here yet"] = "Здесь еще ничего нет",
 	["No matching options"] = "Нет подходящих вариантов",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "Закреплен на {1}",
 	["__FMT_KEY_STATUS"] = "План: {1} • Продолжительность: {2} • Сохраненный ключ: {3}\nExecutor: {4} • Учетная запись: {5}",
 	["__FMT_OVERVIEW"] = "Мир: {1} • Place ID: {2}\nПлан: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "Загружен успешно. Нажмите LeftControl или щелкните плавающую кнопку, чтобы переключить меню.",
 }

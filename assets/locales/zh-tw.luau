@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "搜尋選項卡、控制項和設定...",
+	["No matching controls found"] = "未找到符合的控件",
+	["Jump"] = "跳",
+	["Enter"] = "進入",
+	["Esc"] = "Esc鍵",
 	["Search"] = "搜尋",
 	["There's nothing here yet"] = "這裡還什麼都沒有",
 	["No matching options"] = "沒有匹配的選項",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "錨定於 {1}",
 	["__FMT_KEY_STATUS"] = "計畫：{1} • 持續時間：{2} • 儲存的金鑰：{3}\nExecutor：{4} • 帳號：{5}",
 	["__FMT_OVERVIEW"] = "世界：{1} • Place ID：{2}\n計劃：{3} • Executor：{4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "加載成功。按 LeftControl 或點選浮動按鈕可切換選單。",
 }

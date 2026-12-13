@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "Przeszukaj karty, elementy sterujące i ustawienia...",
+	["No matching controls found"] = "Nie znaleziono pasujących elementów sterujących",
+	["Jump"] = "Skok",
+	["Enter"] = "Wchodzić",
+	["Esc"] = "Wyjście",
 	["Search"] = "Szukaj",
 	["There's nothing here yet"] = "Jeszcze nic tu nie ma",
 	["No matching options"] = "Brak pasujących opcji",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "Zakotwiczony w {1}",
 	["__FMT_KEY_STATUS"] = "Plan: {1} • Czas trwania: {2} • Zapisany klucz: {3}\nExecutor: {4} • Konto: {5}",
 	["__FMT_OVERVIEW"] = "Świat: {1} • Place ID: {2}\nPlan: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "Załadowano pomyślnie. Naciśnij LeftControl lub kliknij pływający przycisk, aby przełączyć menu.",
 }

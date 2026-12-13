@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "ค้นหาแท็บ การควบคุม และการตั้งค่า...",
+	["No matching controls found"] = "ไม่พบการควบคุมที่ตรงกัน",
+	["Jump"] = "กระโดด",
+	["Enter"] = "เข้า",
+	["Esc"] = "Esc",
 	["Search"] = "ค้นหา",
 	["There's nothing here yet"] = "ยังไม่มีอะไรที่นี่",
 	["No matching options"] = "ไม่มีตัวเลือกที่ตรงกัน",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "ทอดสมออยู่ที่ {1}",
 	["__FMT_KEY_STATUS"] = "แผน: {1} • ระยะเวลา: {2} • คีย์ที่บันทึกไว้: {3}\nExecutor: {4} • บัญชี: {5}",
 	["__FMT_OVERVIEW"] = "โลก: {1} • Place ID: {2}\nแผน: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "โหลดสำเร็จแล้ว กด LeftControl หรือคลิกปุ่มลอยเพื่อสลับเมนู",
 }

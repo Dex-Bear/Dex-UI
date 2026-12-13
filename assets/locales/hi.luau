@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "खोज टैब, नियंत्रण और सेटिंग्स...",
+	["No matching controls found"] = "कोई मेल खाता नियंत्रण नहीं मिला",
+	["Jump"] = "कूदना",
+	["Enter"] = "प्रवेश करना",
+	["Esc"] = "ईएससी",
 	["Search"] = "खोजें",
 	["There's nothing here yet"] = "अभी यहां कुछ भी नहीं है",
 	["No matching options"] = "कोई मिलान विकल्प नहीं",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "{1} पर एंकरिंग की",
 	["__FMT_KEY_STATUS"] = "योजना: {1} • अवधि: {2} • सहेजी गई कुंजी: {3}\nExecutor: {4} • खाता: {5}",
 	["__FMT_OVERVIEW"] = "विश्व: {1} • Place ID: {2}\nयोजना: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "सफलतापूर्वक लोड किया गया. मेनू को टॉगल करने के लिए लेफ्टकंट्रोल दबाएँ या फ़्लोटिंग बटन पर क्लिक करें।",
 }

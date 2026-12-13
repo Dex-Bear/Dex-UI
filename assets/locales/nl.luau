@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "Zoektabbladen, bedieningselementen en instellingen...",
+	["No matching controls found"] = "Geen overeenkomende besturingselementen gevonden",
+	["Jump"] = "Springen",
+	["Enter"] = "Binnenkomen",
+	["Esc"] = "Opl",
 	["Search"] = "Zoeken",
 	["There's nothing here yet"] = "Er is hier nog niets",
 	["No matching options"] = "Geen overeenkomende opties",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "Verankerd op {1}",
 	["__FMT_KEY_STATUS"] = "Plan: {1} • Duur: {2} • Opgeslagen sleutel: {3}\nExecutor: {4} • Rekening: {5}",
 	["__FMT_OVERVIEW"] = "Wereld: {1} • Place ID: {2}\nPlan: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "Succesvol geladen. Druk op LeftControl of klik op de zwevende knop om tussen het menu te schakelen.",
 }

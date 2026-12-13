@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "Cari tab, kontrol, dan pengaturan...",
+	["No matching controls found"] = "Tidak ditemukan kontrol yang cocok",
+	["Jump"] = "Melompat",
+	["Enter"] = "Memasuki",
+	["Esc"] = "Esc",
 	["Search"] = "Cari",
 	["There's nothing here yet"] = "Belum ada apa pun di sini",
 	["No matching options"] = "Tidak ada opsi yang cocok",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "Berlabuh di {1}",
 	["__FMT_KEY_STATUS"] = "Paket: {1} • Durasi: {2} • Kunci Tersimpan: {3}\nExecutor: {4} • Akun: {5}",
 	["__FMT_OVERVIEW"] = "Dunia: {1} • Place ID: {2}\nRencana: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "Berhasil dimuat. Tekan LeftControl atau klik tombol mengambang untuk beralih menu.",
 }

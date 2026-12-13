@@ -1,4 +1,9 @@
 return {
+	["Search tabs, controls, and settings..."] = "Cerca schede, controlli e impostazioni...",
+	["No matching controls found"] = "Nessun controllo corrispondente trovato",
+	["Jump"] = "Salto",
+	["Enter"] = "Entra",
+	["Esc"] = "Esc",
 	["Search"] = "Cerca",
 	["There's nothing here yet"] = "Non c'è ancora niente qui",
 	["No matching options"] = "Nessuna opzione di corrispondenza",
@@ -405,4 +410,5 @@ return {
 	["__FMT_ANCHORED_AT"] = "Ancorato a {1}",
 	["__FMT_KEY_STATUS"] = "Piano: {1} • Durata: {2} • Chiave salvata: {3}\nExecutor: {4} • Conto: {5}",
 	["__FMT_OVERVIEW"] = "Mondo: {1} • Place ID: {2}\nPiano: {3} • Executor: {4}",
+	["Loaded successfully. Press LeftControl or click the floating button to toggle the menu."] = "Caricato con successo. Premi LeftControl o fai clic sul pulsante mobile per attivare/disattivare il menu.",
 }
