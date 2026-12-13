@@ -4487,6 +4487,9 @@ function Core.MakePopupBackdrop(onClose)
 	return backdrop
 end
 
+local OVERLAY_SHADOW = "rbxassetid://6015897843"
+local OVERLAY_VIGNETTE = "rbxassetid://130155782712929"
+
 function Core.MakeOverlayBackdrop(onClose)
 	local ovRoot = Core.GetOverlayRoot()
 	local backdrop = Instance.new("TextButton")
@@ -4505,7 +4508,7 @@ function Core.MakeOverlayBackdrop(onClose)
 	vig.Name = "BackdropVignette"
 	vig.BackgroundTransparency = 1
 	vig.Size = UDim2.fromScale(1, 1)
-	vig.Image = ASSET_VIGNETTE
+	vig.Image = OVERLAY_VIGNETTE
 	vig.ImageColor3 = Color3.new(0, 0, 0)
 	vig.ImageTransparency = 1
 	vig.ZIndex = Z.Modal - 4
@@ -5383,7 +5386,7 @@ function Core.BuildDialogShell(anchorFrame, widthPx, danger, iconName, titleText
 	local shadow = Instance.new("ImageLabel")
 	shadow.Name = "DialogShadow"
 	shadow.BackgroundTransparency = 1
-	shadow.Image = ASSET_SHADOW
+	shadow.Image = OVERLAY_SHADOW
 	shadow.ImageColor3 = Color3.new(0, 0, 0)
 	shadow.ImageTransparency = 1
 	shadow.ScaleType = Enum.ScaleType.Slice
@@ -5470,7 +5473,7 @@ function Core.BuildDialogShell(anchorFrame, widthPx, danger, iconName, titleText
 
 	local iconImg = Instance.new("ImageLabel")
 	iconImg.BackgroundTransparency = 1
-	iconImg.Image = Core.ResolveIcon(iconName or (danger and "triangle-alert" or "circle-help"))
+	iconImg.Image = Core.ResolveIcon(iconName or (danger and "triangle-alert" or "circle-question-mark"))
 	iconImg.ImageColor3 = tintColor
 	iconImg.ImageTransparency = 1
 	iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -5571,7 +5574,7 @@ function DexUI:Confirm(opts)
 	local jan = Janitor.new()
 	local closed = false
 	local backdrop, vig
-	local shell = Core.BuildDialogShell(anchorFrame, 356, danger, danger and "triangle-alert" or "circle-help", title, jan)
+	local shell = Core.BuildDialogShell(anchorFrame, 356, danger, danger and "triangle-alert" or "circle-question-mark", title, jan)
 	backdrop, vig = Core.MakeOverlayBackdrop(function()
 		Fn.close(false)
 	end)
@@ -9291,7 +9294,7 @@ function Window:_OpenSearch()
 	shadow = Instance.new("ImageLabel")
 	shadow.Name = "SearchShadow"
 	shadow.BackgroundTransparency = 1
-	shadow.Image = ASSET_SHADOW
+	shadow.Image = OVERLAY_SHADOW
 	shadow.ImageColor3 = Color3.new(0, 0, 0)
 	shadow.ImageTransparency = 1
 	shadow.ScaleType = Enum.ScaleType.Slice
