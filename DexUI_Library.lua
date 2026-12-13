@@ -17702,6 +17702,7 @@ function DexUI:IgnoreThemeSettings()
 		"InterfaceWorldVfx",
 		"InterfaceWorldStrength",
 		"InterfaceFont",
+		"InterfaceLanguage",
 		"InterfaceWindowSize",
 		"InterfaceScale",
 		"InterfaceAutoScale",
@@ -18146,7 +18147,8 @@ do
 				["Master blend strength for active Roblox Lighting passes"] = "Mức độ tác động tổng thể của các bộ lọc ánh sáng",
 				["Icons & Typography"] = "Biểu tượng, Ngôn ngữ & Chữ",
 				["Language"] = "Ngôn ngữ",
-				["Select interface language or auto-detect from Roblox and device locale"] = "Chọn ngôn ngữ hiển thị hoặc tự động nhận diện theo thiết bị",
+				["Auto follows your Roblox Account / Game Language setting, or choose manually"] = "Tự động theo ngôn ngữ Game / Tài khoản Roblox, hoặc chọn thủ công",
+				["Select interface language or auto-detect from Roblox and device locale"] = "Tự động theo ngôn ngữ Game / Tài khoản Roblox, hoặc chọn thủ công",
 				["Auto"] = "Tự động",
 				["Icon Pack"] = "Bộ biểu tượng",
 				["Default vector icon source for unprefixed icon names"] = "Nguồn biểu tượng mặc định cho các mục không ghi tiền tố",
@@ -18246,49 +18248,103 @@ do
 
 	function I18n.DetectSystemLang()
 		local ls = game:GetService("LocalizationService")
+		local loc = ""
 		local okR, rLoc = pcall(function()
-			return string.lower(tostring(ls.RobloxLocaleId or ""))
+			return tostring(ls.RobloxLocaleId or "")
 		end)
-		if okR and rLoc:sub(1, 2) == "vi" then
-			return "vi"
+		if okR and rLoc ~= "" then
+			loc = rLoc
 		end
-		local okS, sLoc = pcall(function()
-			return string.lower(tostring(ls.SystemLocaleId or ""))
-		end)
-		if okS and sLoc:sub(1, 2) == "vi" then
+		if loc == "" then
+			local okP, pLoc = pcall(function()
+				return tostring(LocalPlayer and LocalPlayer.LocaleId or "")
+			end)
+			if okP and pLoc ~= "" then
+				loc = pLoc
+			end
+		end
+		if loc == "" then
+			local okS, sLoc = pcall(function()
+				return tostring(ls.SystemLocaleId or "")
+			end)
+			if okS and sLoc ~= "" then
+				loc = sLoc
+			end
+		end
+		loc = string.lower(loc)
+		if loc:sub(1, 2) == "vi" then
 			return "vi"
 		end
 		return "en"
 	end
 
-	I18n.Detected = I18n.DetectSystemLang()
-	I18n.Active = I18n.Detected
-
-	Core.SafeSpawn(function()
-		local ls = game:GetService("LocalizationService")
-		local okC, reg = pcall(function()
-			return ls:GetCountryRegionForPlayerAsync(LocalPlayer)
-		end)
-		if okC and tostring(reg or ""):upper() == "VN" then
-			I18n.Detected = "vi"
-			if I18n.Mode == "Auto" and I18n.Active ~= "vi" then
-				I18n.Active = "vi"
-				if I18n.RefreshAll then
-					I18n.RefreshAll()
-				end
-			end
-		end
-	end)
-
 	function I18n.ResolveMode(mode)
 		local m = tostring(mode or "Auto")
-		if m == "Tiếng Việt" or m:lower() == "vi" or m:lower() == "vietnamese" then
+		local low = string.lower(m)
+		if m == "Tiếng Việt" or low == "vi" or low == "vietnamese" then
 			return "Tiếng Việt", "vi"
-		elseif m == "English" or m:lower() == "en" then
+		elseif m == "English" or low == "en" then
 			return "English", "en"
 		end
 		return "Auto", I18n.Detected
 	end
+
+	function I18n.ReadSavedMode()
+		if not (fn_isfile and fn_readfile) then
+			return nil
+		end
+		local path = ASSETS_FOLDER .. "/language.pref"
+		local okEx, ex = pcall(fn_isfile, path)
+		if not okEx or not ex then
+			return nil
+		end
+		local okRd, raw = pcall(fn_readfile, path)
+		if okRd and type(raw) == "string" then
+			local clean = raw:gsub("^%s+", ""):gsub("%s+$", "")
+			if clean ~= "" then
+				return clean
+			end
+		end
+		return nil
+	end
+
+	function I18n.SaveMode(normMode)
+		if not fn_writefile then
+			return
+		end
+		if Core.EnsureAssetsFolder() then
+			pcall(fn_writefile, ASSETS_FOLDER .. "/language.pref", tostring(normMode or "Auto"))
+		end
+	end
+
+	I18n.Detected = I18n.DetectSystemLang()
+	do
+		local savedMode = I18n.ReadSavedMode()
+		local normMode, code = I18n.ResolveMode(savedMode or DexUI.Config.LanguageMode or "Auto")
+		I18n.Mode = normMode
+		I18n.Active = code
+		DexUI.Config.LanguageMode = normMode
+	end
+
+	function I18n.SyncAutoFromGame()
+		local det = I18n.DetectSystemLang()
+		I18n.Detected = det
+		if I18n.Mode == "Auto" and I18n.Active ~= det then
+			I18n.Active = det
+			I18n.RefreshAll()
+			for _, fn in ipairs(I18n.Listeners) do
+				Core.SafeSpawn(fn, det, "Auto")
+			end
+		end
+	end
+
+	pcall(function()
+		local ls = game:GetService("LocalizationService")
+		LibJanitor:Add(ls:GetPropertyChangedSignal("RobloxLocaleId"):Connect(I18n.SyncAutoFromGame))
+		if LocalPlayer then
+			LibJanitor:Add(LocalPlayer:GetPropertyChangedSignal("LocaleId"):Connect(I18n.SyncAutoFromGame))
+		end
+	end)
 
 	function I18n.Translate(raw, forceLang)
 		if type(raw) ~= "string" or raw == "" then
@@ -18468,6 +18524,7 @@ do
 		local normMode, code = I18n.ResolveMode(mode)
 		I18n.Mode = normMode
 		DexUI.Config.LanguageMode = normMode
+		I18n.SaveMode(normMode)
 		if I18n.Active ~= code then
 			I18n.Active = code
 			I18n.RefreshAll()

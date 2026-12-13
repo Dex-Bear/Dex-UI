@@ -903,16 +903,26 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 
 	layoutTab:AddSection({ Text = "Icons & Typography", Icon = "type" })
 
+	local defaultLang = tostring(
+		settings["Interface Language"]
+			or (type(lib.GetLanguageMode) == "function" and lib:GetLanguageMode())
+			or "Auto"
+	)
+	if settings["Interface Language"] and type(lib.SetLanguage) == "function" then
+		pcall(lib.SetLanguage, lib, defaultLang)
+	end
+
 	local langDrop = layoutTab:AddDropdown({
 		Flag = "InterfaceLanguage",
 		Text = "Language",
-		Description = "Select interface language or auto-detect from Roblox and device locale",
+		Description = "Auto follows your Roblox Account / Game Language setting, or choose manually",
 		Icon = "globe",
 		Options = type(lib.GetLanguages) == "function" and lib:GetLanguages() or { "Auto", "English", "Tiếng Việt" },
-		Default = type(lib.GetLanguageMode) == "function" and lib:GetLanguageMode() or "Auto",
+		Default = type(lib.GetLanguageMode) == "function" and lib:GetLanguageMode() or defaultLang,
 		Callback = function(val)
 			if val and type(lib.SetLanguage) == "function" then
 				lib:SetLanguage(val)
+				saveSettings("Interface Language", type(lib.GetLanguageMode) == "function" and lib:GetLanguageMode() or val)
 			end
 		end,
 	})
@@ -1291,6 +1301,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		if type(lib.SetLanguage) == "function" then
 			lib:SetLanguage("Auto")
 		end
+		saveSettings("Interface Language", "Auto")
 		iconPackDrop:Set("Lucide")
 		if type(lib.SetDefaultIconPack) == "function" then
 			lib:SetDefaultIconPack("Lucide")
