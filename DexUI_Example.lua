@@ -7,11 +7,11 @@ local Window = Library:CreateWindow{
 	SubTitle = `Version {Library.Version}`,
 	TabWidth = 152,
 	Size = UDim2.fromOffset(640, 470),
-	Resize = true, -- Resize this ^ Size according to a 1920x1080 screen, good for mobile users
+	Resize = true,
 	MinSize = Vector2.new(470, 360),
-	Acrylic = true, -- The blur may be detectable, setting this to false disables blur entirely
+	Acrylic = true,
 	Theme = "Dark",
-	MinimizeKey = Enum.KeyCode.LeftControl -- Used when there is no MinimizeKeybind override
+	MinimizeKey = Enum.KeyCode.LeftControl
 }
 
 local FloatingButton = Window:AddFloatingButton{
@@ -39,8 +39,6 @@ Window:AddDefaultCreditsPanel{
 	}
 }
 
--- Dex UI supports ALL 1544 Lucide icons, Phosphor icons ("phosphor-users-bold"),
--- Material icons, SF Symbols, rbxassetid://, and gameimg:/gamesprite: assets
 local Tabs = {
 	Overview = Window:CreateTab{
 		Title = "Overview",
@@ -69,11 +67,10 @@ local Options = Library.Options
 Library:Notify{
 	Title = "Notification",
 	Content = "This is a notification",
-	SubContent = "SubContent", -- Optional
-	Duration = 5 -- Set to nil to make the notification stay until dismissed
+	SubContent = "SubContent",
+	Duration = 5
 }
 
--- Overview Tab (Dex UI Telemetry, Place Card, Library Snapshot, and Changelog)
 do
 	Tabs.Overview:AddSection{ Text = "Experience & Library", Icon = "sparkles" }
 
@@ -157,7 +154,6 @@ do
 	}
 end
 
--- Main Tab (Fluent UI Showcase)
 local Paragraph = Tabs.Main:CreateParagraph("Paragraph", {
 	Title = "Paragraph",
 	Content = "This is a paragraph.\nSecond line!"
@@ -311,22 +307,18 @@ end)
 
 local Keybind = Tabs.Main:CreateKeybind("Keybind", {
 	Title = "KeyBind",
-	Mode = "Toggle", -- Always, Toggle, Hold
-	Default = "LeftControl", -- String name of the keybind (MB1, MB2 for mouse buttons)
+	Mode = "Toggle",
+	Default = "LeftControl",
 
-	-- Occurs when the keybind is triggered, Value is true/false
 	Callback = function(Value)
 		print("Keybind clicked!", Value)
 	end,
 
-	-- Occurs when the keybind key itself is rebound, New is a KeyCode Enum or UserInputType Enum
 	ChangedCallback = function(New)
 		print("Keybind changed!", New)
 	end
 })
 
--- OnClick is only fired when pressing the keybind while Mode is Toggle
--- Otherwise you can read the active state anytime via Keybind:GetState()
 Keybind:OnClick(function()
 	print("Keybind clicked:", Keybind:GetState())
 end)
@@ -350,14 +342,14 @@ task.spawn(function()
 	end
 end)
 
-Keybind:SetValue("MB2", "Toggle") -- Sets keybind to MB2 in Toggle mode
+Keybind:SetValue("MB2", "Toggle")
 
 local Input = Tabs.Main:CreateInput("Input", {
 	Title = "Input",
 	Default = "Default",
 	Placeholder = "Placeholder",
-	Numeric = false, -- Only allows numbers
-	Finished = false, -- Only calls callback when pressing enter or losing focus
+	Numeric = false,
+	Finished = false,
 	Callback = function(Value)
 		print("Input changed:", Value)
 	end
@@ -456,7 +448,6 @@ Tabs.Main:CreateButton{
 	end
 }
 
--- Components Tab (Cards, Data Views, Modals, and Locks)
 do
 	local CardsSub = Tabs.Components:AddSubTab{ Name = "Cards", Icon = "credit-card" }
 	local DataSub = Tabs.Components:AddSubTab{ Name = "Data Views", Icon = "table" }
@@ -681,27 +672,17 @@ do
 	}
 end
 
--- Addons:
--- BugReportManager builds diagnostics, console log exporters, and executor capability checks
--- InterfaceManager manages appearance, themes, VFX presets, config saving, and autoload
 
--- Hand the library over to our managers
 BugReportManager:SetLibrary(Library)
 BugReportManager:SetAppName("Dex UI")
 InterfaceManager:SetLibrary(Library)
 
--- Preload both Lucide and Phosphor icon sets asynchronously
 InterfaceManager:PreloadIconPacks({ "Lucide", "Phosphor" })
 
--- Ignore keys that belong to appearance/theme preferences when saving configs
 InterfaceManager:IgnoreThemeSettings()
 
--- You can add extra flag names that config saving should ignore
 InterfaceManager:SetIgnoreIndexes{}
 
--- Use case:
--- Global appearance and diagnostics can live in a root hub folder
--- while game configs stay in a separate folder per game
 BugReportManager:SetFolder("DexUI")
 InterfaceManager:SetFolder("DexUI")
 InterfaceManager:SetSaveFolder("DexUI/specific-game")
@@ -715,7 +696,6 @@ local SettingsUtilityTab = InterfaceManager:BuildConfigSection(Tabs.Settings, {
 	OnResetDefaults = InterfaceResult and InterfaceResult.ResetDefaults
 }) or Tabs.Settings
 
--- Session Utility Actions placed inside the Configs SubTab of Settings
 do
 	local Snapshot = nil
 	SettingsUtilityTab:AddSection{ Text = "Session Utilities", Icon = "zap", Collapsed = true }
@@ -792,6 +772,4 @@ Library:Notify{
 	Duration = 8
 }
 
--- You can use InterfaceManager:LoadAutoloadConfig() to automatically load
--- a config that has been marked for autoload!
 InterfaceManager:LoadAutoloadConfig()

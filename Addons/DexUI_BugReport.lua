@@ -1,3 +1,4 @@
+local Core = {}
 local BugReportManager = {}
 
 BugReportManager.Folder = "DexUI"
@@ -113,7 +114,7 @@ function BugReportManager:Log(msg)
 	end
 end
 
-local function DetectExecutorName()
+function Core.DetectExecutorName()
 	local fn = getgenv and getgenv().identifyexecutor or identifyexecutor or getexecutorname
 	if type(fn) == "function" then
 		local ok, name = pcall(fn)
@@ -124,7 +125,7 @@ local function DetectExecutorName()
 	return "Unknown"
 end
 
-local function ScanCapabilities(list, custom)
+function Core.ScanCapabilities(list, custom)
 	if type(custom) == "table" and type(custom.list) == "table" and type(custom.missing) == "table" then
 		return custom.list, custom.missing
 	end
@@ -145,22 +146,23 @@ local function ScanCapabilities(list, custom)
 end
 
 function BugReportManager:BuildBugReportSection(tab, opts)
+	local Fn = {}
 	opts = type(opts) == "table" and opts or {}
 	local lib = opts.Library or self.Library or DexUI
 	local folder = opts.Folder or self.Folder or "DexUI"
-	local executorName = opts.ExecutorName or DetectExecutorName()
+	local executorName = opts.ExecutorName or Core.DetectExecutorName()
 	local errorLog = type(opts.ErrorLog) == "table" and opts.ErrorLog or self.ErrorLog
 	local logLines = type(opts.LogLines) == "table" and opts.LogLines or self.LogLines
 	local settings = type(opts.Settings) == "table" and opts.Settings or {}
 	local loadedAt = tonumber(opts.LoadedAt) or self.LoadedAt
-	local capList, capMissing = ScanCapabilities(self.Capabilities, opts.Caps)
+	local capList, capMissing = Core.ScanCapabilities(self.Capabilities, opts.Caps)
 	local localPlayer = opts.LocalPlayer or game:GetService("Players").LocalPlayer
 
 	if not (lib and tab) then
 		return
 	end
 
-	local function Notify(title, content, kind)
+	function Fn.Notify(title, content, kind)
 		if type(opts.Notify) == "function" then
 			pcall(opts.Notify, title, content, kind or "info", { Key = "dex_bugreport" })
 			return
@@ -185,7 +187,8 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 		features = true,
 	}
 
-	local function ReadGameLog()
+	function Fn.ReadGameLog()
+		local SubFn = {}
 		local ok, history = pcall(function()
 			return game:GetService("LogService"):GetLogHistory()
 		end)
@@ -193,7 +196,7 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 			return "Game log is unavailable in this environment"
 		end
 		local lines, last, count = {}, nil, 0
-		local function flush()
+		function SubFn.flush()
 			if last then
 				table.insert(lines, count > 1 and (last .. " (x" .. count .. ")") or last)
 			end
@@ -214,12 +217,12 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 				if message == last then
 					count += 1
 				else
-					flush()
+					SubFn.flush()
 					last, count = message, 1
 				end
 			end
 		end
-		flush()
+		SubFn.flush()
 		local text = table.concat(lines, "\n", math.max(1, #lines - 299))
 		if #text > 60000 then
 			text = string.sub(text, -60000)
@@ -227,12 +230,12 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 		return text
 	end
 
-	local function DeviceKind()
+	function Fn.DeviceKind()
 		local uis = game:GetService("UserInputService")
 		return (uis.TouchEnabled and not uis.KeyboardEnabled) and "Mobile" or "PC"
 	end
 
-	local function ActiveFeatureList()
+	function Fn.ActiveFeatureList()
 		local out = {}
 		if type(lib.Flags) == "table" then
 			for flag, api in pairs(lib.Flags) do
@@ -253,8 +256,8 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 		return out
 	end
 
-	local function BuildReport(withLog)
-		local features = state.features and ActiveFeatureList() or {}
+	function Fn.BuildReport(withLog)
+		local features = state.features and Fn.ActiveFeatureList() or {}
 		local errors = {}
 		for _, entry in ipairs(errorLog) do
 			table.insert(errors, tostring(entry.time or "") .. " " .. tostring(entry.text or entry))
@@ -266,7 +269,7 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 			"[" .. appName .. " Bug Report] " .. os.date("!%Y-%m-%d %H:%M") .. " UTC",
 			"Library: Dex UI v" .. ver .. " | Theme: " .. themeName,
 			"Category: " .. state.category .. " | Severity: " .. state.severity,
-			"Executor: " .. executorName .. " | " .. DeviceKind(),
+			"Executor: " .. executorName .. " | " .. Fn.DeviceKind(),
 			"Place: " .. tostring(game.PlaceId) .. " | Job: " .. tostring(game.JobId),
 			"Uptime: " .. tostring(math.floor(tick() - loadedAt)) .. "s",
 			"Missing functions: " .. (#capMissing > 0 and table.concat(capMissing, ", ") or "none"),
@@ -282,12 +285,12 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 			table.insert(parts, "Session log:\n" .. table.concat(logLines, "\n", math.max(1, #logLines - 29)))
 		end
 		if withLog then
-			table.insert(parts, "Game log ([E] error, [W] warning):\n" .. ReadGameLog())
+			table.insert(parts, "Game log ([E] error, [W] warning):\n" .. Fn.ReadGameLog())
 		end
 		return table.concat(parts, "\n")
 	end
 
-	local function SaveReportToFile(text)
+	function Fn.SaveReportToFile(text)
 		return pcall(function()
 			if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder(folder) then
 				makefolder(folder)
@@ -296,22 +299,22 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 		end)
 	end
 
-	local function CopyReport(withLog, label)
-		local text = BuildReport(withLog)
+	function Fn.CopyReport(withLog, label)
+		local text = Fn.BuildReport(withLog)
 		local copyFn = getgenv and getgenv().setclipboard or setclipboard
 		if type(copyFn) == "function" and pcall(copyFn, text) then
-			Notify("Bug Report", label .. " copied to clipboard.", "success")
+			Fn.Notify("Bug Report", label .. " copied to clipboard.", "success")
 			return
 		end
-		if SaveReportToFile(text) then
-			Notify("Bug Report", "Clipboard unavailable; saved to " .. folder .. "/BugReport.txt.", "warning")
+		if Fn.SaveReportToFile(text) then
+			Fn.Notify("Bug Report", "Clipboard unavailable; saved to " .. folder .. "/BugReport.txt.", "warning")
 			return
 		end
 		print(text)
-		Notify("Bug Report", "Report printed to the F9 Developer Console.", "warning")
+		Fn.Notify("Bug Report", "Report printed to the F9 Developer Console.", "warning")
 	end
 
-	local function ReadPingMs()
+	function Fn.ReadPingMs()
 		local ping
 		pcall(function()
 			ping = game:GetService("Stats").PerformanceStats.Ping:GetValue()
@@ -326,15 +329,15 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 		Text = "Collecting diagnostics...",
 	})
 
-	local function RefreshInfo()
+	function Fn.RefreshInfo()
 		local extra = opts.ExtraLine and ("\n" .. tostring(opts.ExtraLine())) or ""
 		infoParagraph:Set(
 			"Executor: "
 				.. executorName
 				.. " | Device: "
-				.. DeviceKind()
+				.. Fn.DeviceKind()
 				.. "\nPing: "
-				.. tostring(ReadPingMs())
+				.. tostring(Fn.ReadPingMs())
 				.. " ms | Missing Functions: "
 				.. tostring(#capMissing)
 				.. " | Recorded Errors: "
@@ -342,14 +345,14 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 				.. extra
 		)
 	end
-	pcall(RefreshInfo)
+	pcall(Fn.RefreshInfo)
 
 	task.spawn(function()
 		while task.wait(3) do
 			if not infoParagraph.Instance.Parent or lib.Unloaded then
 				break
 			end
-			pcall(RefreshInfo)
+			pcall(Fn.RefreshInfo)
 		end
 	end)
 
@@ -404,7 +407,7 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 		Description = "Copies formatted diagnostics and logs to clipboard",
 		Icon = "clipboard",
 		Callback = function()
-			CopyReport(state.log, "Bug report")
+			Fn.CopyReport(state.log, "Bug report")
 		end,
 	})
 
@@ -413,10 +416,10 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 		Description = "Writes " .. folder .. "/BugReport.txt into your workspace",
 		Icon = "save",
 		Callback = function()
-			if SaveReportToFile(BuildReport(state.log)) then
-				Notify("Bug Report", "Saved to " .. folder .. "/BugReport.txt.", "success")
+			if Fn.SaveReportToFile(Fn.BuildReport(state.log)) then
+				Fn.Notify("Bug Report", "Saved to " .. folder .. "/BugReport.txt.", "success")
 			else
-				Notify("Bug Report", "Your executor cannot write files.", "warning")
+				Fn.Notify("Bug Report", "Your executor cannot write files.", "warning")
 			end
 		end,
 	})
@@ -427,10 +430,10 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 		Icon = "terminal",
 		Callback = function()
 			local copyFn = getgenv and getgenv().setclipboard or setclipboard
-			if type(copyFn) == "function" and pcall(copyFn, ReadGameLog()) then
-				Notify("Bug Report", "Game log copied to clipboard.", "success")
+			if type(copyFn) == "function" and pcall(copyFn, Fn.ReadGameLog()) then
+				Fn.Notify("Bug Report", "Game log copied to clipboard.", "success")
 			else
-				Notify("Bug Report", "Clipboard unsupported; use Save Report to File.", "warning")
+				Fn.Notify("Bug Report", "Clipboard unsupported; use Save Report to File.", "warning")
 			end
 		end,
 	})
@@ -458,7 +461,7 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 		},
 	})
 
-	local function RefreshErrors()
+	function Fn.RefreshErrors()
 		local rows = {}
 		for i = #errorLog, 1, -1 do
 			local entry = errorLog[i]
@@ -469,13 +472,13 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 		end
 		errTable:SetRows(rows)
 	end
-	RefreshErrors()
+	Fn.RefreshErrors()
 
 	tab:AddButton({
 		Text = "Refresh Error List",
 		Description = "Reloads captured error entries above",
 		Icon = "refresh-cw",
-		Callback = RefreshErrors,
+		Callback = Fn.RefreshErrors,
 	})
 
 	tab:AddButton({
@@ -484,7 +487,7 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 		Icon = "eraser",
 		Callback = function()
 			table.clear(errorLog)
-			RefreshErrors()
+			Fn.RefreshErrors()
 		end,
 	})
 

@@ -1,3 +1,4 @@
+local Core = {}
 local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
@@ -19,7 +20,7 @@ DexUI.Flags = {}
 DexUI.Options = DexUI.Flags
 DexUI._Windows = {}
 
-local function GetGlobalTable()
+function Core.GetGlobalTable()
 	local ok, g = pcall(function()
 		if getgenv then
 			return getgenv()
@@ -30,7 +31,7 @@ local function GetGlobalTable()
 end
 
 do
-	local globalTable = GetGlobalTable()
+	local globalTable = Core.GetGlobalTable()
 	local previousUnload = globalTable.__DexUI_Unload
 	globalTable.__DexUI_Unload = nil
 	if type(previousUnload) == "function" then
@@ -100,41 +101,41 @@ local IdentitySetter = (function()
 	return nil
 end)()
 
-local function RestoreIdentity()
+function Core.RestoreIdentity()
 	if IdentitySetter then
 		pcall(IdentitySetter, 8)
 	end
 end
 
-local function SafeSpawn(fn, ...)
+function Core.SafeSpawn(fn, ...)
 	return task.spawn(function(...)
-		RestoreIdentity()
+		Core.RestoreIdentity()
 		return fn(...)
 	end, ...)
 end
 
-local function SafeDefer(fn, ...)
+function Core.SafeDefer(fn, ...)
 	return task.defer(function(...)
-		RestoreIdentity()
+		Core.RestoreIdentity()
 		return fn(...)
 	end, ...)
 end
 
-local function SafeDelay(seconds, fn, ...)
+function Core.SafeDelay(seconds, fn, ...)
 	return task.delay(seconds, function(...)
-		RestoreIdentity()
+		Core.RestoreIdentity()
 		return fn(...)
 	end, ...)
 end
 
 local LibJanitor = Janitor.new()
 
-local function MakeSignal()
+function Core.MakeSignal()
 	local listeners = {}
 	return {
 		Fire = function(...)
 			for _, fn in ipairs(table.clone(listeners)) do
-				SafeSpawn(fn, ...)
+				Core.SafeSpawn(fn, ...)
 			end
 		end,
 		Connect = function(fn)
@@ -154,14 +155,14 @@ local function MakeSignal()
 	}
 end
 
-local function SafeClamp(value, lo, hi)
+function Core.SafeClamp(value, lo, hi)
 	if hi < lo then
 		return lo
 	end
 	return math.clamp(value, lo, hi)
 end
 
-local function SafeAlpha(value, min, max)
+function Core.SafeAlpha(value, min, max)
 	local range = max - min
 	if range == 0 then
 		return 0
@@ -169,7 +170,7 @@ local function SafeAlpha(value, min, max)
 	return math.clamp((value - min) / range, 0, 1)
 end
 
-local function SnapToIncrement(raw, min, max, increment)
+function Core.SnapToIncrement(raw, min, max, increment)
 	if increment <= 0 then
 		increment = 1
 	end
@@ -185,7 +186,7 @@ local function SnapToIncrement(raw, min, max, increment)
 	return math.floor(snapped * factor + (snapped >= 0 and 0.5 or -0.5)) / factor
 end
 
-local function FormatNumber(v)
+function Core.FormatNumber(v)
 	if math.abs(v - math.floor(v + 0.5)) < 1e-9 then
 		return tostring(math.floor(v + 0.5))
 	end
@@ -256,14 +257,14 @@ DexUI.Config = {
 	WindowSizePreset = "Standard",
 }
 
-local function DisconnectCameraSignals()
+function Core.DisconnectCameraSignals()
 	for i = #CameraConnections, 1, -1 do
 		CameraConnections[i]:Disconnect()
 		CameraConnections[i] = nil
 	end
 end
 
-local function EnsureAcrylicDOF()
+function Core.EnsureAcrylicDOF()
 	if AcrylicDOF and AcrylicDOF.Parent then
 		return AcrylicDOF
 	end
@@ -285,11 +286,13 @@ local function EnsureAcrylicDOF()
 	return dof
 end
 
-local function RefreshAcrylicEffect()
+local BindAcrylicRender
+local UnbindAcrylicRender
+function Core.RefreshAcrylicEffect()
 	if AcrylicShuttingDown then
 		return
 	end
-	local dof = EnsureAcrylicDOF()
+	local dof = Core.EnsureAcrylicDOF()
 	local active = false
 	if DexUI.Config.Blur ~= false then
 		for index = 1, #AcrylicControllers do
@@ -302,9 +305,16 @@ local function RefreshAcrylicEffect()
 	if dof.Enabled ~= active then
 		dof.Enabled = active
 	end
+	if active then
+		if BindAcrylicRender then
+			BindAcrylicRender()
+		end
+	elseif UnbindAcrylicRender then
+		UnbindAcrylicRender()
+	end
 end
 
-local function HasVisibleAcrylic()
+function Core.HasVisibleAcrylic()
 	for index = 1, #AcrylicControllers do
 		if AcrylicControllers[index]._vis then
 			return true
@@ -313,7 +323,7 @@ local function HasVisibleAcrylic()
 	return false
 end
 
-local function UpdateAllAcrylic()
+function Core.UpdateAllAcrylic()
 	for index = #AcrylicControllers, 1, -1 do
 		local controller = AcrylicControllers[index]
 		if controller.Destroyed then
@@ -327,7 +337,7 @@ end
 local ACRYLIC_RENDER_KEY = "DexUI_AcrylicFollow"
 local AcrylicBound = false
 
-local function UnbindAcrylicRender()
+UnbindAcrylicRender = function()
 	if not AcrylicBound then
 		return
 	end
@@ -337,33 +347,33 @@ local function UnbindAcrylicRender()
 	end)
 end
 
-local function BindAcrylicRender()
+BindAcrylicRender = function()
 	if AcrylicBound or AcrylicShuttingDown then
 		return
 	end
 	AcrylicBound = true
 
 	RunService:BindToRenderStep(ACRYLIC_RENDER_KEY, Enum.RenderPriority.Camera.Value + 1, function()
-		if DexUI.Config.Blur == false or not HasVisibleAcrylic() then
+		if DexUI.Config.Blur == false or not Core.HasVisibleAcrylic() then
 			return
 		end
-		UpdateAllAcrylic()
+		Core.UpdateAllAcrylic()
 	end)
 end
 
-local function BindAcrylicCamera(camera)
-	DisconnectCameraSignals()
+function Core.BindAcrylicCamera(camera)
+	Core.DisconnectCameraSignals()
 	if not camera then
 		UnbindAcrylicRender()
 		return
 	end
 
-	table.insert(CameraConnections, camera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateAllAcrylic))
-	BindAcrylicRender()
-	UpdateAllAcrylic()
+	table.insert(CameraConnections, camera:GetPropertyChangedSignal("ViewportSize"):Connect(Core.UpdateAllAcrylic))
+	Core.UpdateAllAcrylic()
+	Core.RefreshAcrylicEffect()
 end
 
-local function CreateWindowAcrylic(guiObject)
+function Core.CreateWindowAcrylic(guiObject)
 	local folder = Instance.new("Folder")
 	folder.Name = "DexUI_AcrylicWindow"
 
@@ -399,6 +409,7 @@ local function CreateWindowAcrylic(guiObject)
 	}
 
 	function controller:Update()
+		local Fn = {}
 		if self.Destroyed then
 			return
 		end
@@ -408,7 +419,7 @@ local function CreateWindowAcrylic(guiObject)
 			if self._vis ~= false then
 				self._vis = false
 				self.Part.Transparency = 1
-				RefreshAcrylicEffect()
+				Core.RefreshAcrylicEffect()
 			end
 			return
 		end
@@ -423,7 +434,7 @@ local function CreateWindowAcrylic(guiObject)
 		if self._vis ~= visible then
 			self._vis = visible
 			self.Part.Transparency = visible and ACRYLIC_TRANSPARENCY or 1
-			RefreshAcrylicEffect()
+			Core.RefreshAcrylicEffect()
 		end
 		if not visible then
 			return
@@ -441,14 +452,14 @@ local function CreateWindowAcrylic(guiObject)
 		local position = gui.AbsolutePosition + Vector2.new(edgeInset, edgeInset)
 		local panelSize = Vector2.new(math.max(1, size.X - edgeInset * 2), math.max(1, size.Y - edgeInset * 2))
 
-		local function ScreenToWorld(point)
+		function Fn.ScreenToWorld(point)
 			local ray = camera:ScreenPointToRay(point.X, point.Y)
 			return ray.Origin + ray.Direction * ACRYLIC_DISTANCE
 		end
 
-		local topLeft3D = ScreenToWorld(position)
-		local topRight3D = ScreenToWorld(position + Vector2.new(panelSize.X, 0))
-		local bottomRight3D = ScreenToWorld(position + panelSize)
+		local topLeft3D = Fn.ScreenToWorld(position)
+		local topRight3D = Fn.ScreenToWorld(position + Vector2.new(panelSize.X, 0))
+		local bottomRight3D = Fn.ScreenToWorld(position + panelSize)
 		local width = (topRight3D - topLeft3D).Magnitude
 		local height = (bottomRight3D - topRight3D).Magnitude
 		local renderCFrame = camCF
@@ -478,7 +489,7 @@ local function CreateWindowAcrylic(guiObject)
 		if self.Folder then
 			self.Folder:Destroy()
 		end
-		RefreshAcrylicEffect()
+		Core.RefreshAcrylicEffect()
 	end
 
 	for _, property in ipairs({ "AbsolutePosition", "AbsoluteSize", "Visible" }) do
@@ -499,37 +510,37 @@ local function CreateWindowAcrylic(guiObject)
 	)
 
 	table.insert(AcrylicControllers, controller)
-	RefreshAcrylicEffect()
+	Core.RefreshAcrylicEffect()
 	controller:Update()
 	return controller
 end
 
-BindAcrylicCamera(workspace.CurrentCamera)
+Core.BindAcrylicCamera(workspace.CurrentCamera)
 LibJanitor:Add(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
-	BindAcrylicCamera(workspace.CurrentCamera)
+	Core.BindAcrylicCamera(workspace.CurrentCamera)
 end))
 LibJanitor:Add(function()
-	DisconnectCameraSignals()
+	Core.DisconnectCameraSignals()
 end)
 
 function DexUI:SetBlurEnabled(enabled)
 	DexUI.Config.Blur = enabled and true or false
 	if DexUI.Config.Blur then
-		BindAcrylicCamera(workspace.CurrentCamera)
+		Core.BindAcrylicCamera(workspace.CurrentCamera)
 	else
 		StopAcrylicRender()
 	end
-	UpdateAllAcrylic()
-	RefreshAcrylicEffect()
+	Core.UpdateAllAcrylic()
+	Core.RefreshAcrylicEffect()
 end
 
-local function StopAcrylicRender()
+function Core.StopAcrylicRender()
 	UnbindAcrylicRender()
-	DisconnectCameraSignals()
+	Core.DisconnectCameraSignals()
 end
 
-local function DestroyAllAcrylicControllers()
-	StopAcrylicRender()
+function Core.DestroyAllAcrylicControllers()
+	Core.StopAcrylicRender()
 	for index = #AcrylicControllers, 1, -1 do
 		AcrylicControllers[index]:Destroy()
 	end
@@ -538,7 +549,7 @@ end
 
 local ASSETS_FOLDER = "DexUI/Assets"
 
-local function hasFn(name)
+function Core.hasFn(name)
 	local ok, fn = pcall(function()
 		if getgenv then
 			local v = getgenv()[name]
@@ -560,16 +571,16 @@ local function hasFn(name)
 	return nil
 end
 
-local fn_isfolder = hasFn("isfolder")
-local fn_makefolder = hasFn("makefolder")
-local fn_isfile = hasFn("isfile")
-local fn_writefile = hasFn("writefile")
-local fn_readfile = hasFn("readfile")
-local fn_delfile = hasFn("delfile")
-local fn_listfiles = hasFn("listfiles")
-local fn_customasset = hasFn("getcustomasset") or hasFn("getsynasset")
+local fn_isfolder = Core.hasFn("isfolder")
+local fn_makefolder = Core.hasFn("makefolder")
+local fn_isfile = Core.hasFn("isfile")
+local fn_writefile = Core.hasFn("writefile")
+local fn_readfile = Core.hasFn("readfile")
+local fn_delfile = Core.hasFn("delfile")
+local fn_listfiles = Core.hasFn("listfiles")
+local fn_customasset = Core.hasFn("getcustomasset") or Core.hasFn("getsynasset")
 
-local function EnsureAssetsFolder()
+function Core.EnsureAssetsFolder()
 	if not (fn_isfolder and fn_makefolder) then
 		return false
 	end
@@ -586,7 +597,7 @@ end
 
 local RunCountPath = "DexUI/RunCount.txt"
 
-local function BumpRunCount()
+function Core.BumpRunCount()
 	local count = 1
 	if fn_isfile and fn_readfile and fn_isfile(RunCountPath) then
 		local ok, data = pcall(fn_readfile, RunCountPath)
@@ -596,13 +607,13 @@ local function BumpRunCount()
 		end
 	end
 	if fn_writefile then
-		EnsureAssetsFolder()
+		Core.EnsureAssetsFolder()
 		pcall(fn_writefile, RunCountPath, tostring(count))
 	end
 	return count
 end
 
-local function GetExecutorName()
+function Core.GetExecutorName()
 	local ok, name, version = pcall(function()
 		if identifyexecutor then
 			return identifyexecutor()
@@ -621,7 +632,7 @@ local function GetExecutorName()
 	return "Unknown"
 end
 
-local function FormatClock(minutesAfterMidnight)
+function Core.FormatClock(minutesAfterMidnight)
 	minutesAfterMidnight = minutesAfterMidnight or 0
 	local h = math.floor(minutesAfterMidnight / 60) % 24
 	local m = math.floor(minutesAfterMidnight % 60)
@@ -633,7 +644,7 @@ local function FormatClock(minutesAfterMidnight)
 	return string.format("%02d:%02d %s", h12, m, suffix)
 end
 
-local function LooksLikeFontFile(data)
+function Core.LooksLikeFontFile(data)
 	if type(data) ~= "string" or #data < 4096 then
 		return false
 	end
@@ -641,7 +652,7 @@ local function LooksLikeFontFile(data)
 	return sig == "\0\1\0\0" or sig == "OTTO" or sig == "true" or sig == "ttcf" or sig == "wOFF" or sig == "wOF2"
 end
 
-local function DownloadFontFile(path, url)
+function Core.DownloadFontFile(path, url)
 	if not (fn_isfile and fn_writefile) then
 		return false
 	end
@@ -649,7 +660,7 @@ local function DownloadFontFile(path, url)
 	local cached = nil
 	if fn_isfile(path) and fn_readfile then
 		local ok, data = pcall(fn_readfile, path)
-		if ok and LooksLikeFontFile(data) then
+		if ok and Core.LooksLikeFontFile(data) then
 			return true
 		end
 		cached = ok and data or nil
@@ -662,7 +673,7 @@ local function DownloadFontFile(path, url)
 	local ok, body = pcall(function()
 		return game:HttpGet(url)
 	end)
-	if not ok or not LooksLikeFontFile(body) then
+	if not ok or not Core.LooksLikeFontFile(body) then
 		return false
 	end
 
@@ -670,25 +681,27 @@ local function DownloadFontFile(path, url)
 	return wrote
 end
 
-local function LoadCustomFigtree()
+function Core.LoadCustomFigtree()
 	if not (fn_customasset and fn_writefile) then
 		return nil
 	end
 
-	local okFolder = EnsureAssetsFolder()
+	local okFolder = Core.EnsureAssetsFolder()
 	if not okFolder then
 		return nil
 	end
 
-	local base = "https://raw.githubusercontent.com/Skinny-yz/NullUI-Assets/main/fonts/"
+	local base = "https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/assets/fonts/"
 	local semiPath = ASSETS_FOLDER .. "/Figtree-SemiBold.ttf"
 	local regPath = ASSETS_FOLDER .. "/Figtree-Medium.ttf"
-
-	if not DownloadFontFile(semiPath, base .. "Figtree-SemiBold.ttf") then
+	if not (fn_isfile and fn_isfile(semiPath)) then
+		Core.SafeSpawn(function()
+			Core.DownloadFontFile(semiPath, base .. "Figtree-SemiBold.ttf")
+			Core.DownloadFontFile(regPath, base .. "Figtree-Medium.ttf")
+		end)
 		return nil
 	end
-	local hasRegular = DownloadFontFile(regPath, base .. "Figtree-Medium.ttf")
-	if not hasRegular then
+	if not (fn_isfile and fn_isfile(regPath)) then
 		regPath = semiPath
 	end
 
@@ -714,13 +727,7 @@ local function LoadCustomFigtree()
 	return result
 end
 
-local function LoadFonts()
-
-	local custom = LoadCustomFigtree()
-	if custom and custom.Regular and custom.SemiBold then
-		return custom
-	end
-
+function Core.LoadFonts()
 	local ok, native = pcall(function()
 		return {
 			Regular = Font.new(
@@ -739,13 +746,18 @@ local function LoadFonts()
 		return native
 	end
 
+	local custom = Core.LoadCustomFigtree()
+	if custom and custom.Regular and custom.SemiBold then
+		return custom
+	end
+
 	return {
 		Regular = Font.fromEnum(Enum.Font.Gotham),
 		SemiBold = Font.fromEnum(Enum.Font.GothamSemibold),
 	}
 end
 
-local Fonts = LoadFonts()
+local Fonts = Core.LoadFonts()
 
 DexUI.Theme = {
 	Background = Color3.fromRGB(24, 24, 26),
@@ -945,7 +957,7 @@ local MOTION = {
 
 local ActiveTweens = setmetatable({}, { __mode = "k" })
 
-local function Tween(instance, props, duration, style, direction)
+function Core.Tween(instance, props, duration, style, direction)
 	local owned = ActiveTweens[instance]
 	if not owned then
 		owned = {}
@@ -1007,7 +1019,7 @@ local RoleRegistry = setmetatable({}, { __mode = "k" })
 local PropRegistry = setmetatable({}, { __mode = "k" })
 local TreeDirty = true
 
-local function Role(instance, role)
+function Core.Role(instance, role)
 	if instance then
 		instance:SetAttribute(ROLE_ATTR, role)
 		RoleRegistry[instance] = role
@@ -1019,7 +1031,7 @@ local function Role(instance, role)
 	return instance
 end
 
-local function PaintRole(instance, role)
+function Core.PaintRole(instance, role)
 	local color = DexUI.Theme[role]
 	if not color then
 		return
@@ -1035,15 +1047,15 @@ local function PaintRole(instance, role)
 	end
 end
 
-local function SameColor(a, b)
+function Core.SameColor(a, b)
 	if typeof(a) ~= "Color3" or typeof(b) ~= "Color3" then
 		return false
 	end
 	return math.abs(a.R - b.R) < 0.004 and math.abs(a.G - b.G) < 0.004 and math.abs(a.B - b.B) < 0.004
 end
 
-DexUI.ThemeChanged = MakeSignal()
-DexUI.OnUnload = MakeSignal()
+DexUI.ThemeChanged = Core.MakeSignal()
+DexUI.OnUnload = Core.MakeSignal()
 DexUI.Unloaded = false
 
 function DexUI:GetThemeNames()
@@ -1091,7 +1103,7 @@ function DexUI:ApplyPalette(palette, instant)
 	local changed = {}
 	for _, key in ipairs(THEME_KEYS) do
 		local newColor = resolved[key]
-		if typeof(newColor) == "Color3" and not SameColor(newColor, old[key]) then
+		if typeof(newColor) == "Color3" and not Core.SameColor(newColor, old[key]) then
 			table.insert(changed, { key = key, from = old[key], to = newColor })
 			DexUI.Theme[key] = newColor
 		end
@@ -1103,23 +1115,24 @@ function DexUI:ApplyPalette(palette, instant)
 
 	local root = DexUI._Root
 	if root then
+		local Fn = {}
 		local duration = instant and 0 or 0.22
 		local IMAGE_SAFE_KEYS = { Text = true, TextDim = true, Accent = true, Danger = true }
 
 		local changeMap = {}
-		local function ColorKey(c)
+		function Fn.ColorKey(c)
 			return math.round(c.R * 255) * 65536 + math.round(c.G * 255) * 256 + math.round(c.B * 255)
 		end
 		for _, entry in ipairs(changed) do
-			changeMap[ColorKey(entry.from)] = entry
+			changeMap[Fn.ColorKey(entry.from)] = entry
 		end
 
-		local function remap(inst, prop)
+		function Fn.remap(inst, prop)
 			local current = inst[prop]
 			if typeof(current) ~= "Color3" then
 				return
 			end
-			local entry = changeMap[ColorKey(current)]
+			local entry = changeMap[Fn.ColorKey(current)]
 			if not entry then
 				return
 			end
@@ -1158,14 +1171,14 @@ function DexUI:ApplyPalette(palette, instant)
 			if duration <= 0 then
 				inst[prop] = entry.to
 			else
-				Tween(inst, { [prop] = entry.to }, duration)
+				Core.Tween(inst, { [prop] = entry.to }, duration)
 			end
 		end
 
 		local deadRoles = {}
 		for inst, role in pairs(RoleRegistry) do
 			if inst.Parent then
-				PaintRole(inst, role)
+				Core.PaintRole(inst, role)
 			else
 				table.insert(deadRoles, inst)
 			end
@@ -1183,7 +1196,7 @@ function DexUI:ApplyPalette(palette, instant)
 						if duration <= 0 then
 							inst[prop] = color
 						else
-							Tween(inst, { [prop] = color }, duration)
+							Core.Tween(inst, { [prop] = color }, duration)
 						end
 					end
 				end
@@ -1201,22 +1214,22 @@ function DexUI:ApplyPalette(palette, instant)
 				if not RoleRegistry[inst] or RoleRegistry[inst] ~= role then
 					RoleRegistry[inst] = role
 				end
-				PaintRole(inst, role)
+				Core.PaintRole(inst, role)
 			elseif TreeDirty and not PropRegistry[inst] then
 				if inst:IsA("TextLabel") or inst:IsA("TextButton") then
-					remap(inst, "BackgroundColor3")
-					remap(inst, "TextColor3")
+					Fn.remap(inst, "BackgroundColor3")
+					Fn.remap(inst, "TextColor3")
 				elseif inst:IsA("TextBox") then
-					remap(inst, "BackgroundColor3")
-					remap(inst, "TextColor3")
-					remap(inst, "PlaceholderColor3")
+					Fn.remap(inst, "BackgroundColor3")
+					Fn.remap(inst, "TextColor3")
+					Fn.remap(inst, "PlaceholderColor3")
 				elseif inst:IsA("ImageLabel") or inst:IsA("ImageButton") then
-					remap(inst, "BackgroundColor3")
-					remap(inst, "ImageColor3")
+					Fn.remap(inst, "BackgroundColor3")
+					Fn.remap(inst, "ImageColor3")
 				elseif inst:IsA("UIStroke") then
-					remap(inst, "Color")
+					Fn.remap(inst, "Color")
 				elseif inst:IsA("GuiObject") then
-					remap(inst, "BackgroundColor3")
+					Fn.remap(inst, "BackgroundColor3")
 				end
 			end
 		end
@@ -1370,7 +1383,7 @@ function DexUI:CreateLock(opts)
 		end
 		self._unlocked = unlocked
 		for _, fn in ipairs(table.clone(self._listeners)) do
-			SafeSpawn(fn, unlocked, self:GetReason())
+			Core.SafeSpawn(fn, unlocked, self:GetReason())
 		end
 		if opts.Notify ~= false then
 			DexUI:Notify({
@@ -1418,7 +1431,7 @@ function DexUI:CreateLock(opts)
 
 	if type(opts.Check) == "function" then
 		local interval = math.max(tonumber(opts.Interval) or 2, 0.25)
-		SafeSpawn(function()
+		Core.SafeSpawn(function()
 			while lock._alive do
 				local ok, unlocked, reason = pcall(opts.Check)
 				if ok then
@@ -1445,14 +1458,14 @@ function DexUI:SetAccent(color, instant)
 	return DexUI:ApplyPalette({ Accent = color }, instant)
 end
 
-local function Corner(parent, radius)
+function Core.Corner(parent, radius)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, radius or DexUI.Theme.CornerRadius)
 	c.Parent = parent
 	return c
 end
 
-local function Stroke(parent, color, thickness, transparency)
+function Core.Stroke(parent, color, thickness, transparency)
 	local s = Instance.new("UIStroke")
 	s.Color = color or Color3.new(1, 1, 1)
 	s.Thickness = thickness or 1
@@ -1464,7 +1477,7 @@ end
 
 local LiquidGlassLayers = setmetatable({}, { __mode = "k" })
 
-local function ApplyLiquidGlass(surface, enabled)
+function Core.ApplyLiquidGlass(surface, enabled)
 	local sheen = surface:FindFirstChild("LiquidSheen")
 	local rim = surface:FindFirstChild("LiquidRim")
 	local streak = surface:FindFirstChild("LiquidStreak")
@@ -1510,29 +1523,7 @@ local function ApplyLiquidGlass(surface, enabled)
 	})
 	sheen.Enabled = true
 
-	if isLarge then
-		if not streak then
-			streak = Instance.new("Frame")
-			streak.Name = "LiquidStreak"
-			streak.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-			streak.BorderSizePixel = 0
-			streak.AnchorPoint = Vector2.new(0.5, 0)
-			streak.Position = UDim2.new(0.5, 0, 0, 0)
-			streak.Size = UDim2.new(1, -24, 0, 1)
-			streak.ZIndex = surface.ZIndex + 1
-			streak.Parent = surface
-
-			local streakGradient = Instance.new("UIGradient")
-			streakGradient.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.5, 0.45),
-				NumberSequenceKeypoint.new(1, 1),
-			})
-			streakGradient.Parent = streak
-		end
-		streak.BackgroundTransparency = 0.72
-		streak.Visible = true
-	elseif streak then
+	if streak then
 		streak.Visible = false
 	end
 
@@ -1540,7 +1531,7 @@ local function ApplyLiquidGlass(surface, enabled)
 		rim.Enabled = false
 	end
 end
-local function GlassLayer(parent, radius, transparency)
+function Core.GlassLayer(parent, radius, transparency)
 	local glass = Instance.new("Frame")
 	glass.Name = "Glass"
 	glass.Size = UDim2.fromScale(1, 1)
@@ -1549,16 +1540,16 @@ local function GlassLayer(parent, radius, transparency)
 	glass.BorderSizePixel = 0
 	glass.ZIndex = Z.Glass
 	glass.Parent = parent
-	Role(glass, "Glass")
-	Corner(glass, radius)
+	Core.Role(glass, "Glass")
+	Core.Corner(glass, radius)
 	LiquidGlassLayers[glass] = true
 	if DexUI.Config.LiquidGlass then
-		ApplyLiquidGlass(glass, true)
+		Core.ApplyLiquidGlass(glass, true)
 	end
 	return glass
 end
 
-ApplyLiquidGlassRef = ApplyLiquidGlass
+ApplyLiquidGlassRef = Core.ApplyLiquidGlass
 
 function DexUI:SetLiquidGlass(enabled)
 	enabled = enabled and true or false
@@ -1568,7 +1559,7 @@ function DexUI:SetLiquidGlass(enabled)
 	for glass in pairs(LiquidGlassLayers) do
 		if glass.Parent then
 			seen[glass] = true
-			pcall(ApplyLiquidGlass, glass, enabled)
+			pcall(Core.ApplyLiquidGlass, glass, enabled)
 		else
 			LiquidGlassLayers[glass] = nil
 		end
@@ -1578,7 +1569,7 @@ function DexUI:SetLiquidGlass(enabled)
 	if root then
 		for _, inst in ipairs(root:GetDescendants()) do
 			if not seen[inst] and inst:IsA("GuiObject") and inst:GetAttribute(ROLE_ATTR) == "Glass" then
-				pcall(ApplyLiquidGlass, inst, enabled)
+				pcall(Core.ApplyLiquidGlass, inst, enabled)
 			end
 		end
 	end
@@ -1589,6 +1580,7 @@ function DexUI:SetLiquidGlass(enabled)
 end
 
 do
+	local Fn = {}
 	local BG_ORDER = {
 		"None",
 		"Topographic",
@@ -1972,7 +1964,7 @@ do
 		return math.clamp(tonumber(DexUI.Config.WindowOpacity) or 0.08, 0.02, 0.65)
 	end
 
-	local function IsActiveVisible(inst)
+	function Fn.IsActiveVisible(inst)
 		if not inst or not inst.Parent then
 			return false
 		end
@@ -1989,12 +1981,22 @@ do
 		return true
 	end
 
-	local function ShouldRunTicker()
+	function Fn.ShouldRunTicker()
 		local vfxOn = DexUI.Config.VfxEnabled ~= false
 		if #Vfx.Waves > 0 then
 			return true
 		end
 		if not vfxOn or not (DexUI._Windows and #DexUI._Windows > 0) then
+			return false
+		end
+		local hasOpen = false
+		for _, w in ipairs(DexUI._Windows) do
+			if not w._destroyed and w._gui and w._gui.Visible and w._state == "open" then
+				hasOpen = true
+				break
+			end
+		end
+		if not hasOpen then
 			return false
 		end
 		return DexUI.Config.VfxBorderSweep ~= false
@@ -2004,12 +2006,12 @@ do
 			or DexUI.Config.VfxTitleShimmer ~= false
 	end
 
-	local function StartTicker()
-		if Vfx.Conn or not ShouldRunTicker() then
+	function Fn.StartTicker()
+		if Vfx.Conn or not Fn.ShouldRunTicker() then
 			return
 		end
 		Vfx.Conn = RunService.Heartbeat:Connect(function(dt)
-			if not ShouldRunTicker() then
+			if not Fn.ShouldRunTicker() then
 				if Vfx.Conn then
 					Vfx.Conn:Disconnect()
 					Vfx.Conn = nil
@@ -2032,7 +2034,7 @@ do
 				local g = item.Grad
 				if not g or not g.Parent then
 					table.remove(Vfx.Grads, i)
-				elseif allowGrad and IsActiveVisible(g.Parent) then
+				elseif allowGrad and Fn.IsActiveVisible(g.Parent) then
 					local s = math.sin(t * item.Speed + item.Phase)
 					g.Offset = Vector2.new(item.AmpX * s, item.AmpY * s)
 				end
@@ -2044,7 +2046,7 @@ do
 				local b = item.Beam
 				if not b or not b.Parent then
 					table.remove(Vfx.Sweeps, i)
-				elseif allowSheen and IsActiveVisible(b.Parent) then
+				elseif allowSheen and Fn.IsActiveVisible(b.Parent) then
 					local prog = (t * item.Speed + item.Phase) % 1
 					b.Position = UDim2.new(-0.4 + prog * 1.8, 0, 0.5, 0)
 				end
@@ -2056,7 +2058,7 @@ do
 				local o = item.Orb
 				if not o or not o.Parent then
 					table.remove(Vfx.Orbs, i)
-				elseif allowPart and IsActiveVisible(o) then
+				elseif allowPart and Fn.IsActiveVisible(o) then
 					local bx = item.BaseX + math.sin(t * item.Speed + item.Phase) * item.RangeX
 					local by = item.BaseY + math.cos(t * item.Speed * 0.8 + item.Phase) * item.RangeY
 					o.Position = UDim2.fromScale(bx, by)
@@ -2068,7 +2070,7 @@ do
 				local sp = item.Obj
 				if not sp or not sp.Parent then
 					table.remove(Vfx.Spores, i)
-				elseif allowPart and IsActiveVisible(sp) then
+				elseif allowPart and Fn.IsActiveVisible(sp) then
 					local prog = ((t * item.SpeedY) + item.Phase) % 1
 					local py = 1.06 - prog * 1.12
 					local px = item.BaseX + math.sin(t * item.FreqX + item.Phase * 6.28) * item.SwayX
@@ -2083,7 +2085,7 @@ do
 				local bar = item.Bar
 				if not bar or not bar.Parent then
 					table.remove(Vfx.Waves, i)
-				elseif IsActiveVisible(bar) then
+				elseif Fn.IsActiveVisible(bar) then
 					local amp = 0.5 + 0.5 * math.sin(t * item.Speed + item.Phase)
 					local h = item.MinH + (item.MaxH - item.MinH) * amp
 					bar.Size = UDim2.fromOffset(item.Width, math.floor(h + 0.5))
@@ -2091,18 +2093,19 @@ do
 			end
 		end)
 	end
-	Vfx.StartTicker = StartTicker
+	Vfx.StartTicker = Fn.StartTicker
 
-	function Vfx.AddBevel3D(parent, cornerRad, col, botAlpha)
+	function Vfx.AddBevel3D(parent, cornerRad, col)
 		if not parent then
 			return nil
 		end
+		local inset = math.max(18, (cornerRad or 8) + 6)
 		local topRim = Instance.new("Frame")
 		topRim.Name = "RimTop"
-		topRim.Position = UDim2.new(0, 6, 0, 0)
-		topRim.Size = UDim2.new(1, -12, 0, 1)
+		topRim.Position = UDim2.new(0, inset, 0, 0)
+		topRim.Size = UDim2.new(1, -(inset * 2), 0, 1)
 		topRim.BackgroundColor3 = col or DexUI.Theme.Glow or DexUI.Theme.Accent
-		topRim.BackgroundTransparency = 0.52
+		topRim.BackgroundTransparency = 0.68
 		topRim.BorderSizePixel = 0
 		topRim.ZIndex = (parent.ZIndex or 1) + 4
 		topRim.Parent = parent
@@ -2110,29 +2113,17 @@ do
 		local tGrad = Instance.new("UIGradient")
 		tGrad.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.25, 0.25),
+			NumberSequenceKeypoint.new(0.25, 0.35),
 			NumberSequenceKeypoint.new(0.5, 0),
-			NumberSequenceKeypoint.new(0.75, 0.25),
+			NumberSequenceKeypoint.new(0.75, 0.35),
 			NumberSequenceKeypoint.new(1, 1),
 		})
 		tGrad.Parent = topRim
-
-		local botLip = Instance.new("Frame")
-		botLip.Name = "LipBot"
-		botLip.AnchorPoint = Vector2.new(0, 1)
-		botLip.Position = UDim2.new(0, 1, 1, 0)
-		botLip.Size = UDim2.new(1, -2, 0, 2)
-		botLip.BackgroundColor3 = Color3.fromRGB(2, 4, 6)
-		botLip.BackgroundTransparency = botAlpha or 0.42
-		botLip.BorderSizePixel = 0
-		botLip.ZIndex = math.max(0, parent.ZIndex or 1)
-		botLip.Parent = parent
-		Corner(botLip, math.max(2, (cornerRad or 8) - 2))
-		return topRim, botLip
+		return topRim, nil
 	end
 
 	function Vfx.AddDirectionalStroke(parent, thickness, startAlpha, endAlpha, rot, animate, zSpeed)
-		local stroke = Stroke(parent, Color3.new(1, 1, 1), thickness or 1.2, 0)
+		local stroke = Core.Stroke(parent, Color3.new(1, 1, 1), thickness or 1.2, 0)
 		local grad = Instance.new("UIGradient")
 		grad.Name = "AccentStrokeGrad"
 		grad.Rotation = rot or 28
@@ -2155,7 +2146,7 @@ do
 				Speed = zSpeed or 0.72,
 				Phase = (#Vfx.Grads * 0.52),
 			})
-			StartTicker()
+			Fn.StartTicker()
 		end
 		return stroke, grad
 	end
@@ -2198,7 +2189,7 @@ do
 			Speed = 1 / math.max(1.8, dur or 5.2),
 			Phase = (#Vfx.Sweeps * 0.27) % 1,
 		})
-		StartTicker()
+		Fn.StartTicker()
 		return clip, beam
 	end
 
@@ -2229,7 +2220,7 @@ do
 			Speed = (2 * math.pi) / math.max(1.4, (dur or 3.6) * 2),
 			Phase = (#Vfx.Grads * 0.35),
 		})
-		StartTicker()
+		Fn.StartTicker()
 		return grad
 	end
 
@@ -2248,7 +2239,7 @@ do
 			dot.BorderSizePixel = 0
 			dot.ZIndex = (target.ZIndex or 1) + 4
 			dot.Parent = target
-			Corner(dot, 999)
+			Core.Corner(dot, 999)
 			local maxDim = math.max(target.AbsoluteSize.X, target.AbsoluteSize.Y, 36) * 1.15
 			local tw = TweenService:Create(
 				dot,
@@ -2289,9 +2280,9 @@ do
 		tile.Position = UDim2.new(0, 14, 0.5, 0)
 		tile.ZIndex = zIdx or (Z.Content + 1)
 		tile.Parent = parent
-		Corner(tile, math.max(6, math.floor(sz * 0.28)))
+		Core.Corner(tile, math.max(6, math.floor(sz * 0.28)))
 
-		local tileStroke = Stroke(tile, DexUI.Theme.Accent, 1, 0.6)
+		local tileStroke = Core.Stroke(tile, DexUI.Theme.Accent, 1, 0.6)
 		local imgSize = math.max(14, math.floor(sz * (preserveColor and 0.72 or 0.54)))
 		local img = Instance.new("ImageLabel")
 		img.Name = "Glyph"
@@ -2392,9 +2383,9 @@ do
 					info.Stroke.Transparency = restSt
 				end
 			else
-				Tween(card, { BackgroundColor3 = surf, BackgroundTransparency = restBg }, 0.22)
+				Core.Tween(card, { BackgroundColor3 = surf, BackgroundTransparency = restBg }, 0.22)
 				if info.Stroke then
-					Tween(info.Stroke, { Transparency = restSt }, 0.22)
+					Core.Tween(info.Stroke, { Transparency = restSt }, 0.22)
 				end
 			end
 		end
@@ -2428,7 +2419,7 @@ do
 			if instant then
 				main.BackgroundTransparency = winAlpha
 			else
-				Tween(main, { BackgroundTransparency = winAlpha }, 0.22)
+				Core.Tween(main, { BackgroundTransparency = winAlpha }, 0.22)
 			end
 		end
 
@@ -2461,7 +2452,7 @@ do
 				if instant then
 					info.CustomBg.ImageTransparency = targetCustomAlpha
 				else
-					Tween(info.CustomBg, { ImageTransparency = targetCustomAlpha }, 0.25)
+					Core.Tween(info.CustomBg, { ImageTransparency = targetCustomAlpha }, 0.25)
 				end
 			end
 		end
@@ -2498,7 +2489,7 @@ do
 				if instant then
 					info.Topo.ImageTransparency = targetPatAlpha
 				else
-					Tween(info.Topo, { ImageTransparency = targetPatAlpha }, 0.25)
+					Core.Tween(info.Topo, { ImageTransparency = targetPatAlpha }, 0.25)
 				end
 			end
 		end
@@ -2520,7 +2511,7 @@ do
 			if instant then
 				info.Glow.ImageTransparency = gAlpha
 			else
-				Tween(info.Glow, { ImageTransparency = gAlpha }, 0.25)
+				Core.Tween(info.Glow, { ImageTransparency = gAlpha }, 0.25)
 			end
 		end
 
@@ -2659,6 +2650,7 @@ do
 	end
 
 	function Vfx.AttachWindowStage(winTable, main, opts)
+		local SubFn = {}
 		local radius = DexUI.Theme.CornerRadius
 		local edge = Instance.new("ImageLabel")
 		edge.Name = "WindowShadow"
@@ -2674,17 +2666,17 @@ do
 		edge.ZIndex = math.max(0, Z.Window - 1)
 		edge.Parent = main.Parent
 
-		local function syncShadow()
+		function SubFn.syncShadow()
 			edge.Position = main.Position
 			edge.Size = UDim2.new(main.Size.X.Scale, main.Size.X.Offset + 42, main.Size.Y.Scale, main.Size.Y.Offset + 42)
 			edge.Visible = main.Visible
 			edge.ImageTransparency = math.clamp(0.42 + math.max(0, main.BackgroundTransparency - 0.1) * 0.72, 0.35, 1)
 		end
 		winTable._janitor:Add(edge)
-		winTable._janitor:Add(main:GetPropertyChangedSignal("Position"):Connect(syncShadow))
-		winTable._janitor:Add(main:GetPropertyChangedSignal("Size"):Connect(syncShadow))
-		winTable._janitor:Add(main:GetPropertyChangedSignal("Visible"):Connect(syncShadow))
-		winTable._janitor:Add(main:GetPropertyChangedSignal("BackgroundTransparency"):Connect(syncShadow))
+		winTable._janitor:Add(main:GetPropertyChangedSignal("Position"):Connect(SubFn.syncShadow))
+		winTable._janitor:Add(main:GetPropertyChangedSignal("Size"):Connect(SubFn.syncShadow))
+		winTable._janitor:Add(main:GetPropertyChangedSignal("Visible"):Connect(SubFn.syncShadow))
+		winTable._janitor:Add(main:GetPropertyChangedSignal("BackgroundTransparency"):Connect(SubFn.syncShadow))
 
 		local stage = Instance.new("Frame")
 		stage.Name = "BgStage"
@@ -2695,7 +2687,7 @@ do
 		stage.ClipsDescendants = true
 		stage.ZIndex = Z.Glass
 		stage.Parent = main
-		Corner(stage, radius)
+		Core.Corner(stage, radius)
 
 		local baseGrad = Instance.new("UIGradient")
 		baseGrad.Name = "StageGrad"
@@ -2711,7 +2703,7 @@ do
 		topo.ScaleType = Enum.ScaleType.Crop
 		topo.ZIndex = Z.Glass + 1
 		topo.Parent = stage
-		Corner(topo, radius)
+		Core.Corner(topo, radius)
 
 		local topoGrad = Instance.new("UIGradient")
 		topoGrad.Name = "TopoGrad"
@@ -2746,7 +2738,7 @@ do
 		vignette.ImageTransparency = 0.56
 		vignette.ZIndex = Z.Glass + 2
 		vignette.Parent = stage
-		Corner(vignette, radius)
+		Core.Corner(vignette, radius)
 
 		local customBg = Instance.new("ImageLabel")
 		customBg.Name = "CustomBgLayer"
@@ -2757,7 +2749,7 @@ do
 		customBg.Visible = false
 		customBg.ZIndex = Z.Glass + 1
 		customBg.Parent = stage
-		Corner(customBg, radius)
+		Core.Corner(customBg, radius)
 
 		local bokehs = {}
 		local spores = {}
@@ -2787,7 +2779,7 @@ do
 			MainStrokeGrad = mainStrokeGrad,
 		}
 		Vfx.Stages[main] = info
-		StartTicker()
+		Fn.StartTicker()
 		return info
 	end
 
@@ -2817,10 +2809,10 @@ do
 						tInfo.Glyph.ImageColor3 = glow
 					end
 				else
-					Tween(tInfo.Tile, { BackgroundColor3 = acc }, 0.22)
-					Tween(tInfo.Stroke, { Color = acc }, 0.22)
+					Core.Tween(tInfo.Tile, { BackgroundColor3 = acc }, 0.22)
+					Core.Tween(tInfo.Stroke, { Color = acc }, 0.22)
 					if not tInfo.KeepColor then
-						Tween(tInfo.Glyph, { ImageColor3 = glow }, 0.22)
+						Core.Tween(tInfo.Glyph, { ImageColor3 = glow }, 0.22)
 					end
 				end
 			else
@@ -2843,8 +2835,8 @@ do
 				Vfx.DualGrads[grad] = nil
 			end
 		end
-		if ShouldRunTicker() then
-			StartTicker()
+		if Fn.ShouldRunTicker() then
+			Fn.StartTicker()
 		end
 	end
 
@@ -2868,7 +2860,7 @@ do
 		Vfx.Repaint(false)
 	end
 
-	local function CleanupWorldLighting()
+	function Fn.CleanupWorldLighting()
 		for _, n in ipairs({
 			"DexUI_VfxBloom",
 			"DexUI_VfxBlur",
@@ -3005,12 +2997,12 @@ do
 		},
 	}
 
-	local function ApplyWorldLighting()
+	function Fn.ApplyWorldLighting()
 		local presetName = tostring(DexUI.Config.WorldShaderPreset or "Default (Off)")
 		local mood = SHADER_PRESETS[presetName]
 		local hasWorldVfx = DexUI.Config.WorldVfxEnabled == true
 		if DexUI._Unloaded or (not hasWorldVfx and not mood) then
-			CleanupWorldLighting()
+			Fn.CleanupWorldLighting()
 			return
 		end
 		local bloomVal = math.clamp(math.max(hasWorldVfx and (tonumber(DexUI.Config.WorldBloom) or 0) or 0, mood and mood.Bloom or 0), 0, 2)
@@ -3123,7 +3115,7 @@ do
 			end)
 			Vfx.FontConn = nil
 		end
-		CleanupWorldLighting()
+		Fn.CleanupWorldLighting()
 		table.clear(Vfx.Grads)
 		table.clear(Vfx.Sweeps)
 		table.clear(Vfx.Orbs)
@@ -3321,7 +3313,7 @@ do
 
 	function DexUI:SetWorldVfxEnabled(enabled)
 		DexUI.Config.WorldVfxEnabled = enabled == true
-		ApplyWorldLighting()
+		Fn.ApplyWorldLighting()
 		return DexUI.Config.WorldVfxEnabled
 	end
 
@@ -3329,13 +3321,13 @@ do
 		local n = tonumber(value) or 35
 		if n > 2 then n = n / 100 end
 		DexUI.Config.WorldBloom = math.clamp(n, 0, 2)
-		ApplyWorldLighting()
+		Fn.ApplyWorldLighting()
 		return DexUI.Config.WorldBloom
 	end
 
 	function DexUI:SetWorldBlur(value)
 		DexUI.Config.WorldBlur = math.clamp(tonumber(value) or 0, 0, 24)
-		ApplyWorldLighting()
+		Fn.ApplyWorldLighting()
 		return DexUI.Config.WorldBlur
 	end
 
@@ -3343,7 +3335,7 @@ do
 		local n = tonumber(value) or 0
 		if n > 1 then n = n / 100 end
 		DexUI.Config.WorldRays = math.clamp(n, 0, 1)
-		ApplyWorldLighting()
+		Fn.ApplyWorldLighting()
 		return DexUI.Config.WorldRays
 	end
 
@@ -3455,14 +3447,14 @@ do
 			picked = "Default (Off)"
 		end
 		DexUI.Config.WorldShaderPreset = picked
-		ApplyWorldLighting()
+		Fn.ApplyWorldLighting()
 		return picked
 	end
 
 	local WorldSelectedSet = { ["Bloom Glow"] = true }
 	local WorldIntensityLevel = "Off"
 	local WorldStrengthPct = 0
-	local function SyncWorldFromState()
+	function Fn.SyncWorldFromState()
 		local mult = 0
 		if WorldStrengthPct > 0 then
 			mult = (WorldStrengthPct / 100) * 1.35
@@ -3477,7 +3469,7 @@ do
 		DexUI.Config.WorldColorBoost = WorldSelectedSet["Color Vibrant"] and math.clamp(0.5 * mult, 0, 1) or 0
 		DexUI.Config.WorldDOF = WorldSelectedSet["Depth Of Field"] and math.clamp(0.55 * mult, 0, 1) or 0
 		DexUI.Config.WorldAtmosphere = WorldSelectedSet["Atmospheric Haze"] and math.clamp(0.5 * mult, 0, 1) or 0
-		ApplyWorldLighting()
+		Fn.ApplyWorldLighting()
 	end
 
 	function DexUI:SetWorldVfxList(selected)
@@ -3491,14 +3483,14 @@ do
 			WorldIntensityLevel = "Subtle"
 			WorldStrengthPct = 25
 		end
-		SyncWorldFromState()
+		Fn.SyncWorldFromState()
 	end
 
 	function DexUI:SetWorldVfxIntensity(level)
 		WorldIntensityLevel = tostring(level or "Off")
 		local mapPct = { Off = 0, Subtle = 25, Medium = 50, Cinematic = 75, Ultra = 100 }
 		WorldStrengthPct = mapPct[WorldIntensityLevel] or 0
-		SyncWorldFromState()
+		Fn.SyncWorldFromState()
 		return WorldIntensityLevel
 	end
 
@@ -3507,7 +3499,7 @@ do
 		if WorldStrengthPct <= 0 then
 			WorldIntensityLevel = "Off"
 		end
-		SyncWorldFromState()
+		Fn.SyncWorldFromState()
 		return WorldStrengthPct
 	end
 
@@ -3520,14 +3512,15 @@ do
 	end
 end
 
-local function AddScrollbar(scroll)
+function Core.AddScrollbar(scroll)
 	scroll.ScrollBarThickness = 0
 	scroll.ScrollBarImageTransparency = 1
 	scroll.VerticalScrollBarInset = Enum.ScrollBarInset.None
 	scroll.HorizontalScrollBarInset = Enum.ScrollBarInset.None
 end
 
-local function AddContentScrollThumb(scroll, listLayout, thumbParent, janitor)
+function Core.AddContentScrollThumb(scroll, listLayout, thumbParent, janitor)
+	local Fn = {}
 	local thumb = Instance.new("Frame")
 	thumb.Name = "ContentScrollThumb"
 	thumb.BackgroundColor3 = DexUI.Theme.TextDim
@@ -3539,28 +3532,28 @@ local function AddContentScrollThumb(scroll, listLayout, thumbParent, janitor)
 	thumb.Visible = false
 	thumb.ZIndex = (scroll.ZIndex or 0) + 6
 	thumb.Parent = thumbParent
-	Corner(thumb, 2)
-	Role(thumb, "TextDim")
+	Core.Corner(thumb, 2)
+	Core.Role(thumb, "TextDim")
 
 	local fadeToken = 0
-	local function flashThumb()
+	function Fn.flashThumb()
 		if not DexUI.Config.ShowScrollbars or not thumb.Visible then
 			return
 		end
 		fadeToken += 1
 		local tk = fadeToken
 		thumb.BackgroundColor3 = DexUI.Theme.Accent
-		Tween(thumb, { BackgroundTransparency = 0.45 }, 0.12)
-		SafeDelay(0.95, function()
+		Core.Tween(thumb, { BackgroundTransparency = 0.45 }, 0.12)
+		Core.SafeDelay(0.95, function()
 			if tk == fadeToken and thumb.Parent then
-				Tween(thumb, { BackgroundTransparency = 1 }, 0.35)
+				Core.Tween(thumb, { BackgroundTransparency = 1 }, 0.35)
 			end
 		end)
 	end
 
 	local MARGIN = 4
 
-	local function refreshThumb()
+	function Fn.refreshThumb()
 		if not DexUI.Config.ShowScrollbars then
 			thumb.Visible = false
 			thumb.BackgroundTransparency = 1
@@ -3598,31 +3591,31 @@ local function AddContentScrollThumb(scroll, listLayout, thumbParent, janitor)
 	end
 
 	local queued = false
-	local function queueRefresh()
+	function Fn.queueRefresh()
 		if queued then
 			return
 		end
 		queued = true
-		SafeDefer(function()
+		Core.SafeDefer(function()
 			queued = false
 			if thumb.Parent then
-				refreshThumb()
+				Fn.refreshThumb()
 			end
 		end)
 	end
 
 	janitor:Add(scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		queueRefresh()
-		flashThumb()
+		Fn.queueRefresh()
+		Fn.flashThumb()
 	end))
-	janitor:Add(scroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(queueRefresh))
-	janitor:Add(scroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(queueRefresh))
-	janitor:Add(scroll:GetPropertyChangedSignal("AbsolutePosition"):Connect(queueRefresh))
-	janitor:Add(thumbParent:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueRefresh))
-	janitor:Add(thumbParent:GetPropertyChangedSignal("Visible"):Connect(queueRefresh))
+	janitor:Add(scroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(Fn.queueRefresh))
+	janitor:Add(scroll:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(Fn.queueRefresh))
+	janitor:Add(scroll:GetPropertyChangedSignal("AbsolutePosition"):Connect(Fn.queueRefresh))
+	janitor:Add(thumbParent:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.queueRefresh))
+	janitor:Add(thumbParent:GetPropertyChangedSignal("Visible"):Connect(Fn.queueRefresh))
 	DexUI._ScrollThumbs = DexUI._ScrollThumbs or setmetatable({}, { __mode = "k" })
-	DexUI._ScrollThumbs[thumb] = refreshThumb
-	queueRefresh()
+	DexUI._ScrollThumbs[thumb] = Fn.refreshThumb
+	Fn.queueRefresh()
 
 	return thumb
 end
@@ -3654,7 +3647,7 @@ end
 local MEASURE_FUDGE = 1.06
 local MeasureCache = {}
 
-local function MeasureText(text, size, maxWidth)
+function Core.MeasureText(text, size, maxWidth)
 	text = tostring(text or "")
 	maxWidth = maxWidth or 10000
 	local key = text .. "\1" .. size .. "\1" .. math.floor(maxWidth)
@@ -3679,17 +3672,17 @@ local function MeasureText(text, size, maxWidth)
 end
 
 local IconSources = {
-	Material = "https://raw.githubusercontent.com/Skinny-yz/NullUI-Assets/main/icons/MaterialIcons.luau",
-	Lucide = "https://raw.githubusercontent.com/Skinny-yz/NullUI-Assets/main/icons/LucideIcons.luau",
-	Phosphor = "https://raw.githubusercontent.com/Skinny-yz/NullUI-Assets/main/icons/Phosphor.luau",
-	["Phosphor-Filled"] = "https://raw.githubusercontent.com/Skinny-yz/NullUI-Assets/main/icons/Phosphor%20Filled.luau",
-	SF = "https://raw.githubusercontent.com/Skinny-yz/NullUI-Assets/main/icons/SFSymbols.luau",
+	Material = "https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/assets/icons/MaterialIcons.luau",
+	Lucide = "https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/assets/icons/LucideIcons.luau",
+	Phosphor = "https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/assets/icons/Phosphor.luau",
+	["Phosphor-Filled"] = "https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/assets/icons/Phosphor-Filled.luau",
+	SF = "https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/assets/icons/SFSymbols.luau",
 }
 
 local IconCache = {}
 local IconLoading = {}
 
-local function LoadIconSource(source)
+function Core.LoadIconSource(source)
 	if IconCache[source] ~= nil then
 		return IconCache[source] or nil
 	end
@@ -3753,7 +3746,7 @@ function DexUI:SetDefaultIconPack(pack)
 	if IconSources[p] or type(IconCache[p]) == "table" then
 		DexUI.Config.DefaultIconPack = p
 		if IconSources[p] and IconCache[p] == nil then
-			SafeSpawn(LoadIconSource, p)
+			Core.SafeSpawn(Core.LoadIconSource, p)
 		end
 		return p
 	end
@@ -3778,10 +3771,10 @@ end
 
 function DexUI:GetIcon(name, source)
 	source = source or DexUI.Config.DefaultIconPack or "Lucide"
-	local set = LoadIconSource(source)
+	local set = Core.LoadIconSource(source)
 	local iconId = set and set[name]
 	if not iconId and source ~= "Lucide" then
-		local luc = LoadIconSource("Lucide")
+		local luc = Core.LoadIconSource("Lucide")
 		iconId = luc and luc[name]
 	end
 	if not iconId then
@@ -3790,7 +3783,7 @@ function DexUI:GetIcon(name, source)
 	return "rbxassetid://" .. tostring(iconId)
 end
 
-local function ResolveIcon(icon)
+function Core.ResolveIcon(icon)
 	if icon == nil or icon == "" then
 		return ""
 	end
@@ -3903,19 +3896,20 @@ local function ResolveIcon(icon)
 end
 
 function DexUI:PreloadIcons(sources)
-	for _, src in ipairs(sources or { "Lucide", "Phosphor" }) do
-		SafeSpawn(LoadIconSource, src)
+	local list = sources or { DexUI.Config.DefaultIconPack or "Lucide" }
+	for _, src in ipairs(list) do
+		Core.SafeSpawn(Core.LoadIconSource, src)
 	end
 end
 
-DexUI.RestoreIdentity = RestoreIdentity
+DexUI.RestoreIdentity = Core.RestoreIdentity
 
-local function GetRoot()
-	RestoreIdentity()
+function Core.GetRoot()
+	Core.RestoreIdentity()
 
 	local parent = PlayerGui
 	if DexUI.UseHiddenGui then
-		local hidden = hasFn("gethui")
+		local hidden = Core.hasFn("gethui")
 		if hidden then
 			local ok, container = pcall(hidden)
 			if ok and container then
@@ -3933,6 +3927,7 @@ local function GetRoot()
 
 	local screenGui = Instance.new("ScreenGui")
 	screenGui.Name = "DexUI"
+	screenGui.AutoLocalize = false
 	screenGui.ResetOnSpawn = false
 	screenGui.IgnoreGuiInset = false
 	screenGui.DisplayOrder = 9999
@@ -3945,7 +3940,7 @@ local function GetRoot()
 		screenGui.Parent = PlayerGui
 	end
 
-	local protect = hasFn("protect_gui") or hasFn("protectgui")
+	local protect = Core.hasFn("protect_gui") or Core.hasFn("protectgui")
 	if protect and screenGui.Parent ~= PlayerGui then
 		pcall(protect, screenGui)
 	end
@@ -3953,9 +3948,10 @@ local function GetRoot()
 	return screenGui
 end
 
-DexUI._Root = GetRoot()
+DexUI._Root = Core.GetRoot()
 
 do
+	local Fn = {}
 	local FONT_ORDER = {
 		"Figtree",
 		"BuilderSans",
@@ -3977,7 +3973,7 @@ do
 		"FredokaOne",
 	}
 
-	local function ResolveFontPair(name)
+	function Fn.ResolveFontPair(name)
 		if name == "Figtree" then
 			return Fonts.Regular, Fonts.SemiBold, Enum.Font.GothamSemibold
 		end
@@ -4005,7 +4001,7 @@ do
 		return Font.fromEnum(fallback), Font.fromEnum(fallback), fallback
 	end
 
-	local function ApplyTypographyObj(obj)
+	function Fn.ApplyTypographyObj(obj)
 		if not (obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox")) then
 			return
 		end
@@ -4031,7 +4027,7 @@ do
 		end
 	end
 
-	local function EnsureTypographyHook()
+	function Fn.EnsureTypographyHook()
 		if not DexUI._Vfx or DexUI._Vfx.FontConn or not DexUI._Root then
 			return
 		end
@@ -4040,7 +4036,7 @@ do
 		end
 		DexUI._Vfx.FontConn = DexUI._Root.DescendantAdded:Connect(function(obj)
 			if DexUI.Config.FontName ~= "Figtree" or (DexUI.Config.TextSizeOffset or 0) ~= 0 then
-				ApplyTypographyObj(obj)
+				Fn.ApplyTypographyObj(obj)
 			end
 		end)
 	end
@@ -4068,16 +4064,16 @@ do
 		if type(fontName) ~= "string" then
 			return false
 		end
-		local reg, bold, measure = ResolveFontPair(fontName)
+		local reg, bold, measure = Fn.ResolveFontPair(fontName)
 		DexUI.Config.FontName = fontName
 		DexUI.Theme.FontRegular = reg
 		DexUI.Theme.Font = bold
 		DexUI.Theme.MeasureFont = measure
 		table.clear(MeasureCache)
-		EnsureTypographyHook()
+		Fn.EnsureTypographyHook()
 		if DexUI._Root then
 			for _, obj in ipairs(DexUI._Root:GetDescendants()) do
-				ApplyTypographyObj(obj)
+				Fn.ApplyTypographyObj(obj)
 			end
 		end
 		return true
@@ -4089,10 +4085,10 @@ do
 
 	function DexUI:SetTextSizeOffset(offset)
 		DexUI.Config.TextSizeOffset = math.clamp(math.round(tonumber(offset) or 0), -3, 6)
-		EnsureTypographyHook()
+		Fn.EnsureTypographyHook()
 		if DexUI._Root then
 			for _, obj in ipairs(DexUI._Root:GetDescendants()) do
-				ApplyTypographyObj(obj)
+				Fn.ApplyTypographyObj(obj)
 			end
 		end
 		return DexUI.Config.TextSizeOffset
@@ -4202,15 +4198,15 @@ do
 		end
 		if source == nil or source == "" then
 			if fallbackIcon then
-				imgObj.Image = ResolveIcon(fallbackIcon)
+				imgObj.Image = Core.ResolveIcon(fallbackIcon)
 			end
 			return
 		end
 		local src = tostring(source)
 		local explicitPlace = src == "game" and game.PlaceId or tonumber(src:match("^game:(%d+)$"))
-		local resolved = ResolveIcon(src)
+		local resolved = Core.ResolveIcon(src)
 		if explicitPlace and explicitPlace ~= game.PlaceId then
-			SafeSpawn(function()
+			Core.SafeSpawn(function()
 				local ok, info = pcall(function()
 					return game:GetService("MarketplaceService"):GetProductInfo(explicitPlace)
 				end)
@@ -4225,14 +4221,14 @@ do
 		end
 		if resolved and resolved:match("^https?://") then
 			if fallbackIcon then
-				imgObj.Image = ResolveIcon(fallbackIcon)
+				imgObj.Image = Core.ResolveIcon(fallbackIcon)
 			end
 			if ImageFileCache[resolved] then
 				imgObj.Image = ImageFileCache[resolved]
 				return
 			end
-			SafeSpawn(function()
-				if not (fn_customasset and fn_writefile and EnsureAssetsFolder()) then
+			Core.SafeSpawn(function()
+				if not (fn_customasset and fn_writefile and Core.EnsureAssetsFolder()) then
 					return
 				end
 				local hash = 5381
@@ -4261,7 +4257,7 @@ do
 	end
 end
 
-local function ViewportSize()
+function Core.ViewportSize()
 	local root = DexUI._Root
 	if root and root.AbsoluteSize.X > 0 then
 		return root.AbsoluteSize
@@ -4278,36 +4274,36 @@ local AutoScale = false
 local AUTO_SCALE_MIN = IsMobileDevice and 0.9 or 0.65
 local AUTO_SCALE_MAX = IsMobileDevice and 1.5 or 1.6
 
-local function ComputeUIScale()
+function Core.ComputeUIScale()
 	if AutoScale then
-		local base = ViewportSize().Y / UI_SCALE_BASELINE
+		local base = Core.ViewportSize().Y / UI_SCALE_BASELINE
 
 		if not IsMobileDevice then
 			for _, window in ipairs(DexUI._Windows or {}) do
 				if window._fullscreen and window._state ~= "closed" then
 
-					local view = ViewportSize()
+					local view = Core.ViewportSize()
 					local fit = math.min(view.X * 0.94 / 640, view.Y * 0.9 / 430)
 					base = math.max(base, math.min(fit, 1.7))
 					break
 				end
 			end
 		end
-		return SafeClamp(base, AUTO_SCALE_MIN, AUTO_SCALE_MAX)
+		return Core.SafeClamp(base, AUTO_SCALE_MIN, AUTO_SCALE_MAX)
 	end
-	return SafeClamp(ViewportSize().Y / UI_SCALE_BASELINE, UI_SCALE_MIN, UI_SCALE_MAX)
+	return Core.SafeClamp(Core.ViewportSize().Y / UI_SCALE_BASELINE, UI_SCALE_MIN, UI_SCALE_MAX)
 end
 
 local GlobalScale = Instance.new("UIScale")
 GlobalScale.Name = "GlobalScale"
-GlobalScale.Scale = ComputeUIScale()
+GlobalScale.Scale = Core.ComputeUIScale()
 GlobalScale.Parent = DexUI._Root
 
 DexUI._Root.DescendantAdded:Connect(function()
 	TreeDirty = true
 end)
 
-local function GetUIScale()
+function Core.GetUIScale()
 	return GlobalScale.Scale
 end
 
@@ -4316,8 +4312,8 @@ local ScaleTween
 
 local RefitAllWindows = function() end
 
-local function RefreshUIScale(instant)
-	local target = SafeClamp(ComputeUIScale() * (AutoScale and 1 or UserScaleMultiplier), 0.4, 3)
+function Core.RefreshUIScale(instant)
+	local target = Core.SafeClamp(Core.ComputeUIScale() * (AutoScale and 1 or UserScaleMultiplier), 0.4, 3)
 	if math.abs(GlobalScale.Scale - target) < 0.001 then
 		return
 	end
@@ -4341,38 +4337,38 @@ local function RefreshUIScale(instant)
 end
 
 local ViewportToken = 0
-local function OnViewportChanged()
+function Core.OnViewportChanged()
 	ViewportToken += 1
 	local token = ViewportToken
-	SafeDelay(0.25, function()
+	Core.SafeDelay(0.25, function()
 		if token ~= ViewportToken then
 			return
 		end
-		RefreshUIScale()
-		SafeDelay(0.16, RefitAllWindows)
+		Core.RefreshUIScale()
+		Core.SafeDelay(0.16, RefitAllWindows)
 	end)
 end
 
-local function WatchCamera(cam)
+function Core.WatchCamera(cam)
 	if not cam then
 		return
 	end
-	LibJanitor:Add(cam:GetPropertyChangedSignal("ViewportSize"):Connect(OnViewportChanged))
+	LibJanitor:Add(cam:GetPropertyChangedSignal("ViewportSize"):Connect(Core.OnViewportChanged))
 end
 
-WatchCamera(workspace.CurrentCamera)
+Core.WatchCamera(workspace.CurrentCamera)
 LibJanitor:Add(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
-	WatchCamera(workspace.CurrentCamera)
-	OnViewportChanged()
+	Core.WatchCamera(workspace.CurrentCamera)
+	Core.OnViewportChanged()
 end))
 if DexUI._Root then
-	LibJanitor:Add(DexUI._Root:GetPropertyChangedSignal("AbsoluteSize"):Connect(OnViewportChanged))
+	LibJanitor:Add(DexUI._Root:GetPropertyChangedSignal("AbsoluteSize"):Connect(Core.OnViewportChanged))
 end
 
 function DexUI:SetScaleRange(minScale, maxScale)
 	UI_SCALE_MIN = minScale or UI_SCALE_MIN
 	UI_SCALE_MAX = maxScale or UI_SCALE_MAX
-	RefreshUIScale()
+	Core.RefreshUIScale()
 end
 
 function DexUI:SetUIScale(multiplier, instant)
@@ -4380,8 +4376,8 @@ function DexUI:SetUIScale(multiplier, instant)
 	if not value then
 		return false, "scale must be a number"
 	end
-	UserScaleMultiplier = SafeClamp(value, 0.5, 2)
-	RefreshUIScale(instant)
+	UserScaleMultiplier = Core.SafeClamp(value, 0.5, 2)
+	Core.RefreshUIScale(instant)
 	return true
 end
 
@@ -4391,8 +4387,8 @@ end
 
 function DexUI:SetAutoScale(enabled)
 	AutoScale = enabled ~= false
-	RefreshUIScale()
-	SafeDelay(0.16, RefitAllWindows)
+	Core.RefreshUIScale()
+	Core.SafeDelay(0.16, RefitAllWindows)
 	return AutoScale
 end
 
@@ -4402,7 +4398,7 @@ end
 
 local ActivePopupClose = nil
 
-local function RegisterPopupOpen(closeFn)
+function Core.RegisterPopupOpen(closeFn)
 	if ActivePopupClose and ActivePopupClose ~= closeFn then
 		local previous = ActivePopupClose
 		ActivePopupClose = nil
@@ -4411,13 +4407,13 @@ local function RegisterPopupOpen(closeFn)
 	ActivePopupClose = closeFn
 end
 
-local function RegisterPopupClose(closeFn)
+function Core.RegisterPopupClose(closeFn)
 	if ActivePopupClose == closeFn then
 		ActivePopupClose = nil
 	end
 end
 
-local function CloseAnyOpenPopup()
+function Core.CloseAnyOpenPopup()
 	if ActivePopupClose then
 		local fn = ActivePopupClose
 		ActivePopupClose = nil
@@ -4425,7 +4421,7 @@ local function CloseAnyOpenPopup()
 	end
 end
 
-local function MakePopupBackdrop(onClose)
+function Core.MakePopupBackdrop(onClose)
 	local backdrop = Instance.new("TextButton")
 	backdrop.Name = "PopupBackdrop"
 	backdrop.Text = ""
@@ -4451,7 +4447,7 @@ LibJanitor:Add(UserInputService.InputBegan:Connect(function(input, gameProcessed
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.Escape and ActivePopupClose then
-		CloseAnyOpenPopup()
+		Core.CloseAnyOpenPopup()
 	end
 end))
 
@@ -4490,7 +4486,7 @@ function DexUI._ApplyNotifyLayout(holder, layout, posName)
 	end
 end
 
-local function GetNotifyHolder()
+function Core.GetNotifyHolder()
 	local root = DexUI._Root
 	local holder = root:FindFirstChild("NotificationHolder")
 	if holder then
@@ -4528,8 +4524,8 @@ local function GetNotifyHolder()
 		if not holder.Parent then
 			return
 		end
-		local s = GetUIScale()
-		local view = ViewportSize()
+		local s = Core.GetUIScale()
+		local view = Core.ViewportSize()
 		local targetW = math.clamp(tonumber(DexUI.Config.NotifyWidth) or 320, 250, 440)
 		local holderW = math.max(1, math.min(targetW, view.X / s - 40))
 		local holderH = math.max(1, view.Y / s - 80)
@@ -4610,7 +4606,7 @@ local function GetNotifyHolder()
 			return
 		end
 		toastPumpQueued = true
-		SafeDelay(0.035, function()
+		Core.SafeDelay(0.035, function()
 			toastPumpQueued = false
 			if holder.Parent and DexUI._PumpToasts then
 				DexUI._PumpToasts()
@@ -4697,6 +4693,7 @@ DexUI._ActiveNotifyKeys = DexUI._ActiveNotifyKeys or {}
 DexUI._ActiveToasts = DexUI._ActiveToasts or {}
 
 function DexUI:Notify(opts)
+	local Fn = {}
 	opts = opts or {}
 	local title = tostring(opts.Title or "Notification")
 	local text = tostring(opts.Content or opts.Text or "")
@@ -4719,7 +4716,7 @@ function DexUI:Notify(opts)
 		DexUI._ActiveNotifyKeys[notifyKey] = nil
 	end
 
-	local holder = GetNotifyHolder()
+	local holder = Core.GetNotifyHolder()
 	DexUI._NotifyCounter = DexUI._NotifyCounter + 1
 
 	local dismiss
@@ -4739,19 +4736,26 @@ function DexUI:Notify(opts)
 	slot:SetAttribute("DexToastActive", false)
 	slot.Parent = (DexUI._Root and DexUI._Root:FindFirstChild("NotificationMeasureBin")) or holder
 
+	local slotPad = Instance.new("UIPadding")
+	slotPad.PaddingTop = UDim.new(0, 1)
+	slotPad.PaddingBottom = UDim.new(0, 1)
+	slotPad.PaddingLeft = UDim.new(0, 1)
+	slotPad.PaddingRight = UDim.new(0, 1)
+	slotPad.Parent = slot
+
 	local cardRadius = (nStyle == "Compact Pill") and 16 or 12
 	local card = Instance.new("Frame")
 	card.Name = "Notification"
 	card.BackgroundColor3 = (nStyle == "Minimal Solid") and DexUI.Theme.Surface or Color3.new(1, 1, 1)
 	card.BackgroundTransparency = 1
 	card.BorderSizePixel = 0
-	card.ClipsDescendants = true
+	card.ClipsDescendants = false
 	card.AutomaticSize = Enum.AutomaticSize.Y
 	card.Position = slideStart
 	card.Size = UDim2.new(1, 0, 0, 0)
 	card.ZIndex = Z.Toast
 	card.Parent = slot
-	Corner(card, cardRadius)
+	Core.Corner(card, cardRadius)
 
 	local cardGrad = Instance.new("UIGradient")
 	cardGrad.Rotation = 16
@@ -4772,7 +4776,7 @@ function DexUI:Notify(opts)
 	end
 	cardGrad.Parent = card
 
-	local stroke = Stroke(card, color, (nStyle == "Neon Border") and 1.7 or 1.15, 1)
+	local stroke = Core.Stroke(card, color, (nStyle == "Neon Border") and 1.7 or 1.15, 1)
 	local strokeGrad = Instance.new("UIGradient")
 	strokeGrad.Rotation = 18
 	strokeGrad.Color = ColorSequence.new({
@@ -4781,9 +4785,7 @@ function DexUI:Notify(opts)
 		ColorSequenceKeypoint.new(1, DexUI.Theme.Surface),
 	})
 	strokeGrad.Parent = stroke
-	if DexUI._Vfx and DexUI._Vfx.AddBevel3D and nStyle ~= "Minimal Solid" then
-		DexUI._Vfx.AddBevel3D(card, cardRadius, companion, 0.48)
-	end
+	local _ = companion
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.96
 	scale.Parent = card
@@ -4820,8 +4822,8 @@ function DexUI:Notify(opts)
 	iconBox.BorderSizePixel = 0
 	iconBox.ZIndex = Z.Toast + 1
 	iconBox.Parent = mainRow
-	Corner(iconBox, 8)
-	local iconStroke = Stroke(iconBox, color, 1, 1)
+	Core.Corner(iconBox, 8)
+	local iconStroke = Core.Stroke(iconBox, color, 1, 1)
 
 	local icon = Instance.new("ImageLabel")
 	icon.BackgroundTransparency = 1
@@ -4836,7 +4838,7 @@ function DexUI:Notify(opts)
 	if DexUI._ApplyIcon then
 		DexUI:_ApplyIcon(icon, iconSpec)
 	else
-		icon.Image = ResolveIcon(iconSpec)
+		icon.Image = Core.ResolveIcon(iconSpec)
 	end
 
 	local closeHit = Instance.new("TextButton")
@@ -4852,7 +4854,7 @@ function DexUI:Notify(opts)
 
 	local closeIc = Instance.new("ImageLabel")
 	closeIc.BackgroundTransparency = 1
-	closeIc.Image = ResolveIcon("x")
+	closeIc.Image = Core.ResolveIcon("x")
 	closeIc.ImageColor3 = DexUI.Theme.TextDim
 	closeIc.ImageTransparency = 1
 	closeIc.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -4880,7 +4882,7 @@ function DexUI:Notify(opts)
 	titleLabel.FontFace = DexUI.Theme.Font
 	titleLabel.Text = title
 	titleLabel.TextColor3 = DexUI.Theme.Text
-	Role(titleLabel, "Text")
+	Core.Role(titleLabel, "Text")
 	titleLabel.TextTransparency = 1
 	titleLabel.TextSize = 14
 	titleLabel.TextWrapped = true
@@ -4898,7 +4900,7 @@ function DexUI:Notify(opts)
 		textLabel.FontFace = DexUI.Theme.FontRegular
 		textLabel.Text = text
 		textLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(textLabel, "TextDim")
+		Core.Role(textLabel, "TextDim")
 		textLabel.TextTransparency = 1
 		textLabel.TextSize = 12.5
 		textLabel.TextWrapped = true
@@ -4917,7 +4919,7 @@ function DexUI:Notify(opts)
 		subLabel.FontFace = DexUI.Theme.FontRegular
 		subLabel.Text = subContent
 		subLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(subLabel, "TextDim")
+		Core.Role(subLabel, "TextDim")
 		subLabel.TextTransparency = 1
 		subLabel.TextSize = 11.5
 		subLabel.TextWrapped = true
@@ -4958,8 +4960,8 @@ function DexUI:Notify(opts)
 			btn.LayoutOrder = i
 			btn.ZIndex = Z.Toast + 2
 			btn.Parent = actionsRow
-			Corner(btn, 6)
-			local btnStroke = Stroke(btn, color, 1, 1)
+			Core.Corner(btn, 6)
+			local btnStroke = Core.Stroke(btn, color, 1, 1)
 
 			local btnPad = Instance.new("UIPadding")
 			btnPad.PaddingLeft = UDim.new(0, 8)
@@ -4979,14 +4981,14 @@ function DexUI:Notify(opts)
 			lbl.Parent = btn
 
 			btn.MouseEnter:Connect(function()
-				Tween(btn, { BackgroundTransparency = 0.7 }, 0.12)
+				Core.Tween(btn, { BackgroundTransparency = 0.7 }, 0.12)
 			end)
 			btn.MouseLeave:Connect(function()
-				Tween(btn, { BackgroundTransparency = 0.85 }, 0.12)
+				Core.Tween(btn, { BackgroundTransparency = 0.85 }, 0.12)
 			end)
 			btn.MouseButton1Click:Connect(function()
 				if action.Callback then
-					SafeSpawn(action.Callback)
+					Core.SafeSpawn(action.Callback)
 				end
 				if action.DismissOnClick ~= false then
 					dismiss()
@@ -5008,7 +5010,7 @@ function DexUI:Notify(opts)
 		barHolder.Size = UDim2.new(1, -24, 0, 2)
 		barHolder.ZIndex = Z.Toast + 2
 		barHolder.Parent = card
-		Corner(barHolder, 2)
+		Core.Corner(barHolder, 2)
 
 		bar = Instance.new("Frame")
 		bar.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -5019,7 +5021,7 @@ function DexUI:Notify(opts)
 		bar.Size = UDim2.fromScale(1, 1)
 		bar.ZIndex = Z.Toast + 3
 		bar.Parent = barHolder
-		Corner(bar, 2)
+		Core.Corner(bar, 2)
 
 		local barGradient = Instance.new("UIGradient")
 		barGradient.Color = ColorSequence.new({
@@ -5030,16 +5032,59 @@ function DexUI:Notify(opts)
 	end
 
 	local dismissed, started, hovered = false, false, false
+	local remainingTime = duration
+	local barStartAt = 0
+	local barTween = nil
+	local timerGen = 0
+	local PauseBar, RunBar
+	PauseBar = function()
+		timerGen += 1
+		if barTween then
+			pcall(barTween.Cancel, barTween)
+			barTween = nil
+		end
+		if remainingTime and barStartAt > 0 then
+			remainingTime = math.max(0.05, remainingTime - (os.clock() - barStartAt))
+			barStartAt = 0
+		end
+	end
+	RunBar = function()
+		if dismissed or not remainingTime or not card.Parent then
+			return
+		end
+		timerGen += 1
+		local myGen = timerGen
+		barStartAt = os.clock()
+		if bar and bar.Parent then
+			barTween = TweenService:Create(
+				bar,
+				TweenInfo.new(remainingTime, Enum.EasingStyle.Linear),
+				{ Size = UDim2.new(0, 0, 1, 0) }
+			)
+			barTween:Play()
+		end
+		Core.SafeDelay(remainingTime, function()
+			if not dismissed and card.Parent and myGen == timerGen and not (hovered and DexUI.Config.NotifyPauseOnHover ~= false) then
+				dismiss()
+			end
+		end)
+	end
 	card.MouseEnter:Connect(function()
 		hovered = true
 		if started and not dismissed then
-			Tween(stroke, { Transparency = 0.12 }, 0.14)
+			Core.Tween(stroke, { Transparency = 0.12 }, 0.14)
+			if DexUI.Config.NotifyPauseOnHover ~= false then
+				PauseBar()
+			end
 		end
 	end)
 	card.MouseLeave:Connect(function()
 		hovered = false
 		if started and not dismissed then
-			Tween(stroke, { Transparency = (nStyle == "Neon Border") and 0.18 or 0.36 }, 0.16)
+			Core.Tween(stroke, { Transparency = (nStyle == "Neon Border") and 0.18 or 0.36 }, 0.16)
+			if DexUI.Config.NotifyPauseOnHover ~= false and remainingTime and barStartAt == 0 then
+				RunBar()
+			end
 		end
 	end)
 	function dismiss(fast)
@@ -5047,6 +5092,11 @@ function DexUI:Notify(opts)
 			return
 		end
 		dismissed = true
+		timerGen += 1
+		if barTween then
+			pcall(barTween.Cancel, barTween)
+			barTween = nil
+		end
 		slot:SetAttribute("DexToastActive", false)
 		if notifyKey ~= nil and DexUI._ActiveNotifyKeys[notifyKey] == dismiss then
 			DexUI._ActiveNotifyKeys[notifyKey] = nil
@@ -5076,42 +5126,42 @@ function DexUI:Notify(opts)
 
 		local curPos = DexUI.Config.NotifyPosition or "Bottom Right"
 		local exitPos = UDim2.fromOffset(curPos:find("Left") and -84 or (curPos == "Top Center" and 0 or 84), curPos == "Top Center" and -36 or 0)
-		local currentHeight = slot.AbsoluteSize.Y / GetUIScale()
+		local currentHeight = slot.AbsoluteSize.Y / Core.GetUIScale()
 		slot.AutomaticSize = Enum.AutomaticSize.None
 		slot.ClipsDescendants = true
 		slot.Size = UDim2.new(1, 0, 0, currentHeight)
 
-		Tween(card, { Position = exitPos, BackgroundTransparency = 1 }, slideTime, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-		Tween(stroke, { Transparency = 1 }, fadeTime)
-		Tween(iconBox, { BackgroundTransparency = 1 }, fadeTime)
-		Tween(iconStroke, { Transparency = 1 }, fadeTime)
-		Tween(closeIc, { ImageTransparency = 1 }, fadeTime)
-		Tween(scale, { Scale = 0.96 }, slideTime, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-		Tween(icon, { ImageTransparency = 1 }, fadeTime)
-		Tween(titleLabel, { TextTransparency = 1 }, fadeTime)
+		Core.Tween(card, { Position = exitPos, BackgroundTransparency = 1 }, slideTime, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		Core.Tween(stroke, { Transparency = 1 }, fadeTime)
+		Core.Tween(iconBox, { BackgroundTransparency = 1 }, fadeTime)
+		Core.Tween(iconStroke, { Transparency = 1 }, fadeTime)
+		Core.Tween(closeIc, { ImageTransparency = 1 }, fadeTime)
+		Core.Tween(scale, { Scale = 0.96 }, slideTime, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		Core.Tween(icon, { ImageTransparency = 1 }, fadeTime)
+		Core.Tween(titleLabel, { TextTransparency = 1 }, fadeTime)
 		if textLabel then
-			Tween(textLabel, { TextTransparency = 1 }, fadeTime)
+			Core.Tween(textLabel, { TextTransparency = 1 }, fadeTime)
 		end
 		if subLabel then
-			Tween(subLabel, { TextTransparency = 1 }, fadeTime)
+			Core.Tween(subLabel, { TextTransparency = 1 }, fadeTime)
 		end
 		if barHolder and bar then
-			Tween(barHolder, { BackgroundTransparency = 1 }, fadeTime)
-			Tween(bar, { BackgroundTransparency = 1 }, fadeTime)
+			Core.Tween(barHolder, { BackgroundTransparency = 1 }, fadeTime)
+			Core.Tween(bar, { BackgroundTransparency = 1 }, fadeTime)
 		end
 		for _, ab in ipairs(actionButtons) do
-			Tween(ab.Button, { BackgroundTransparency = 1 }, fadeTime)
-			Tween(ab.Stroke, { Transparency = 1 }, fadeTime)
-			Tween(ab.Label, { TextTransparency = 1 }, fadeTime)
+			Core.Tween(ab.Button, { BackgroundTransparency = 1 }, fadeTime)
+			Core.Tween(ab.Stroke, { Transparency = 1 }, fadeTime)
+			Core.Tween(ab.Label, { TextTransparency = 1 }, fadeTime)
 		end
 
-		SafeDelay(collapseDelay, function()
+		Core.SafeDelay(collapseDelay, function()
 			if slot and slot.Parent then
-				Tween(slot, { Size = UDim2.new(1, 0, 0, 0) }, collapseTime, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+				Core.Tween(slot, { Size = UDim2.new(1, 0, 0, 0) }, collapseTime, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 			end
 		end)
 
-		SafeDelay(destroyDelay, function()
+		Core.SafeDelay(destroyDelay, function()
 			if slot and slot.Parent then
 				slot:Destroy()
 			end
@@ -5126,16 +5176,16 @@ function DexUI:Notify(opts)
 	end
 
 	closeHit.MouseEnter:Connect(function()
-		Tween(closeIc, { ImageColor3 = DexUI.Theme.Text, ImageTransparency = 0 }, 0.12)
+		Core.Tween(closeIc, { ImageColor3 = DexUI.Theme.Text, ImageTransparency = 0 }, 0.12)
 	end)
 	closeHit.MouseLeave:Connect(function()
-		Tween(closeIc, { ImageColor3 = DexUI.Theme.TextDim, ImageTransparency = 0.35 }, 0.12)
+		Core.Tween(closeIc, { ImageColor3 = DexUI.Theme.TextDim, ImageTransparency = 0.35 }, 0.12)
 	end)
 	closeHit.MouseButton1Click:Connect(function()
 		dismiss()
 	end)
 
-	local function startNotification()
+	function Fn.startNotification()
 		if dismissed or not slot.Parent then
 			return
 		end
@@ -5144,50 +5194,31 @@ function DexUI:Notify(opts)
 		slot.AutomaticSize = Enum.AutomaticSize.Y
 		local targetBgAlpha = (nStyle == "Minimal Solid") and 0.04 or 0.06
 		local targetStrokeAlpha = (nStyle == "Neon Border") and 0.16 or 0.34
-		Tween(card, { Position = UDim2.fromOffset(0, 0), BackgroundTransparency = targetBgAlpha }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		Tween(stroke, { Transparency = targetStrokeAlpha }, 0.22)
-		Tween(iconBox, { BackgroundTransparency = 0.84 }, 0.22)
-		Tween(iconStroke, { Transparency = 0.45 }, 0.22)
-		Tween(closeIc, { ImageTransparency = 0.35 }, 0.22)
-		Tween(scale, { Scale = 1 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-		Tween(icon, { ImageTransparency = 0 }, 0.22)
-		Tween(titleLabel, { TextTransparency = 0 }, 0.22)
+		Core.Tween(card, { Position = UDim2.fromOffset(0, 0), BackgroundTransparency = targetBgAlpha }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		Core.Tween(stroke, { Transparency = targetStrokeAlpha }, 0.22)
+		Core.Tween(iconBox, { BackgroundTransparency = 0.84 }, 0.22)
+		Core.Tween(iconStroke, { Transparency = 0.45 }, 0.22)
+		Core.Tween(closeIc, { ImageTransparency = 0.35 }, 0.22)
+		Core.Tween(scale, { Scale = 1 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		Core.Tween(icon, { ImageTransparency = 0 }, 0.22)
+		Core.Tween(titleLabel, { TextTransparency = 0 }, 0.22)
 		if textLabel then
-			Tween(textLabel, { TextTransparency = 0 }, 0.22)
+			Core.Tween(textLabel, { TextTransparency = 0 }, 0.22)
 		end
 		if subLabel then
-			Tween(subLabel, { TextTransparency = 0.28 }, 0.22)
+			Core.Tween(subLabel, { TextTransparency = 0.28 }, 0.22)
 		end
 		for _, ab in ipairs(actionButtons) do
-			Tween(ab.Button, { BackgroundTransparency = 0.85 }, 0.22)
-			Tween(ab.Stroke, { Transparency = 0.6 }, 0.22)
-			Tween(ab.Label, { TextTransparency = 0 }, 0.22)
+			Core.Tween(ab.Button, { BackgroundTransparency = 0.85 }, 0.22)
+			Core.Tween(ab.Stroke, { Transparency = 0.6 }, 0.22)
+			Core.Tween(ab.Label, { TextTransparency = 0 }, 0.22)
 		end
 		if barHolder and bar then
-			Tween(barHolder, { BackgroundTransparency = 0.9 }, 0.22)
-			Tween(bar, { BackgroundTransparency = 0.05 }, 0.22)
+			Core.Tween(barHolder, { BackgroundTransparency = 0.9 }, 0.22)
+			Core.Tween(bar, { BackgroundTransparency = 0.05 }, 0.22)
 		end
 		if duration then
-			SafeSpawn(function()
-				local remaining = duration
-				local lastTick = os.clock()
-				while not dismissed and card.Parent do
-					local now = os.clock()
-					local dt = now - lastTick
-					lastTick = now
-					if not (hovered and DexUI.Config.NotifyPauseOnHover ~= false) then
-						remaining -= dt
-						if bar and bar.Parent then
-							bar.Size = UDim2.new(math.clamp(remaining / duration, 0, 1), 0, 1, 0)
-						end
-						if remaining <= 0 then
-							dismiss()
-							break
-						end
-					end
-					task.wait(0.03)
-				end
-			end)
+			RunBar()
 		end
 	end
 
@@ -5195,7 +5226,7 @@ function DexUI:Notify(opts)
 	table.insert(NotificationQueue, {
 		Slot = slot,
 		Card = card,
-		Start = startNotification,
+		Start = Fn.startNotification,
 		Dismiss = dismiss,
 		IsDismissed = function()
 			return dismissed
@@ -5205,7 +5236,7 @@ function DexUI:Notify(opts)
 	if DexUI._ScheduleToastPump then
 		DexUI._ScheduleToastPump()
 	else
-		SafeDefer(function()
+		Core.SafeDefer(function()
 			if not dismissed and card.Parent and not started and DexUI._PumpToasts then
 				DexUI._PumpToasts()
 			end
@@ -5219,18 +5250,19 @@ function DexUI:Notify(opts)
 	}
 end
 
-local function ComputeDialogCenter(anchorFrame)
-	local view = ViewportSize()
+function Core.ComputeDialogCenter(anchorFrame)
+	local view = Core.ViewportSize()
 	if not anchorFrame or anchorFrame.AbsoluteSize.X <= 0 then
 		return view.X / 2, view.Y / 2
 	end
 	local pos, size = anchorFrame.AbsolutePosition, anchorFrame.AbsoluteSize
-	local cx = SafeClamp(pos.X + size.X / 2, 190, math.max(190, view.X - 190))
-	local cy = SafeClamp(pos.Y + size.Y / 2, 110, math.max(110, view.Y - 110))
+	local cx = Core.SafeClamp(pos.X + size.X / 2, 190, math.max(190, view.X - 190))
+	local cy = Core.SafeClamp(pos.Y + size.Y / 2, 110, math.max(110, view.Y - 110))
 	return cx, cy
 end
 
 function DexUI:Confirm(opts)
+	local Fn = {}
 	opts = opts or {}
 	local title = opts.Title or "Confirm"
 	local text = opts.Text or ""
@@ -5260,8 +5292,8 @@ function DexUI:Confirm(opts)
 	dialog.Name = "ConfirmDialog"
 	dialog.AnchorPoint = Vector2.new(0.5, 0.5)
 	do
-		local cx, cy = ComputeDialogCenter(anchorFrame)
-		local s = GetUIScale()
+		local cx, cy = Core.ComputeDialogCenter(anchorFrame)
+		local s = Core.GetUIScale()
 		dialog.Position = UDim2.fromOffset(math.round(cx / s), math.round(cy / s))
 	end
 	dialog.BackgroundColor3 = DexUI.Theme.Background:Lerp(DexUI.Theme.Surface, 0.55)
@@ -5273,11 +5305,9 @@ function DexUI:Confirm(opts)
 	dialog.Size = UDim2.new(0, 340, 0, 0)
 	dialog.ZIndex = Z.ModalTop
 	dialog.Parent = backdrop
-	Corner(dialog, 16)
-	local dialogStroke = Stroke(dialog, danger and DexUI.Theme.Danger or DexUI.Theme.Accent, 1.2, 1)
-	if DexUI._Vfx and DexUI._Vfx.AddBevel3D then
-		DexUI._Vfx.AddBevel3D(dialog, 16, danger and DexUI.Theme.Danger or DexUI.Theme.Glow, 0.4)
-	end
+	Core.Corner(dialog, 16)
+	local dialogStroke = Core.Stroke(dialog, danger and DexUI.Theme.Danger or DexUI.Theme.Accent, 1.2, 1)
+
 
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.9
@@ -5317,7 +5347,7 @@ function DexUI:Confirm(opts)
 		textLabel.FontFace = DexUI.Theme.FontRegular
 		textLabel.Text = text
 		textLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(textLabel, "TextDim")
+		Core.Role(textLabel, "TextDim")
 		textLabel.TextTransparency = 1
 		textLabel.TextSize = 14
 		textLabel.TextWrapped = true
@@ -5347,7 +5377,7 @@ function DexUI:Confirm(opts)
 	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	rowLayout.Parent = buttonsRow
 
-	local function makeButton(text_, order, filled)
+	function Fn.makeButton(text_, order, filled)
 		local tint = (filled and danger) and DexUI.Theme.Danger or Color3.new(1, 1, 1)
 
 		local btn = Instance.new("TextButton")
@@ -5360,8 +5390,8 @@ function DexUI:Confirm(opts)
 		btn.LayoutOrder = order
 		btn.ZIndex = Z.ModalTop + 1
 		btn.Parent = buttonsRow
-		Corner(btn, 10)
-		local btnStroke = Stroke(btn, tint, 1, filled and 0.7 or 0.85)
+		Core.Corner(btn, 10)
+		local btnStroke = Core.Stroke(btn, tint, 1, filled and 0.7 or 0.85)
 
 		local lbl = Instance.new("TextLabel")
 		lbl.BackgroundTransparency = 1
@@ -5377,37 +5407,37 @@ function DexUI:Confirm(opts)
 		local baseStroke = btnStroke.Transparency
 
 		jan:Add(btn.MouseEnter:Connect(function()
-			Tween(btn, { BackgroundTransparency = math.max(baseBg - 0.1, 0) }, 0.12)
-			Tween(btnStroke, { Transparency = math.max(baseStroke - 0.15, 0) }, 0.12)
+			Core.Tween(btn, { BackgroundTransparency = math.max(baseBg - 0.1, 0) }, 0.12)
+			Core.Tween(btnStroke, { Transparency = math.max(baseStroke - 0.15, 0) }, 0.12)
 		end))
 		jan:Add(btn.MouseLeave:Connect(function()
-			Tween(btn, { BackgroundTransparency = baseBg }, 0.12)
-			Tween(btnStroke, { Transparency = baseStroke }, 0.12)
+			Core.Tween(btn, { BackgroundTransparency = baseBg }, 0.12)
+			Core.Tween(btnStroke, { Transparency = baseStroke }, 0.12)
 		end))
 
 		return btn
 	end
 
-	local cancelBtn = makeButton(cancelText, 1, false)
-	local confirmBtn = makeButton(confirmText, 2, true)
+	local cancelBtn = Fn.makeButton(cancelText, 1, false)
+	local confirmBtn = Fn.makeButton(confirmText, 2, true)
 
 	local closed = false
-	local function close(confirmed)
+	function Fn.close(confirmed)
 		if closed then
 			return
 		end
 		closed = true
 
-		Tween(scale, { Scale = 0.94 }, 0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-		Tween(dialog, { BackgroundTransparency = 1 }, 0.18)
-		Tween(dialogStroke, { Transparency = 1 }, 0.18)
-		Tween(backdrop, { BackgroundTransparency = 1 }, 0.18)
-		Tween(titleLabel, { TextTransparency = 1 }, 0.12)
+		Core.Tween(scale, { Scale = 0.94 }, 0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		Core.Tween(dialog, { BackgroundTransparency = 1 }, 0.18)
+		Core.Tween(dialogStroke, { Transparency = 1 }, 0.18)
+		Core.Tween(backdrop, { BackgroundTransparency = 1 }, 0.18)
+		Core.Tween(titleLabel, { TextTransparency = 1 }, 0.12)
 		if textLabel then
-			Tween(textLabel, { TextTransparency = 1 }, 0.12)
+			Core.Tween(textLabel, { TextTransparency = 1 }, 0.12)
 		end
 
-		SafeDelay(0.18, function()
+		Core.SafeDelay(0.18, function()
 			jan:Destroy()
 			if backdrop then
 				backdrop:Destroy()
@@ -5415,18 +5445,18 @@ function DexUI:Confirm(opts)
 		end)
 
 		if opts.Callback then
-			SafeSpawn(opts.Callback, confirmed)
+			Core.SafeSpawn(opts.Callback, confirmed)
 		end
 	end
 
 	jan:Add(backdrop.MouseButton1Click:Connect(function()
-		close(false)
+		Fn.close(false)
 	end))
 	jan:Add(cancelBtn.MouseButton1Click:Connect(function()
-		close(false)
+		Fn.close(false)
 	end))
 	jan:Add(confirmBtn.MouseButton1Click:Connect(function()
-		close(true)
+		Fn.close(true)
 	end))
 
 	jan:Add(UserInputService.InputBegan:Connect(function(input, gameProcessed)
@@ -5434,31 +5464,32 @@ function DexUI:Confirm(opts)
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.KeypadEnter then
-			close(true)
+			Fn.close(true)
 		elseif input.KeyCode == Enum.KeyCode.Escape then
-			close(false)
+			Fn.close(false)
 		end
 	end))
 
-	Tween(backdrop, { BackgroundTransparency = 0.5 }, 0.18)
-	Tween(dialog, { BackgroundTransparency = 0.04 }, 0.18)
-	Tween(dialogStroke, { Transparency = 0.35 }, 0.18)
-	Tween(titleLabel, { TextTransparency = 0 }, 0.18)
+	Core.Tween(backdrop, { BackgroundTransparency = 0.5 }, 0.18)
+	Core.Tween(dialog, { BackgroundTransparency = 0.04 }, 0.18)
+	Core.Tween(dialogStroke, { Transparency = 0.35 }, 0.18)
+	Core.Tween(titleLabel, { TextTransparency = 0 }, 0.18)
 	if textLabel then
-		Tween(textLabel, { TextTransparency = 0 }, 0.18)
+		Core.Tween(textLabel, { TextTransparency = 0 }, 0.18)
 	end
-	Tween(scale, { Scale = 1 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	Core.Tween(scale, { Scale = 1 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
-	return { Close = close }
+	return { Close = Fn.close }
 end
 
 function DexUI:Ask(opts)
+	local Fn = {}
 	opts = opts or {}
 	local thread = coroutine.running()
 	local answered = false
 	local answer = false
 	local handle = nil
-	local function finish(value)
+	function Fn.finish(value)
 		if answered then
 			return
 		end
@@ -5475,18 +5506,18 @@ function DexUI:Ask(opts)
 		CancelText = opts.NoText or "No",
 		Danger = opts.Danger == true,
 		Window = opts.Window,
-		Callback = finish,
+		Callback = Fn.finish,
 	})
 	local timeout = opts.Timeout
 	if timeout == nil then
 		timeout = 90
 	end
 	if timeout > 0 then
-		SafeDelay(timeout, function()
+		Core.SafeDelay(timeout, function()
 			if not answered and handle and handle.Close then
 				handle.Close(false)
 			end
-			finish(false)
+			Fn.finish(false)
 		end)
 	end
 	if not answered then
@@ -5496,6 +5527,7 @@ function DexUI:Ask(opts)
 end
 
 function DexUI:Modal(opts)
+	local Fn = {}
 	opts = opts or {}
 	local title = opts.Title or "Modal"
 	local text = opts.Text or ""
@@ -5526,8 +5558,8 @@ function DexUI:Modal(opts)
 	dialog.Name = "ModalDialog"
 	dialog.AnchorPoint = Vector2.new(0.5, 0.5)
 	do
-		local cx, cy = ComputeDialogCenter(anchorFrame)
-		local s = GetUIScale()
+		local cx, cy = Core.ComputeDialogCenter(anchorFrame)
+		local s = Core.GetUIScale()
 		dialog.Position = UDim2.fromOffset(math.round(cx / s), math.round(cy / s))
 	end
 	dialog.BackgroundColor3 = DexUI.Theme.Background:Lerp(DexUI.Theme.Surface, 0.55)
@@ -5539,11 +5571,9 @@ function DexUI:Modal(opts)
 	dialog.Size = UDim2.new(0, 360, 0, 0)
 	dialog.ZIndex = Z.ModalTop
 	dialog.Parent = backdrop
-	Corner(dialog, 16)
-	local dialogStroke = Stroke(dialog, danger and DexUI.Theme.Danger or DexUI.Theme.Accent, 1.2, 1)
-	if DexUI._Vfx and DexUI._Vfx.AddBevel3D then
-		DexUI._Vfx.AddBevel3D(dialog, 16, danger and DexUI.Theme.Danger or DexUI.Theme.Glow, 0.4)
-	end
+	Core.Corner(dialog, 16)
+	local dialogStroke = Core.Stroke(dialog, danger and DexUI.Theme.Danger or DexUI.Theme.Accent, 1.2, 1)
+
 
 	local scale = Instance.new("UIScale")
 	scale.Scale = 0.9
@@ -5583,7 +5613,7 @@ function DexUI:Modal(opts)
 		textLabel.FontFace = DexUI.Theme.FontRegular
 		textLabel.Text = text
 		textLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(textLabel, "TextDim")
+		Core.Role(textLabel, "TextDim")
 		textLabel.TextTransparency = 1
 		textLabel.TextSize = 13
 		textLabel.TextWrapped = true
@@ -5652,8 +5682,8 @@ function DexUI:Modal(opts)
 		fieldFrame.LayoutOrder = 2
 		fieldFrame.ZIndex = Z.ModalTop + 2
 		fieldFrame.Parent = holder
-		Corner(fieldFrame, 9)
-		local fieldStroke = Stroke(fieldFrame, Color3.new(1, 1, 1), 1, 0.88)
+		Core.Corner(fieldFrame, 9)
+		local fieldStroke = Core.Stroke(fieldFrame, Color3.new(1, 1, 1), 1, 0.88)
 
 		local fieldPad = Instance.new("UIPadding")
 		fieldPad.PaddingLeft = UDim.new(0, 10)
@@ -5669,7 +5699,7 @@ function DexUI:Modal(opts)
 		box.PlaceholderColor3 = Color3.fromRGB(120, 120, 122)
 		box.Text = tostring(field.Default or "")
 		box.TextColor3 = DexUI.Theme.Text
-		Role(box, "Text")
+		Core.Role(box, "Text")
 		box.TextSize = 13
 		box.TextXAlignment = Enum.TextXAlignment.Left
 		box.TextYAlignment = isTextarea and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center
@@ -5689,12 +5719,12 @@ function DexUI:Modal(opts)
 		end
 
 		jan:Add(box.Focused:Connect(function()
-			Tween(fieldStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
-			Tween(fieldFrame, { BackgroundTransparency = 0.85 }, 0.18)
+			Core.Tween(fieldStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
+			Core.Tween(fieldFrame, { BackgroundTransparency = 0.85 }, 0.18)
 		end))
 		jan:Add(box.FocusLost:Connect(function()
-			Tween(fieldStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
-			Tween(fieldFrame, { BackgroundTransparency = 0.93 }, 0.18)
+			Core.Tween(fieldStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
+			Core.Tween(fieldFrame, { BackgroundTransparency = 0.93 }, 0.18)
 		end))
 
 		local entry = { Type = field.Type, Box = box, Multiline = isTextarea }
@@ -5719,7 +5749,7 @@ function DexUI:Modal(opts)
 	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	rowLayout.Parent = buttonsRow
 
-	local function makeButton(text_, order, filled)
+	function Fn.makeButton(text_, order, filled)
 		local tint = (filled and danger) and DexUI.Theme.Danger or Color3.new(1, 1, 1)
 
 		local btn = Instance.new("TextButton")
@@ -5732,8 +5762,8 @@ function DexUI:Modal(opts)
 		btn.LayoutOrder = order
 		btn.ZIndex = Z.ModalTop + 1
 		btn.Parent = buttonsRow
-		Corner(btn, 10)
-		local btnStroke = Stroke(btn, tint, 1, filled and 0.7 or 0.85)
+		Core.Corner(btn, 10)
+		local btnStroke = Core.Stroke(btn, tint, 1, filled and 0.7 or 0.85)
 
 		local lbl = Instance.new("TextLabel")
 		lbl.BackgroundTransparency = 1
@@ -5749,21 +5779,21 @@ function DexUI:Modal(opts)
 		local baseStroke = btnStroke.Transparency
 
 		jan:Add(btn.MouseEnter:Connect(function()
-			Tween(btn, { BackgroundTransparency = math.max(baseBg - 0.1, 0) }, 0.12)
-			Tween(btnStroke, { Transparency = math.max(baseStroke - 0.15, 0) }, 0.12)
+			Core.Tween(btn, { BackgroundTransparency = math.max(baseBg - 0.1, 0) }, 0.12)
+			Core.Tween(btnStroke, { Transparency = math.max(baseStroke - 0.15, 0) }, 0.12)
 		end))
 		jan:Add(btn.MouseLeave:Connect(function()
-			Tween(btn, { BackgroundTransparency = baseBg }, 0.12)
-			Tween(btnStroke, { Transparency = baseStroke }, 0.12)
+			Core.Tween(btn, { BackgroundTransparency = baseBg }, 0.12)
+			Core.Tween(btnStroke, { Transparency = baseStroke }, 0.12)
 		end))
 
 		return btn
 	end
 
-	local cancelBtn = makeButton(cancelText, 1, false)
-	local confirmBtn = makeButton(confirmText, 2, true)
+	local cancelBtn = Fn.makeButton(cancelText, 1, false)
+	local confirmBtn = Fn.makeButton(confirmText, 2, true)
 
-	local function collectValues()
+	function Fn.collectValues()
 		local values = {}
 		for key, entry in pairs(fieldBoxes) do
 			if entry.Type == "tags" then
@@ -5783,22 +5813,22 @@ function DexUI:Modal(opts)
 	end
 
 	local closed = false
-	local function close(confirmed)
+	function Fn.close(confirmed)
 		if closed then
 			return
 		end
 		closed = true
 
-		Tween(scale, { Scale = 0.94 }, 0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-		Tween(dialog, { BackgroundTransparency = 1 }, 0.18)
-		Tween(dialogStroke, { Transparency = 1 }, 0.18)
-		Tween(backdrop, { BackgroundTransparency = 1 }, 0.18)
-		Tween(titleLabel, { TextTransparency = 1 }, 0.12)
+		Core.Tween(scale, { Scale = 0.94 }, 0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		Core.Tween(dialog, { BackgroundTransparency = 1 }, 0.18)
+		Core.Tween(dialogStroke, { Transparency = 1 }, 0.18)
+		Core.Tween(backdrop, { BackgroundTransparency = 1 }, 0.18)
+		Core.Tween(titleLabel, { TextTransparency = 1 }, 0.12)
 		if textLabel then
-			Tween(textLabel, { TextTransparency = 1 }, 0.12)
+			Core.Tween(textLabel, { TextTransparency = 1 }, 0.12)
 		end
 
-		SafeDelay(0.18, function()
+		Core.SafeDelay(0.18, function()
 			jan:Destroy()
 			if backdrop then
 				backdrop:Destroy()
@@ -5806,18 +5836,18 @@ function DexUI:Modal(opts)
 		end)
 
 		if opts.Callback then
-			SafeSpawn(opts.Callback, confirmed, confirmed and collectValues() or nil)
+			Core.SafeSpawn(opts.Callback, confirmed, confirmed and Fn.collectValues() or nil)
 		end
 	end
 
 	jan:Add(backdrop.MouseButton1Click:Connect(function()
-		close(false)
+		Fn.close(false)
 	end))
 	jan:Add(cancelBtn.MouseButton1Click:Connect(function()
-		close(false)
+		Fn.close(false)
 	end))
 	jan:Add(confirmBtn.MouseButton1Click:Connect(function()
-		close(true)
+		Fn.close(true)
 	end))
 
 	jan:Add(UserInputService.InputBegan:Connect(function(input, gameProcessed)
@@ -5825,21 +5855,21 @@ function DexUI:Modal(opts)
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.Escape then
-			close(false)
+			Fn.close(false)
 		end
 	end))
 
-	Tween(backdrop, { BackgroundTransparency = 0.5 }, 0.18)
-	Tween(dialog, { BackgroundTransparency = 0.04 }, 0.18)
-	Tween(dialogStroke, { Transparency = 0.35 }, 0.18)
-	Tween(titleLabel, { TextTransparency = 0 }, 0.18)
+	Core.Tween(backdrop, { BackgroundTransparency = 0.5 }, 0.18)
+	Core.Tween(dialog, { BackgroundTransparency = 0.04 }, 0.18)
+	Core.Tween(dialogStroke, { Transparency = 0.35 }, 0.18)
+	Core.Tween(titleLabel, { TextTransparency = 0 }, 0.18)
 	if textLabel then
-		Tween(textLabel, { TextTransparency = 0 }, 0.18)
+		Core.Tween(textLabel, { TextTransparency = 0 }, 0.18)
 	end
-	Tween(scale, { Scale = 1 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	Core.Tween(scale, { Scale = 1 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 	if fieldOrder[1] and opts.AutoFocus ~= false then
-		SafeDefer(function()
+		Core.SafeDefer(function()
 			if not closed and fieldOrder[1].Box and fieldOrder[1].Box.Parent then
 				fieldOrder[1].Box:CaptureFocus()
 			end
@@ -5856,18 +5886,19 @@ function DexUI:Modal(opts)
 				if nextEntry and nextEntry.Box and nextEntry.Box.Parent then
 					nextEntry.Box:CaptureFocus()
 				else
-					close(true)
+					Fn.close(true)
 				end
 			end))
 		end
 	end
 
-	return { Close = close }
+	return { Close = Fn.close }
 end
 
 local DRAG_SMOOTH_SPEED = 22
 
-local function SetupSmoothDrag(frame, handle, janitor, extraHandles)
+function Core.SetupSmoothDrag(frame, handle, janitor, extraHandles)
+	local Fn = {}
 	handle = handle or frame
 
 	local detector = handle:FindFirstChildWhichIsA("UIDragDetector")
@@ -5880,56 +5911,56 @@ local function SetupSmoothDrag(frame, handle, janitor, extraHandles)
 	local mouseOffset = Vector2.zero
 	local activeInput = nil
 
-	local function frameOffset()
+	function Fn.frameOffset()
 		local pos = frame.Position
-		local parentSize = ViewportSize()
+		local parentSize = Core.ViewportSize()
 		if frame.Parent and frame.Parent:IsA("GuiObject") and frame.Parent.AbsoluteSize.X > 0 then
 			parentSize = frame.Parent.AbsoluteSize
 		end
-		local s = GetUIScale()
+		local s = Core.GetUIScale()
 		return Vector2.new(pos.X.Scale * parentSize.X + pos.X.Offset * s, pos.Y.Scale * parentSize.Y + pos.Y.Offset * s)
 	end
 
-	local currentPosition = frameOffset()
+	local currentPosition = Fn.frameOffset()
 	local targetPosition = currentPosition
 
-	local function clampToScreen(pos)
-		local view = ViewportSize()
+	function Fn.clampToScreen(pos)
+		local view = Core.ViewportSize()
 		local size = frame.AbsoluteSize
 		local anchor = frame.AnchorPoint
 		local minVisible = 60
 		local left = pos.X - size.X * anchor.X
 		local top = pos.Y - size.Y * anchor.Y
-		left = SafeClamp(left, -size.X + minVisible, view.X - minVisible)
+		left = Core.SafeClamp(left, -size.X + minVisible, view.X - minVisible)
 
-		top = SafeClamp(top, -GuiService:GetGuiInset().Y, view.Y - minVisible)
+		top = Core.SafeClamp(top, -GuiService:GetGuiInset().Y, view.Y - minVisible)
 		return Vector2.new(left + size.X * anchor.X, top + size.Y * anchor.Y)
 	end
 
 	local api = {}
 
 	function api.Sync()
-		currentPosition = frameOffset()
+		currentPosition = Fn.frameOffset()
 		targetPosition = currentPosition
 		settling = false
 	end
 
 	local dragConn = nil
-	local function stopDragFollow()
+	function Fn.stopDragFollow()
 		if dragConn then
 			dragConn:Disconnect()
 			dragConn = nil
 		end
 	end
-	janitor:Add(stopDragFollow)
+	janitor:Add(Fn.stopDragFollow)
 
-	local function ensureDragFollow()
+	function Fn.ensureDragFollow()
 		if dragConn then
 			return
 		end
 		dragConn = RunService.RenderStepped:Connect(function(dt)
 			if not frame.Parent or (not dragging and not settling) then
-				stopDragFollow()
+				Fn.stopDragFollow()
 				return
 			end
 
@@ -5939,15 +5970,15 @@ local function SetupSmoothDrag(frame, handle, janitor, extraHandles)
 			if not dragging and (currentPosition - targetPosition).Magnitude < 0.5 then
 				currentPosition = targetPosition
 				settling = false
-				stopDragFollow()
+				Fn.stopDragFollow()
 			end
 
-			local s = GetUIScale()
+			local s = Core.GetUIScale()
 			frame.Position = UDim2.fromOffset(math.round(currentPosition.X / s), math.round(currentPosition.Y / s))
 		end)
 	end
 
-	local function beginDrag(input)
+	function Fn.beginDrag(input)
 		if
 			input.UserInputType ~= Enum.UserInputType.MouseButton1
 			and input.UserInputType ~= Enum.UserInputType.Touch
@@ -5960,15 +5991,15 @@ local function SetupSmoothDrag(frame, handle, janitor, extraHandles)
 		dragging = true
 		settling = true
 		activeInput = input
-		currentPosition = frameOffset()
+		currentPosition = Fn.frameOffset()
 		targetPosition = currentPosition
 		mouseOffset = Vector2.new(input.Position.X, input.Position.Y) - currentPosition
-		ensureDragFollow()
+		Fn.ensureDragFollow()
 	end
 
-	janitor:Add(handle.InputBegan:Connect(beginDrag))
+	janitor:Add(handle.InputBegan:Connect(Fn.beginDrag))
 	for _, extra in ipairs(extraHandles or {}) do
-		janitor:Add(extra.InputBegan:Connect(beginDrag))
+		janitor:Add(extra.InputBegan:Connect(Fn.beginDrag))
 	end
 
 	janitor:Add(UserInputService.InputChanged:Connect(function(input)
@@ -5984,7 +6015,7 @@ local function SetupSmoothDrag(frame, handle, janitor, extraHandles)
 		if input.UserInputType == Enum.UserInputType.Touch and activeInput and input ~= activeInput then
 			return
 		end
-		targetPosition = clampToScreen(Vector2.new(input.Position.X, input.Position.Y) - mouseOffset)
+		targetPosition = Fn.clampToScreen(Vector2.new(input.Position.X, input.Position.Y) - mouseOffset)
 	end))
 
 	janitor:Add(UserInputService.InputEnded:Connect(function(input)
@@ -6004,7 +6035,7 @@ local function SetupSmoothDrag(frame, handle, janitor, extraHandles)
 	return api
 end
 
-local function SetupResize(frame, handle, janitor, opts)
+function Core.SetupResize(frame, handle, janitor, opts)
 	opts = opts or {}
 	local minSize = opts.MinSize or Vector2.new(420, 300)
 	local onResize = opts.OnResize
@@ -6043,14 +6074,14 @@ local function SetupResize(frame, handle, janitor, opts)
 			return
 		end
 
-		local view = ViewportSize()
+		local view = Core.ViewportSize()
 		local delta = Vector2.new(input.Position.X, input.Position.Y) - startInput
 		local maxW = math.max(view.X - startTopLeft.X - 8, 100)
 		local maxH = math.max(view.Y - startTopLeft.Y - 8, 100)
-		local newW = SafeClamp(startSize.X + delta.X, math.min(minSize.X, maxW), maxW)
-		local newH = SafeClamp(startSize.Y + delta.Y, math.min(minSize.Y, maxH), maxH)
+		local newW = Core.SafeClamp(startSize.X + delta.X, math.min(minSize.X, maxW), maxW)
+		local newH = Core.SafeClamp(startSize.Y + delta.Y, math.min(minSize.Y, maxH), maxH)
 
-		local s = GetUIScale()
+		local s = Core.GetUIScale()
 		frame.Size = UDim2.fromOffset(math.round(newW / s), math.round(newH / s))
 
 		local centerX = startTopLeft.X + newW / 2
@@ -6085,7 +6116,7 @@ end
 
 local DRAG_THRESHOLD = 6
 
-local function BaseCard(parent, height)
+function Core.BaseCard(parent, height)
 	local vfx = DexUI._Vfx
 	local card = Instance.new("Frame")
 	card.BackgroundColor3 = DexUI.Theme.Surface
@@ -6094,8 +6125,8 @@ local function BaseCard(parent, height)
 	card.Size = UDim2.new(1, 0, 0, height or 44)
 	card.ZIndex = Z.Content
 	card.Parent = parent
-	Role(card, "Surface")
-	Corner(card, DexUI.Theme.CornerRadiusSm)
+	Core.Role(card, "Surface")
+	Core.Corner(card, DexUI.Theme.CornerRadiusSm)
 
 	local cardGrad = Instance.new("UIGradient")
 	cardGrad.Name = "CardGrad"
@@ -6111,28 +6142,11 @@ local function BaseCard(parent, height)
 	if vfx then
 		cardStroke, strokeGrad = vfx.AddDirectionalStroke(card, 1.15, vfx.CardStrokeRest(), 0.88, 24, false)
 	else
-		cardStroke = Stroke(card, Color3.new(1, 1, 1), 1, 0.85)
+		cardStroke = Core.Stroke(card, Color3.new(1, 1, 1), 1, 0.85)
 	end
 
-	local bevelTop = Instance.new("Frame")
-	bevelTop.Name = "CardRim"
-	bevelTop.Position = UDim2.new(0, 8, 0, 0)
-	bevelTop.Size = UDim2.new(1, -16, 0, 1)
-	bevelTop.BackgroundColor3 = DexUI.Theme.Glow or DexUI.Theme.Accent
-	bevelTop.BackgroundTransparency = 0.88
-	bevelTop.BorderSizePixel = 0
-	bevelTop.ZIndex = Z.Content + 2
-	bevelTop.Parent = card
-	local rimGrad = Instance.new("UIGradient")
-	rimGrad.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.5, 0),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	rimGrad.Parent = bevelTop
-
 	if vfx then
-		vfx.RegisterCard(card, cardStroke, cardGrad, strokeGrad, bevelTop)
+		vfx.RegisterCard(card, cardStroke, cardGrad, strokeGrad, nil)
 	end
 
 	card.MouseEnter:Connect(function()
@@ -6140,29 +6154,27 @@ local function BaseCard(parent, height)
 		if info then
 			info.Hovered = true
 		end
-		Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.08 }, 0.14)
+		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.08 }, 0.14)
 		if cardStroke then
-			Tween(cardStroke, { Transparency = vfx and vfx.CardStrokeHover() or 0.26 }, 0.14)
+			Core.Tween(cardStroke, { Transparency = vfx and vfx.CardStrokeHover() or 0.26 }, 0.14)
 		end
-		Tween(bevelTop, { BackgroundTransparency = 0.62 }, 0.14)
 	end)
 	card.MouseLeave:Connect(function()
 		local info = vfx and vfx.Cards[card]
 		if info then
 			info.Hovered = false
 		end
-		Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.16 }, 0.18)
+		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.16 }, 0.18)
 		if cardStroke then
-			Tween(cardStroke, { Transparency = vfx and vfx.CardStrokeRest() or 0.64 }, 0.18)
+			Core.Tween(cardStroke, { Transparency = vfx and vfx.CardStrokeRest() or 0.64 }, 0.18)
 		end
-		Tween(bevelTop, { BackgroundTransparency = 0.88 }, 0.18)
 	end)
 
 	return card
 end
 
-local function AddLeadingIcon(card, icon, height)
-	local asset = icon and ResolveIcon(icon) or ""
+function Core.AddLeadingIcon(card, icon, height)
+	local asset = icon and Core.ResolveIcon(icon) or ""
 	if asset == "" and type(icon) ~= "table" then
 		return 14, nil
 	end
@@ -6183,7 +6195,7 @@ local function AddLeadingIcon(card, icon, height)
 		img:SetAttribute("DexUINoTheme", true)
 	else
 		img.ImageColor3 = DexUI.Theme.TextDim
-		Role(img, "TextDim")
+		Core.Role(img, "TextDim")
 	end
 	if DexUI._ApplyIcon then
 		DexUI:_ApplyIcon(img, icon)
@@ -6198,7 +6210,8 @@ local function AddLeadingIcon(card, icon, height)
 	return 14 + 16 + 10, img
 end
 
-local function AddTitleDesc(card, x, rightReserve, title, description, baseHeight, extraBottom)
+function Core.AddTitleDesc(card, x, rightReserve, title, description, baseHeight, extraBottom)
+	local Fn = {}
 	extraBottom = extraBottom or 0
 	local hasDesc = description ~= nil and description ~= ""
 	local delta = math.max(0, tonumber(DexUI.Config.TextSizeOffset) or 0)
@@ -6212,7 +6225,7 @@ local function AddTitleDesc(card, x, rightReserve, title, description, baseHeigh
 	titleLabel.FontFace = DexUI.Theme.Font
 	titleLabel.Text = title
 	titleLabel.TextColor3 = DexUI.Theme.Text
-	Role(titleLabel, "Text")
+	Core.Role(titleLabel, "Text")
 	titleLabel.TextSize = 13
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.TextYAlignment = Enum.TextYAlignment.Center
@@ -6231,7 +6244,7 @@ local function AddTitleDesc(card, x, rightReserve, title, description, baseHeigh
 		descLabel.FontFace = DexUI.Theme.FontRegular
 		descLabel.Text = description
 		descLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(descLabel, "TextDim")
+		Core.Role(descLabel, "TextDim")
 		descLabel.TextSize = 12
 		descLabel.TextWrapped = true
 		descLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -6248,8 +6261,8 @@ local function AddTitleDesc(card, x, rightReserve, title, description, baseHeigh
 	local lastDelta = -1
 	local lastTopPortion = baseHeight
 
-	local function relayout()
-		local cardW = card.AbsoluteSize.X / GetUIScale()
+	function Fn.relayout()
+		local cardW = card.AbsoluteSize.X / Core.GetUIScale()
 		if cardW <= 0 then
 			return
 		end
@@ -6268,7 +6281,7 @@ local function AddTitleDesc(card, x, rightReserve, title, description, baseHeigh
 		local avail = math.max(cardW - x - reserve, 1)
 		local realDescH = curDescH
 		if hasDesc then
-			local _, h = MeasureText(description, 12 + curDelta, avail)
+			local _, h = Core.MeasureText(description, 12 + curDelta, avail)
 			realDescH = math.max(curDescH, h)
 			descLabel.Size =
 				UDim2.new(1, -(x + (type(rightReserve) == "function" and rightReserve() or rightReserve)), 0, realDescH)
@@ -6293,15 +6306,16 @@ local function AddTitleDesc(card, x, rightReserve, title, description, baseHeigh
 		end
 	end
 
-	card:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
-	SafeDefer(relayout)
+	card:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.relayout)
+	Core.SafeDefer(Fn.relayout)
 
-	return titleLabel, descLabel, relayout, function()
+	return titleLabel, descLabel, Fn.relayout, function()
 		return lastTopPortion
 	end
 end
 
-local function AddEmptyState(scroll, overlayParent, janitor)
+function Core.AddEmptyState(scroll, overlayParent, janitor)
+	local Fn = {}
 	local emptyState = Instance.new("Frame")
 	emptyState.Name = "EmptyState"
 	emptyState.BackgroundTransparency = 1
@@ -6318,9 +6332,9 @@ local function AddEmptyState(scroll, overlayParent, janitor)
 
 	local icon = Instance.new("ImageLabel")
 	icon.BackgroundTransparency = 1
-	icon.Image = ResolveIcon("frown")
+	icon.Image = Core.ResolveIcon("frown")
 	icon.ImageColor3 = DexUI.Theme.TextDim
-	Role(icon, "TextDim")
+	Core.Role(icon, "TextDim")
 	icon.Size = UDim2.fromOffset(26, 26)
 	icon.LayoutOrder = 1
 	icon.ZIndex = emptyState.ZIndex + 1
@@ -6331,7 +6345,7 @@ local function AddEmptyState(scroll, overlayParent, janitor)
 	label.FontFace = DexUI.Theme.FontRegular
 	label.Text = "There's nothing here yet"
 	label.TextColor3 = DexUI.Theme.TextDim
-	Role(label, "TextDim")
+	Core.Role(label, "TextDim")
 	label.TextSize = 13
 	label.AutomaticSize = Enum.AutomaticSize.XY
 	label.Size = UDim2.fromOffset(0, 16)
@@ -6339,7 +6353,7 @@ local function AddEmptyState(scroll, overlayParent, janitor)
 	label.ZIndex = emptyState.ZIndex + 1
 	label.Parent = emptyState
 
-	local function update()
+	function Fn.update()
 		local hasContent = false
 		for _, child in ipairs(scroll:GetChildren()) do
 			local cn = child.ClassName
@@ -6351,9 +6365,9 @@ local function AddEmptyState(scroll, overlayParent, janitor)
 		emptyState.Visible = not hasContent
 	end
 
-	janitor:Add(scroll.ChildAdded:Connect(update))
-	janitor:Add(scroll.ChildRemoved:Connect(update))
-	update()
+	janitor:Add(scroll.ChildAdded:Connect(Fn.update))
+	janitor:Add(scroll.ChildRemoved:Connect(Fn.update))
+	Fn.update()
 
 	return emptyState
 end
@@ -6364,9 +6378,9 @@ Window.__index = Window
 local Tab = {}
 Tab.__index = Tab
 
-local function FitWindowSize(reqW, reqH)
-	local vp = ViewportSize()
-	local s = GetUIScale()
+function Core.FitWindowSize(reqW, reqH)
+	local vp = Core.ViewportSize()
+	local s = Core.GetUIScale()
 	local availW, availH = vp.X / s, vp.Y / s
 	local w, h = reqW, reqH
 
@@ -6381,6 +6395,7 @@ local function FitWindowSize(reqW, reqH)
 end
 
 function DexUI:CreateWindow(opts)
+	local Fn = {}
 	opts = opts or {}
 	if opts.SubTitle ~= nil and opts.Subtitle == nil then
 		opts.Subtitle = opts.SubTitle
@@ -6404,7 +6419,7 @@ function DexUI:CreateWindow(opts)
 	local requestedW, requestedH = size.X.Offset, size.Y.Offset
 
 	do
-		local w, h = FitWindowSize(requestedW, requestedH)
+		local w, h = Core.FitWindowSize(requestedW, requestedH)
 		size = UDim2.fromOffset(w, h)
 	end
 	local margin = DexUI.Theme.Margin
@@ -6423,8 +6438,8 @@ function DexUI:CreateWindow(opts)
 	main.ClipsDescendants = true
 	main.ZIndex = Z.Window
 	main.Parent = root
-	local mainCorner = Corner(main, DexUI.Theme.CornerRadius)
-	GlassLayer(main, DexUI.Theme.CornerRadius, 0.99)
+	local mainCorner = Core.Corner(main, DexUI.Theme.CornerRadius)
+	Core.GlassLayer(main, DexUI.Theme.CornerRadius, 0.99)
 
 	local topbar = Instance.new("Frame")
 	topbar.Name = "TopBar"
@@ -6473,7 +6488,7 @@ function DexUI:CreateWindow(opts)
 	controlsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	controlsLayout.Parent = controlsHolder
 
-	local function addControl(icon, name, order, hoverColor)
+	function Fn.addControl(icon, name, order, hoverColor)
 		local btn = Instance.new("TextButton")
 		btn.Name = name
 		btn.Text = ""
@@ -6485,15 +6500,15 @@ function DexUI:CreateWindow(opts)
 		btn.LayoutOrder = order
 		btn.ZIndex = Z.Content + 1
 		btn.Parent = controlsHolder
-		Role(btn, "Surface")
-		Corner(btn, 8)
-		local btnStroke = Stroke(btn, DexUI.Theme.Accent, 1, 0.86)
+		Core.Role(btn, "Surface")
+		Core.Corner(btn, 8)
+		local btnStroke = Core.Stroke(btn, DexUI.Theme.Accent, 1, 0.86)
 
 		local ic = Instance.new("ImageLabel")
 		ic.BackgroundTransparency = 1
-		ic.Image = ResolveIcon(icon)
+		ic.Image = Core.ResolveIcon(icon)
 		ic.ImageColor3 = DexUI.Theme.TextDim
-		Role(ic, "TextDim")
+		Core.Role(ic, "TextDim")
 		ic.Size = UDim2.fromOffset(14, 14)
 		ic.AnchorPoint = Vector2.new(0.5, 0.5)
 		ic.Position = UDim2.fromScale(0.5, 0.5)
@@ -6501,14 +6516,14 @@ function DexUI:CreateWindow(opts)
 		ic.Parent = btn
 
 		jan:Add(btn.MouseEnter:Connect(function()
-			Tween(btn, { BackgroundTransparency = 0.2 }, 0.12)
-			Tween(btnStroke, { Color = hoverColor or DexUI.Theme.Accent, Transparency = 0.42 }, 0.12)
-			Tween(ic, { ImageColor3 = hoverColor or DexUI.Theme.Text }, 0.12)
+			Core.Tween(btn, { BackgroundTransparency = 0.2 }, 0.12)
+			Core.Tween(btnStroke, { Color = hoverColor or DexUI.Theme.Accent, Transparency = 0.42 }, 0.12)
+			Core.Tween(ic, { ImageColor3 = hoverColor or DexUI.Theme.Text }, 0.12)
 		end))
 		jan:Add(btn.MouseLeave:Connect(function()
-			Tween(btn, { BackgroundTransparency = 0.55 }, 0.12)
-			Tween(btnStroke, { Color = DexUI.Theme.Accent, Transparency = 0.86 }, 0.12)
-			Tween(ic, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
+			Core.Tween(btn, { BackgroundTransparency = 0.55 }, 0.12)
+			Core.Tween(btnStroke, { Color = DexUI.Theme.Accent, Transparency = 0.86 }, 0.12)
+			Core.Tween(ic, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
 		end))
 		jan:Add(btn.MouseButton1Click:Connect(function()
 			if DexUI._Vfx and DexUI._Vfx.PopScale then
@@ -6518,10 +6533,10 @@ function DexUI:CreateWindow(opts)
 		return btn
 	end
 
-	local searchBtn = addControl("search", "SearchButton", 1)
-	local minBtn = addControl("minus", "MinimizeButton", 2)
-	local fullBtn = addControl("maximize", "FullscreenButton", 3)
-	local closeBtn = addControl("x", "CloseButton", 4, DexUI.Theme.Danger)
+	local searchBtn = Fn.addControl("search", "SearchButton", 1)
+	local minBtn = Fn.addControl("minus", "MinimizeButton", 2)
+	local fullBtn = Fn.addControl("maximize", "FullscreenButton", 3)
+	local closeBtn = Fn.addControl("x", "CloseButton", 4, DexUI.Theme.Danger)
 
 	local titleStartX = margin + 4
 	local showGameChip = opts.ShowGameLogo ~= false
@@ -6529,6 +6544,7 @@ function DexUI:CreateWindow(opts)
 	local titleLabel, subLabel, windowDot, gamePill
 
 	if showGameChip then
+		local SubFn = {}
 		gamePill = Instance.new("Frame")
 		gamePill.Name = "GameLogoBadge"
 		gamePill.AnchorPoint = Vector2.new(1, 0.5)
@@ -6540,10 +6556,10 @@ function DexUI:CreateWindow(opts)
 		gamePill.BorderSizePixel = 0
 		gamePill.ZIndex = Z.Content + 1
 		gamePill.Parent = topbar
-		Role(gamePill, "Surface")
-		Corner(gamePill, 9)
-		local gpStroke = Stroke(gamePill, DexUI.Theme.Accent, 1, 0.65)
-		Role(gpStroke, "Accent")
+		Core.Role(gamePill, "Surface")
+		Core.Corner(gamePill, 9)
+		local gpStroke = Core.Stroke(gamePill, DexUI.Theme.Accent, 1, 0.65)
+		Core.Role(gpStroke, "Accent")
 
 		local gpPad = Instance.new("UIPadding")
 		gpPad.PaddingLeft = UDim.new(0, 5)
@@ -6566,7 +6582,7 @@ function DexUI:CreateWindow(opts)
 		gpIconWrap.ClipsDescendants = true
 		gpIconWrap.ZIndex = Z.Content + 2
 		gpIconWrap.Parent = gamePill
-		Corner(gpIconWrap, 6)
+		Core.Corner(gpIconWrap, 6)
 
 		local gpIcon = Instance.new("ImageLabel")
 		gpIcon.Name = "GameIcon"
@@ -6576,7 +6592,7 @@ function DexUI:CreateWindow(opts)
 		gpIcon:SetAttribute("DexUINoTheme", true)
 		gpIcon.ZIndex = Z.Content + 3
 		gpIcon.Parent = gpIconWrap
-		Corner(gpIcon, 6)
+		Core.Corner(gpIcon, 6)
 		DexUI:LoadImageAsset(gpIcon, opts.GameLogo or "game", "Lucide:gamepad-2")
 
 		local gpName = Instance.new("TextLabel")
@@ -6593,12 +6609,12 @@ function DexUI:CreateWindow(opts)
 		gpName.TextTruncate = Enum.TextTruncate.AtEnd
 		gpName.ZIndex = Z.Content + 2
 		gpName.Parent = gamePill
-		Role(gpName, "Text")
+		Core.Role(gpName, "Text")
 		local sizeCap = Instance.new("UISizeConstraint")
 		sizeCap.MaxSize = Vector2.new(132, 20)
 		sizeCap.Parent = gpName
 
-		SafeSpawn(function()
+		Core.SafeSpawn(function()
 			local ok, info = pcall(function()
 				return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
 			end)
@@ -6612,11 +6628,11 @@ function DexUI:CreateWindow(opts)
 			end
 		end)
 
-		local function syncChipFit()
+		function SubFn.syncChipFit()
 			if not gamePill.Parent then
 				return
 			end
-			local chipShown = (DexUI.Config.ShowGameBadge ~= false) and ((topbar.AbsoluteSize.X / GetUIScale()) >= 510)
+			local chipShown = (DexUI.Config.ShowGameBadge ~= false) and ((topbar.AbsoluteSize.X / Core.GetUIScale()) >= 510)
 			gamePill.Visible = chipShown
 			local padRight = chipShown and 300 or 140
 			if titleLabel and titleLabel.Parent then
@@ -6626,8 +6642,8 @@ function DexUI:CreateWindow(opts)
 				subLabel.Size = UDim2.new(1, -(titleStartX + 11) - padRight, 0, 14)
 			end
 		end
-		jan:Add(topbar:GetPropertyChangedSignal("AbsoluteSize"):Connect(syncChipFit))
-		SafeDefer(syncChipFit)
+		jan:Add(topbar:GetPropertyChangedSignal("AbsoluteSize"):Connect(SubFn.syncChipFit))
+		Core.SafeDefer(SubFn.syncChipFit)
 	end
 
 	titleLabel = Instance.new("TextLabel")
@@ -6636,7 +6652,7 @@ function DexUI:CreateWindow(opts)
 	titleLabel.FontFace = DexUI.Theme.Font
 	titleLabel.Text = opts.Title or "Window"
 	titleLabel.TextColor3 = DexUI.Theme.Text
-	Role(titleLabel, "Text")
+	Core.Role(titleLabel, "Text")
 	titleLabel.TextSize = 16
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.TextYAlignment = Enum.TextYAlignment.Center
@@ -6657,8 +6673,8 @@ function DexUI:CreateWindow(opts)
 		windowDot.Size = UDim2.fromOffset(6, 6)
 		windowDot.ZIndex = Z.Content + 1
 		windowDot.Parent = topbar
-		Corner(windowDot, 3)
-		Role(windowDot, "Glow")
+		Core.Corner(windowDot, 3)
+		Core.Role(windowDot, "Glow")
 
 		subLabel = Instance.new("TextLabel")
 		subLabel.Name = "Subtitle"
@@ -6666,7 +6682,7 @@ function DexUI:CreateWindow(opts)
 		subLabel.FontFace = DexUI.Theme.Font
 		subLabel.Text = opts.Subtitle
 		subLabel.TextColor3 = DexUI.Theme.Accent
-		Role(subLabel, "Accent")
+		Core.Role(subLabel, "Accent")
 		subLabel.TextSize = 12
 		subLabel.TextXAlignment = Enum.TextXAlignment.Left
 		subLabel.TextYAlignment = Enum.TextYAlignment.Center
@@ -6697,11 +6713,11 @@ function DexUI:CreateWindow(opts)
 	tabBarLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	tabBarLayout.Parent = tabBar
 
-	AddScrollbar(tabBar)
+	Core.AddScrollbar(tabBar)
 
 	tabBar.ScrollingEnabled = true
 	tabBar.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
-	AddContentScrollThumb(tabBar, tabBarLayout, main, jan)
+	Core.AddContentScrollThumb(tabBar, tabBarLayout, main, jan)
 
 	local tabIndicatorLayer = Instance.new("Frame")
 	tabIndicatorLayer.Name = "TabIndicatorLayer"
@@ -6721,9 +6737,9 @@ function DexUI:CreateWindow(opts)
 	tabIndicator.Size = UDim2.new(1, -6, 0, 34)
 	tabIndicator.Position = UDim2.fromOffset(3, 3)
 	tabIndicator.Parent = tabIndicatorLayer
-	Corner(tabIndicator, 10)
-	local tabIndStroke = Stroke(tabIndicator, DexUI.Theme.Accent, 1, 1)
-	Role(tabIndStroke, "Accent")
+	Core.Corner(tabIndicator, 10)
+	local tabIndStroke = Core.Stroke(tabIndicator, DexUI.Theme.Accent, 1, 1)
+	Core.Role(tabIndStroke, "Accent")
 
 	local indicatorGradient = Instance.new("UIGradient")
 	indicatorGradient.Transparency = NumberSequence.new({
@@ -6747,8 +6763,8 @@ function DexUI:CreateWindow(opts)
 	indicatorBar.ZIndex = tabIndicator.ZIndex + 1
 	indicatorBar.Parent = tabIndicator
 	indicatorBar:SetAttribute("DexUIAccent", true)
-	Role(indicatorBar, "Glow")
-	Corner(indicatorBar, 2)
+	Core.Role(indicatorBar, "Glow")
+	Core.Corner(indicatorBar, 2)
 
 	local divider = Instance.new("Frame")
 	divider.Name = "Divider"
@@ -6759,7 +6775,7 @@ function DexUI:CreateWindow(opts)
 	divider.Size = UDim2.new(0, 1, 1, -(58 + margin))
 	divider.ZIndex = Z.Content
 	divider.Parent = main
-	Role(divider, "Accent")
+	Core.Role(divider, "Accent")
 	local divGrad = Instance.new("UIGradient")
 	divGrad.Rotation = 90
 	divGrad.Transparency = NumberSequence.new({
@@ -6789,12 +6805,12 @@ function DexUI:CreateWindow(opts)
 	edge.ZIndex = Z.Content + 4
 	edge.Parent = root
 	jan:Add(edge)
-	local function syncEdge()
+	function Fn.syncEdge()
 		edge.Position = main.Position
 		edge.Size = main.Size
 	end
-	jan:Add(main:GetPropertyChangedSignal("Position"):Connect(syncEdge))
-	jan:Add(main:GetPropertyChangedSignal("Size"):Connect(syncEdge))
+	jan:Add(main:GetPropertyChangedSignal("Position"):Connect(Fn.syncEdge))
+	jan:Add(main:GetPropertyChangedSignal("Size"):Connect(Fn.syncEdge))
 	jan:Add(main:GetPropertyChangedSignal("Visible"):Connect(function()
 		edge.Visible = main.Visible
 	end))
@@ -6827,9 +6843,9 @@ function DexUI:CreateWindow(opts)
 	arc.Size = UDim2.fromOffset(36, 36)
 	arc.ZIndex = Z.Content + 4
 	arc.Parent = arcClip
-	Corner(arc, 18)
-	local arcStroke = Stroke(arc, DexUI.Theme.TextDim, 2.5, 1)
-	Role(arcStroke, "TextDim")
+	Core.Corner(arc, 18)
+	local arcStroke = Core.Stroke(arc, DexUI.Theme.TextDim, 2.5, 1)
+	Core.Role(arcStroke, "TextDim")
 
 	local gripHit = Instance.new("Frame")
 	gripHit.Name = "GripHandle"
@@ -6851,50 +6867,50 @@ function DexUI:CreateWindow(opts)
 	gripPill.Size = UDim2.fromOffset(IsMobileDevice and 120 or 100, IsMobileDevice and 5 or 4)
 	gripPill.ZIndex = Z.Content + 4
 	gripPill.Parent = gripHit
-	Corner(gripPill, 3)
-	Role(gripPill, "TextDim")
+	Core.Corner(gripPill, 3)
+	Core.Role(gripPill, "TextDim")
 
 	local gripShown = false
 	local gripToken = 0
 	local gripHeld = 0
-	local function paintGrip(alpha)
-		Tween(arcStroke, { Transparency = alpha }, 0.18)
-		Tween(gripPill, { BackgroundTransparency = alpha }, 0.18)
+	function Fn.paintGrip(alpha)
+		Core.Tween(arcStroke, { Transparency = alpha }, 0.18)
+		Core.Tween(gripPill, { BackgroundTransparency = alpha }, 0.18)
 	end
-	local function showGrip(strong)
+	function Fn.showGrip(strong)
 		gripToken += 1
 		gripShown = true
-		paintGrip(strong and 0 or gripAlpha)
+		Fn.paintGrip(strong and 0 or gripAlpha)
 	end
-	local function hideGripLater(delay)
+	function Fn.hideGripLater(delay)
 		gripToken += 1
 		local token = gripToken
-		SafeDelay(delay or 1.2, function()
+		Core.SafeDelay(delay or 1.2, function()
 			if token == gripToken and gripHeld <= 0 then
 				gripShown = false
-				paintGrip(1)
+				Fn.paintGrip(1)
 			end
 		end)
 	end
 
 	for _, handle in ipairs({ resizeHandle, gripHit }) do
 		jan:Add(handle.MouseEnter:Connect(function()
-			showGrip(true)
+			Fn.showGrip(true)
 		end))
 		jan:Add(handle.MouseLeave:Connect(function()
-			showGrip(false)
-			hideGripLater(1)
+			Fn.showGrip(false)
+			Fn.hideGripLater(1)
 		end))
 		jan:Add(handle.InputBegan:Connect(function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 				gripHeld += 1
-				showGrip(true)
+				Fn.showGrip(true)
 				local ended
 				ended = input.Changed:Connect(function()
 					if input.UserInputState == Enum.UserInputState.End then
 						ended:Disconnect()
 						gripHeld = math.max(gripHeld - 1, 0)
-						hideGripLater(IsMobileDevice and 2 or 1)
+						Fn.hideGripLater(IsMobileDevice and 2 or 1)
 					end
 				end)
 			end
@@ -6902,21 +6918,21 @@ function DexUI:CreateWindow(opts)
 	end
 	jan:Add(main.MouseEnter:Connect(function()
 		if not IsMobileDevice then
-			showGrip(false)
+			Fn.showGrip(false)
 		end
 	end))
 	jan:Add(main.MouseLeave:Connect(function()
-		hideGripLater(0.8)
+		Fn.hideGripLater(0.8)
 	end))
 	jan:Add(main.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch then
-			showGrip(false)
-			hideGripLater(2.5)
+			Fn.showGrip(false)
+			Fn.hideGripLater(2.5)
 		end
 	end))
 	edge.Visible = true
 	local restAlpha = DexUI._Vfx and DexUI._Vfx.WindowRestAlpha() or 0.08
-	Tween(main, { BackgroundTransparency = restAlpha }, 0.55, Enum.EasingStyle.Exponential)
+	Core.Tween(main, { BackgroundTransparency = restAlpha }, 0.55, Enum.EasingStyle.Exponential)
 
 	local self = setmetatable({
 		_gui = main,
@@ -6949,7 +6965,7 @@ function DexUI:CreateWindow(opts)
 		_destroyed = false,
 		_onClose = opts.OnClose,
 		_autoUnload = opts.AutoUnload,
-		Closed = MakeSignal(),
+		Closed = Core.MakeSignal(),
 		_searchIndex = {},
 		_useBlur = opts.UseBlur ~= false,
 		_defaultTabName = opts.DefaultTab,
@@ -7029,11 +7045,11 @@ function DexUI:CreateWindow(opts)
 	table.insert(DexUI._Windows, self)
 
 	if opts.Draggable ~= false then
-		self._drag = SetupSmoothDrag(main, topbar, jan, { gripHit })
+		self._drag = Core.SetupSmoothDrag(main, topbar, jan, { gripHit })
 	end
 
 	if opts.Resizable ~= false then
-		SetupResize(main, resizeHandle, jan, {
+		Core.SetupResize(main, resizeHandle, jan, {
 
 			MinSize = Vector2.new(
 				math.min((opts.MinSize or Vector2.new(420, 300)).X, size.X.Offset),
@@ -7055,7 +7071,7 @@ function DexUI:CreateWindow(opts)
 	end
 
 	if self._useBlur then
-		self._acrylic = CreateWindowAcrylic(main)
+		self._acrylic = Core.CreateWindowAcrylic(main)
 		jan:Add(self._acrylic)
 	end
 
@@ -7161,16 +7177,16 @@ function Window:Destroy()
 		table.remove(DexUI._Windows, idx)
 	end
 
-	CloseAnyOpenPopup()
+	Core.CloseAnyOpenPopup()
 
 	local gui = self._gui
 
-	Tween(gui, {
+	Core.Tween(gui, {
 		Size = UDim2.new(gui.Size.X.Scale, gui.Size.X.Offset, 0, 0),
 	}, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-	Tween(gui, { BackgroundTransparency = 1 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+	Core.Tween(gui, { BackgroundTransparency = 1 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 
-	SafeDelay(0.34, function()
+	Core.SafeDelay(0.34, function()
 		self._janitor:Destroy()
 		if gui then
 			gui:Destroy()
@@ -7180,11 +7196,11 @@ function Window:Destroy()
 			self.Closed.Fire(self)
 		end
 		if type(self._onClose) == "function" then
-			SafeSpawn(self._onClose, self)
+			Core.SafeSpawn(self._onClose, self)
 		end
 
 		if #DexUI._Windows == 0 and self._autoUnload ~= false then
-			SafeDefer(function()
+			Core.SafeDefer(function()
 				if #DexUI._Windows == 0 then
 					DexUI:Unload()
 				end
@@ -7296,7 +7312,7 @@ function Window:Collapse()
 	self._busy = true
 	self._state = "collapsed"
 
-	CloseAnyOpenPopup()
+	Core.CloseAnyOpenPopup()
 
 	local gui = self._gui
 	self._sizeBeforeMinimize = self._fullscreen and UDim2.new(0.94, 0, 0.9, 0) or (self._normalSize or gui.Size)
@@ -7306,11 +7322,11 @@ function Window:Collapse()
 		self._content.Visible = false
 	end
 
-	Tween(gui, {
+	Core.Tween(gui, {
 		Size = UDim2.new(gui.Size.X.Scale, gui.Size.X.Offset, 0, COLLAPSED_HEIGHT),
 	}, MOTION.Slow, MOTION.Style, MOTION.Direction)
 
-	SafeDelay(MOTION.Slow + 0.02, function()
+	Core.SafeDelay(MOTION.Slow + 0.02, function()
 		self._busy = false
 	end)
 end
@@ -7323,11 +7339,11 @@ function Window:Expand()
 	self._state = "open"
 
 	local gui = self._gui
-	Tween(gui, {
+	Core.Tween(gui, {
 		Size = self._sizeBeforeMinimize or self._normalSize,
 	}, MOTION.Surface, MOTION.Style, MOTION.Direction)
 
-	SafeDelay(MOTION.Fast, function()
+	Core.SafeDelay(MOTION.Fast, function()
 		if self._destroyed or self._state ~= "open" then
 			return
 		end
@@ -7337,10 +7353,13 @@ function Window:Expand()
 		end
 	end)
 
-	SafeDelay(MOTION.Surface + 0.02, function()
+	Core.SafeDelay(MOTION.Surface + 0.02, function()
 		self._busy = false
 		if self._drag then
 			self._drag.Sync()
+		end
+		if DexUI._Vfx and DexUI._Vfx.StartTicker then
+			DexUI._Vfx.StartTicker()
 		end
 	end)
 end
@@ -7353,7 +7372,7 @@ function Window:Close()
 	self._busy = true
 	self._state = "closed"
 
-	CloseAnyOpenPopup()
+	Core.CloseAnyOpenPopup()
 
 	local gui = self._gui
 	if not wasCollapsed then
@@ -7361,9 +7380,9 @@ function Window:Close()
 	end
 
 	local fx = self:GetWindowScale()
-	Tween(fx, { Scale = 0.92 }, MOTION.Slow, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	Tween(gui, { BackgroundTransparency = 1 }, MOTION.Slow, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	SafeDelay(MOTION.Slow + 0.02, function()
+	Core.Tween(fx, { Scale = 0.92 }, MOTION.Slow, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	Core.Tween(gui, { BackgroundTransparency = 1 }, MOTION.Slow, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	Core.SafeDelay(MOTION.Slow + 0.02, function()
 		if self._destroyed then
 			return
 		end
@@ -7395,13 +7414,16 @@ function Window:Open()
 	local fx = self:GetWindowScale()
 	fx.Scale = 0.92
 	local restAlpha = DexUI._Vfx and DexUI._Vfx.WindowRestAlpha() or 0.08
-	Tween(fx, { Scale = 1 }, MOTION.Surface, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-	Tween(gui, { BackgroundTransparency = restAlpha }, MOTION.Normal, MOTION.Style, MOTION.Direction)
+	Core.Tween(fx, { Scale = 1 }, MOTION.Surface, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	Core.Tween(gui, { BackgroundTransparency = restAlpha }, MOTION.Normal, MOTION.Style, MOTION.Direction)
 
-	SafeDelay(MOTION.Surface + 0.02, function()
+	Core.SafeDelay(MOTION.Surface + 0.02, function()
 		self._busy = false
 		if self._drag then
 			self._drag.Sync()
+		end
+		if DexUI._Vfx and DexUI._Vfx.StartTicker then
+			DexUI._Vfx.StartTicker()
 		end
 	end)
 end
@@ -7413,23 +7435,23 @@ function Window:ToggleFullscreen()
 	local gui = self._gui
 	self._fullscreen = not self._fullscreen
 
-	CloseAnyOpenPopup()
-	RefreshUIScale()
+	Core.CloseAnyOpenPopup()
+	Core.RefreshUIScale()
 
 	if self._fullscreen then
 		self._preFullscreenPosition = gui.Position
-		Tween(gui, {
+		Core.Tween(gui, {
 			Size = UDim2.new(0.94, 0, 0.9, 0),
 			Position = UDim2.fromScale(0.5, 0.5),
 		}, 0.32, Enum.EasingStyle.Quint)
 	else
-		Tween(gui, {
+		Core.Tween(gui, {
 			Size = self._normalSize,
 			Position = self._preFullscreenPosition or UDim2.fromScale(0.5, 0.55),
 		}, 0.32, Enum.EasingStyle.Quint)
 	end
 
-	SafeDelay(0.36, function()
+	Core.SafeDelay(0.36, function()
 		if self._drag then
 			self._drag.Sync()
 		end
@@ -7440,8 +7462,8 @@ function Window:Refit()
 	if self._destroyed or not self._gui or not self._gui.Parent then
 		return
 	end
-	local vp = ViewportSize()
-	local s = GetUIScale()
+	local vp = Core.ViewportSize()
+	local s = Core.GetUIScale()
 	local availW, availH = vp.X / s, vp.Y / s
 	local cur = self._normalSize
 	local w, h
@@ -7451,7 +7473,7 @@ function Window:Refit()
 		w = math.max(w, math.min(320, availW - 16))
 		h = math.max(h, math.min(240, availH - 16))
 	else
-		w, h = FitWindowSize(self._requestedSize.X, self._requestedSize.Y)
+		w, h = Core.FitWindowSize(self._requestedSize.X, self._requestedSize.Y)
 	end
 	local new = UDim2.fromOffset(math.floor(w), math.floor(h))
 	if new == cur then
@@ -7464,13 +7486,13 @@ function Window:Refit()
 	end
 	self._sizeBeforeMinimize = new
 	if self._state == "open" then
-		Tween(self._gui, { Size = new }, MOTION.Surface, MOTION.Style, MOTION.Direction)
+		Core.Tween(self._gui, { Size = new }, MOTION.Surface, MOTION.Style, MOTION.Direction)
 	elseif self._state == "collapsed" then
 		self._gui.Size = UDim2.new(0, new.X.Offset, 0, COLLAPSED_HEIGHT)
 	else
 		self._gui.Size = new
 	end
-	SafeDelay(MOTION.Surface + 0.05, function()
+	Core.SafeDelay(MOTION.Surface + 0.05, function()
 		if not self._destroyed and self._drag then
 			self._drag.Sync()
 		end
@@ -7500,7 +7522,7 @@ function Window:AddTabLine()
 	line.BorderSizePixel = 0
 	line.ZIndex = Z.Content
 	line.Parent = holder
-	Role(line, "Accent")
+	Core.Role(line, "Accent")
 
 	local g = Instance.new("UIGradient")
 	g.Transparency = NumberSequence.new({
@@ -7520,16 +7542,16 @@ function Window:SetSize(reqW, reqH)
 	if self._destroyed or not self._gui then
 		return
 	end
-	local w, h = FitWindowSize(tonumber(reqW) or 640, tonumber(reqH) or 455)
+	local w, h = Core.FitWindowSize(tonumber(reqW) or 640, tonumber(reqH) or 455)
 	self._requestedSize = Vector2.new(tonumber(reqW) or 640, tonumber(reqH) or 455)
 	self._userSized = false
 	self._normalSize = UDim2.fromOffset(w, h)
 	if not self._fullscreen then
 		self._sizeBeforeMinimize = self._normalSize
 		if self._state == "open" then
-			Tween(self._gui, { Size = self._normalSize }, MOTION.Surface, MOTION.Style, MOTION.Direction)
+			Core.Tween(self._gui, { Size = self._normalSize }, MOTION.Surface, MOTION.Style, MOTION.Direction)
 		elseif self._state == "collapsed" then
-			Tween(self._gui, { Size = UDim2.new(0, w, 0, COLLAPSED_HEIGHT) }, MOTION.Surface, MOTION.Style, MOTION.Direction)
+			Core.Tween(self._gui, { Size = UDim2.new(0, w, 0, COLLAPSED_HEIGHT) }, MOTION.Surface, MOTION.Style, MOTION.Direction)
 		end
 	end
 end
@@ -7668,6 +7690,7 @@ end
 	end
 
 function Window:AddFloatingButton(opts)
+	local Fn = {}
 	opts = opts or {}
 	local jan = self._janitor
 	local btnSize = math.clamp(tonumber(opts.Size) or tonumber(DexUI.Config.FloatingButtonSize) or 46, 34, 78)
@@ -7706,7 +7729,7 @@ function Window:AddFloatingButton(opts)
 	glowBg.ImageTransparency = 0.48
 	glowBg.ZIndex = holder.ZIndex - 1
 	glowBg.Parent = bobFrame
-	Role(glowBg, "Accent")
+	Core.Role(glowBg, "Accent")
 
 	local plate = Instance.new("Frame")
 	plate.Name = "Plate"
@@ -7718,7 +7741,7 @@ function Window:AddFloatingButton(opts)
 	plate.BorderSizePixel = 0
 	plate.ZIndex = holder.ZIndex
 	plate.Parent = bobFrame
-	local plateCorner = Corner(plate, 999)
+	local plateCorner = Core.Corner(plate, 999)
 
 	local plateGrad = Instance.new("UIGradient")
 	plateGrad.Name = "PlateGrad"
@@ -7730,8 +7753,8 @@ function Window:AddFloatingButton(opts)
 	if DexUI._Vfx and DexUI._Vfx.AddDirectionalStroke then
 		ringStroke, ringGrad = DexUI._Vfx.AddDirectionalStroke(plate, 2.2, 0.06, 0.45, 35, true, 1.35)
 	else
-		ringStroke = Stroke(plate, DexUI.Theme.Accent, 2.2, 0.12)
-		Role(ringStroke, "Accent")
+		ringStroke = Core.Stroke(plate, DexUI.Theme.Accent, 2.2, 0.12)
+		Core.Role(ringStroke, "Accent")
 	end
 
 	local scale = Instance.new("UIScale")
@@ -7747,7 +7770,7 @@ function Window:AddFloatingButton(opts)
 	iconImg.ScaleType = Enum.ScaleType.Fit
 	iconImg.ZIndex = holder.ZIndex + 2
 	iconImg.Parent = bobFrame
-	local iconCorner = Corner(iconImg, 999)
+	local iconCorner = Core.Corner(iconImg, 999)
 	local currentLabel = tostring(opts.Label or DexUI.Config.FloatingLabel or "")
 
 	local hubLabel = Instance.new("TextLabel")
@@ -7766,7 +7789,7 @@ function Window:AddFloatingButton(opts)
 	hubLabel:SetAttribute("DexUINoTheme", true)
 	hubLabel.Parent = bobFrame
 
-	local function getBoxSize()
+	function Fn.getBoxSize()
 		if currentLabel ~= "" then
 			local extra = math.clamp(#currentLabel * 8 + 16, 28, 120)
 			return btnSize + extra, math.round(btnSize * 0.9)
@@ -7779,8 +7802,8 @@ function Window:AddFloatingButton(opts)
 		return btnSize, btnSize
 	end
 
-	local function applyShape()
-		local w, h = getBoxSize()
+	function Fn.applyShape()
+		local w, h = Fn.getBoxSize()
 		holder.Size = UDim2.fromOffset(w, h)
 		hubLabel.Text = currentLabel
 		hubLabel.Visible = currentLabel ~= "" and currentShape ~= "Diamond"
@@ -7828,10 +7851,10 @@ function Window:AddFloatingButton(opts)
 		end
 	end
 
-	local function applyFloatingIcon(spec)
+	function Fn.applyFloatingIcon(spec)
 		local raw = (spec ~= nil and spec ~= "") and spec or "Lucide:layers"
 		local isPhoto = type(raw) == "table" or (type(raw) == "string" and raw:match("^(rbxassetid://|rbxthumb://|https?://|game|thumb:|headshot:|%d+$)") ~= nil)
-		local _, h2 = getBoxSize()
+		local _, h2 = Fn.getBoxSize()
 		iconImg.ImageRectOffset = Vector2.zero
 		iconImg.ImageRectSize = Vector2.zero
 		if isPhoto then
@@ -7856,12 +7879,12 @@ function Window:AddFloatingButton(opts)
 			iconImg.ScaleType = Enum.ScaleType.Fit
 			iconImg:SetAttribute("DexUINoTheme", nil)
 			iconImg.ImageColor3 = isFilled and (lum > 0.52 and Color3.fromRGB(14, 18, 26) or Color3.new(1, 1, 1)) or (DexUI.Theme.Glow or DexUI.Theme.Accent)
-			Role(iconImg, "Glow")
+			Core.Role(iconImg, "Glow")
 		end
 		DexUI:LoadImageAsset(iconImg, raw, "Lucide:layers")
 	end
-	applyShape()
-	applyFloatingIcon(initialIcon)
+	Fn.applyShape()
+	Fn.applyFloatingIcon(initialIcon)
 
 	local clickBtn = Instance.new("TextButton")
 	clickBtn.Name = "Trigger"
@@ -7873,7 +7896,7 @@ function Window:AddFloatingButton(opts)
 	clickBtn.Parent = holder
 
 	local pulseTween, floatTween
-	local function refreshVfx()
+	function Fn.refreshVfx()
 		local haloOn = DexUI.Config.FloatingVfxHalo ~= false
 		local spinOn = DexUI.Config.FloatingVfxRingSpin ~= false
 		local pulseOn = DexUI.Config.FloatingVfxPulse ~= false
@@ -7883,7 +7906,7 @@ function Window:AddFloatingButton(opts)
 		local op = math.clamp(tonumber(DexUI.Config.FloatingOpacity) or 0.08, 0, 0.92)
 		local strokeW = math.clamp(tonumber(DexUI.Config.FloatingStrokeThickness) or 2.2, 0, 4.5)
 
-		applyShape()
+		Fn.applyShape()
 		glowBg.Visible = haloOn
 		ringStroke.Thickness = strokeW
 		if strokeW <= 0.05 then
@@ -7937,7 +7960,7 @@ function Window:AddFloatingButton(opts)
 		end
 
 		if not iconImg:GetAttribute("DexUINoTheme") then
-			local w2, h2 = getBoxSize()
+			local w2, h2 = Fn.getBoxSize()
 			if currentLabel ~= "" and currentShape ~= "Diamond" then
 				iconImg.Size = UDim2.fromOffset(math.round(h2 * 0.5), math.round(h2 * 0.5))
 			else
@@ -7950,7 +7973,7 @@ function Window:AddFloatingButton(opts)
 			iconImg.ImageColor3 = contrastCol
 			hubLabel.TextColor3 = isFilledPlate and contrastCol or DexUI.Theme.Text
 		else
-			local _, h2 = getBoxSize()
+			local _, h2 = Fn.getBoxSize()
 			if currentLabel ~= "" and currentShape ~= "Diamond" then
 				local pSz = math.round(h2 * 0.66)
 				iconImg.Size = UDim2.fromOffset(pSz, pSz)
@@ -7972,7 +7995,7 @@ function Window:AddFloatingButton(opts)
 			pcall(function() pulseTween:Cancel() end)
 			pulseTween = nil
 		end
-		local w, h = getBoxSize()
+		local w, h = Fn.getBoxSize()
 		if pulseOn and haloOn and glowBg.Parent then
 			glowBg.ImageTransparency = 0.42
 			pulseTween = TweenService:Create(
@@ -8002,21 +8025,21 @@ function Window:AddFloatingButton(opts)
 			bobFrame.Position = UDim2.fromScale(0.5, 0.5)
 		end
 	end
-	refreshVfx()
-	jan:Add(DexUI.ThemeChanged.Connect(refreshVfx))
+	Fn.refreshVfx()
+	jan:Add(DexUI.ThemeChanged.Connect(Fn.refreshVfx))
 
 	local dragStart, frameStart, dragged = nil, nil, false
 	jan:Add(clickBtn.MouseEnter:Connect(function()
 		if DexUI.Config.FloatingVfxBounce ~= false then
-			Tween(scale, { Scale = 1.09 }, 0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+			Core.Tween(scale, { Scale = 1.09 }, 0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 		end
-		Tween(ringStroke, { Transparency = 0.04 }, 0.14)
+		Core.Tween(ringStroke, { Transparency = 0.04 }, 0.14)
 	end))
 	jan:Add(clickBtn.MouseLeave:Connect(function()
 		if not dragStart then
-			Tween(scale, { Scale = 1 }, 0.18)
+			Core.Tween(scale, { Scale = 1 }, 0.18)
 		end
-		Tween(ringStroke, { Transparency = 0.15 }, 0.18)
+		Core.Tween(ringStroke, { Transparency = 0.15 }, 0.18)
 	end))
 	jan:Add(clickBtn.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -8024,7 +8047,7 @@ function Window:AddFloatingButton(opts)
 			frameStart = holder.Position
 			dragged = false
 			if DexUI.Config.FloatingVfxBounce ~= false then
-				Tween(scale, { Scale = 0.92 }, 0.1)
+				Core.Tween(scale, { Scale = 0.92 }, 0.1)
 			end
 		end
 	end))
@@ -8036,7 +8059,7 @@ function Window:AddFloatingButton(opts)
 			local delta = input.Position - dragStart
 			if delta.Magnitude > 5 then
 				dragged = true
-				local s = GetUIScale()
+				local s = Core.GetUIScale()
 				holder.Position = UDim2.new(
 					frameStart.X.Scale,
 					frameStart.X.Offset + delta.X / s,
@@ -8052,13 +8075,13 @@ function Window:AddFloatingButton(opts)
 		end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragStart = nil
-			Tween(scale, { Scale = 1 }, 0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+			Core.Tween(scale, { Scale = 1 }, 0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 			if not dragged then
 				if DexUI.Config.FloatingVfxRipple ~= false and DexUI._Vfx and DexUI._Vfx.SpawnRipple then
 					DexUI._Vfx.SpawnRipple(plate, DexUI.Theme.Glow or DexUI.Theme.Accent)
 				end
 				if opts.Callback then
-					SafeSpawn(opts.Callback)
+					Core.SafeSpawn(opts.Callback)
 				else
 					self:ToggleVisibility()
 				end
@@ -8070,26 +8093,26 @@ function Window:AddFloatingButton(opts)
 	handle = {
 		Gui = holder,
 		Instance = holder,
-		_RefreshVfx = refreshVfx,
+		_RefreshVfx = Fn.refreshVfx,
 		SetVisible = function(_, vis)
 			holder.Visible = vis ~= false
 		end,
 		SetSize = function(_, px)
 			btnSize = math.clamp(math.round(tonumber(px) or 46), 34, 78)
-			local w, h = getBoxSize()
-			Tween(holder, { Size = UDim2.fromOffset(w, h) }, 0.18)
-			refreshVfx()
+			local w, h = Fn.getBoxSize()
+			Core.Tween(holder, { Size = UDim2.fromOffset(w, h) }, 0.18)
+			Fn.refreshVfx()
 		end,
 		SetShape = function(_, shape)
 			currentShape = tostring(shape or "Circle")
-			refreshVfx()
+			Fn.refreshVfx()
 		end,
 		SetStyle = function(_, style)
 			currentStyle = tostring(style or "Glass Gradient")
-			refreshVfx()
+			Fn.refreshVfx()
 		end,
 		SetPositionPreset = function(_, preset)
-			local w, h = getBoxSize()
+			local w, h = Fn.getBoxSize()
 			local targets = {
 				["Top Left"] = UDim2.new(0, 108, 0, 14),
 				["Top Center"] = UDim2.new(0.5, -math.floor(w / 2), 0, 14),
@@ -8103,15 +8126,15 @@ function Window:AddFloatingButton(opts)
 				["Reset Default"] = opts.Position or UDim2.new(0, 108, 0, 14),
 			}
 			local pos = targets[preset] or targets["Reset Default"]
-			Tween(holder, { Position = pos }, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			Core.Tween(holder, { Position = pos }, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 		end,
 		SetLabel = function(_, text)
 			currentLabel = tostring(text or "")
-			refreshVfx()
+			Fn.refreshVfx()
 		end,
 		SetIcon = function(_, newIcon)
-			applyFloatingIcon(newIcon)
-			refreshVfx()
+			Fn.applyFloatingIcon(newIcon)
+			Fn.refreshVfx()
 		end,
 		Destroy = function()
 			DexUI._FloatingButtons[handle] = nil
@@ -8188,13 +8211,13 @@ function Window:AddDockButton(opts)
 	btn.LayoutOrder = #self._dock:GetChildren()
 	btn.ZIndex = Z.Content + 1
 	btn.Parent = self._dock
-	Corner(btn, 8)
+	Core.Corner(btn, 8)
 
 	local icon = Instance.new("ImageLabel")
 	icon.BackgroundTransparency = 1
-	icon.Image = opts.Icon and ResolveIcon(opts.Icon) or ""
+	icon.Image = opts.Icon and Core.ResolveIcon(opts.Icon) or ""
 	icon.ImageColor3 = DexUI.Theme.TextDim
-	Role(icon, "TextDim")
+	Core.Role(icon, "TextDim")
 	icon.Size = UDim2.fromOffset(15, 15)
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
 	icon.Position = UDim2.fromScale(0.5, 0.5)
@@ -8207,19 +8230,19 @@ function Window:AddDockButton(opts)
 		if active then
 			return
 		end
-		Tween(btn, { BackgroundTransparency = 0.85 }, 0.12)
-		Tween(icon, { ImageColor3 = DexUI.Theme.Text }, 0.12)
+		Core.Tween(btn, { BackgroundTransparency = 0.85 }, 0.12)
+		Core.Tween(icon, { ImageColor3 = DexUI.Theme.Text }, 0.12)
 	end))
 	jan:Add(btn.MouseLeave:Connect(function()
 		if active then
 			return
 		end
-		Tween(btn, { BackgroundTransparency = 0.95 }, 0.12)
-		Tween(icon, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
+		Core.Tween(btn, { BackgroundTransparency = 0.95 }, 0.12)
+		Core.Tween(icon, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
 	end))
 	jan:Add(btn.MouseButton1Click:Connect(function()
 		if opts.Callback then
-			SafeSpawn(opts.Callback)
+			Core.SafeSpawn(opts.Callback)
 		end
 	end))
 
@@ -8228,13 +8251,14 @@ function Window:AddDockButton(opts)
 		Icon = icon,
 		SetActive = function(_, isActive)
 			active = isActive and true or false
-			Tween(btn, { BackgroundTransparency = active and 0.8 or 0.95 }, 0.12)
-			Tween(icon, { ImageColor3 = active and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.12)
+			Core.Tween(btn, { BackgroundTransparency = active and 0.8 or 0.95 }, 0.12)
+			Core.Tween(icon, { ImageColor3 = active and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.12)
 		end,
 	}
 end
 
 function Window:AddPanelTab(opts)
+	local Fn = {}
 	opts = opts or {}
 	local self_ = self
 	local tabObj = self:AddTab({
@@ -8251,12 +8275,12 @@ function Window:AddPanelTab(opts)
 
 	if opts.OnToggle then
 		table.insert(self._tabChangeListeners, function(selected)
-			SafeSpawn(opts.OnToggle, selected == tabObj)
+			Core.SafeSpawn(opts.OnToggle, selected == tabObj)
 		end)
 	end
 
 	local lastRealTab = nil
-	local function openPanel()
+	function Fn.openPanel()
 		if self_._currentTab == tabObj then
 			return
 		end
@@ -8265,7 +8289,7 @@ function Window:AddPanelTab(opts)
 		end
 		tabObj._select()
 	end
-	local function closePanel()
+	function Fn.closePanel()
 		if self_._currentTab ~= tabObj then
 			return
 		end
@@ -8279,13 +8303,13 @@ function Window:AddPanelTab(opts)
 	return {
 		Instance = tabObj._group,
 		Tab = tabObj,
-		Open = openPanel,
-		Close = closePanel,
+		Open = Fn.openPanel,
+		Close = Fn.closePanel,
 		Toggle = function()
 			if self_._currentTab == tabObj then
-				closePanel()
+				Fn.closePanel()
 			else
-				openPanel()
+				Fn.openPanel()
 			end
 		end,
 		IsOpen = function()
@@ -8351,9 +8375,9 @@ function Window:AddDefaultCreditsPanel(opts)
 
 	local titleIcon = Instance.new("ImageLabel")
 	titleIcon.BackgroundTransparency = 1
-	titleIcon.Image = ResolveIcon(opts.Icon or "heart-handshake")
+	titleIcon.Image = Core.ResolveIcon(opts.Icon or "heart-handshake")
 	titleIcon.ImageColor3 = DexUI.Theme.Text
-	Role(titleIcon, "Text")
+	Core.Role(titleIcon, "Text")
 	titleIcon.Size = UDim2.fromOffset(14, 14)
 	titleIcon.LayoutOrder = 1
 	titleIcon.ZIndex = Z.Content + 3
@@ -8364,7 +8388,7 @@ function Window:AddDefaultCreditsPanel(opts)
 	titleLabel.FontFace = DexUI.Theme.Font
 	titleLabel.Text = panelTitle
 	titleLabel.TextColor3 = DexUI.Theme.Text
-	Role(titleLabel, "Text")
+	Core.Role(titleLabel, "Text")
 	titleLabel.TextSize = 14
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.AutomaticSize = Enum.AutomaticSize.X
@@ -8387,9 +8411,9 @@ function Window:AddDefaultCreditsPanel(opts)
 
 	local closeIcon = Instance.new("ImageLabel")
 	closeIcon.BackgroundTransparency = 1
-	closeIcon.Image = ResolveIcon("x")
+	closeIcon.Image = Core.ResolveIcon("x")
 	closeIcon.ImageColor3 = DexUI.Theme.TextDim
-	Role(closeIcon, "TextDim")
+	Core.Role(closeIcon, "TextDim")
 	closeIcon.Size = UDim2.fromOffset(13, 13)
 	closeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	closeIcon.Position = UDim2.fromScale(0.5, 0.5)
@@ -8398,11 +8422,11 @@ function Window:AddDefaultCreditsPanel(opts)
 
 	closeBtn.MouseEnter:Connect(function()
 		closeIcon.ImageColor3 = DexUI.Theme.Text
-		Role(closeIcon, "Text")
+		Core.Role(closeIcon, "Text")
 	end)
 	closeBtn.MouseLeave:Connect(function()
 		closeIcon.ImageColor3 = DexUI.Theme.TextDim
-		Role(closeIcon, "TextDim")
+		Core.Role(closeIcon, "TextDim")
 	end)
 	closeBtn.MouseButton1Click:Connect(function()
 		panel.Close()
@@ -8441,8 +8465,8 @@ function Window:AddDefaultCreditsPanel(opts)
 	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	listLayout.Parent = scroll
 
-	AddScrollbar(scroll)
-	AddContentScrollThumb(scroll, listLayout, panel.Instance, jan)
+	Core.AddScrollbar(scroll)
+	Core.AddContentScrollThumb(scroll, listLayout, panel.Instance, jan)
 
 	for i, credit in ipairs(CREDITS) do
 		local row = Instance.new("Frame")
@@ -8455,7 +8479,7 @@ function Window:AddDefaultCreditsPanel(opts)
 		row.Size = UDim2.new(1, 0, 0, 74)
 		row.ZIndex = Z.Content + 2
 		row.Parent = scroll
-		Role(row, "Surface")
+		Core.Role(row, "Surface")
 
 		local rowCorner = Instance.new("UICorner")
 		rowCorner.CornerRadius = UDim.new(0, 12)
@@ -8465,7 +8489,7 @@ function Window:AddDefaultCreditsPanel(opts)
 		if DexUI._Vfx and DexUI._Vfx.AddDirectionalStroke then
 			rowStroke = DexUI._Vfx.AddDirectionalStroke(row, 1.2, 0.28, 0.78, 22, false)
 		else
-			rowStroke = Stroke(row, DexUI.Theme.Accent, 1, 0.68)
+			rowStroke = Core.Stroke(row, DexUI.Theme.Accent, 1, 0.68)
 		end
 
 		local leftBar = Instance.new("Frame")
@@ -8477,16 +8501,16 @@ function Window:AddDefaultCreditsPanel(opts)
 		leftBar.Size = UDim2.new(0, 3, 0.58, 0)
 		leftBar.ZIndex = Z.Content + 3
 		leftBar.Parent = row
-		Corner(leftBar, 2)
-		Role(leftBar, "Accent")
+		Core.Corner(leftBar, 2)
+		Core.Role(leftBar, "Accent")
 
 		row.MouseEnter:Connect(function()
-			Tween(row, { BackgroundTransparency = 0.12 }, 0.16)
-			if rowStroke then Tween(rowStroke, { Transparency = 0.28 }, 0.16) end
+			Core.Tween(row, { BackgroundTransparency = 0.12 }, 0.16)
+			if rowStroke then Core.Tween(rowStroke, { Transparency = 0.28 }, 0.16) end
 		end)
 		row.MouseLeave:Connect(function()
-			Tween(row, { BackgroundTransparency = 0.24 }, 0.18)
-			if rowStroke then Tween(rowStroke, { Transparency = 0.52 }, 0.18) end
+			Core.Tween(row, { BackgroundTransparency = 0.24 }, 0.18)
+			if rowStroke then Core.Tween(rowStroke, { Transparency = 0.52 }, 0.18) end
 		end)
 
 		local avHalo = Instance.new("ImageLabel")
@@ -8500,7 +8524,7 @@ function Window:AddDefaultCreditsPanel(opts)
 		avHalo.ImageTransparency = 0.58
 		avHalo.ZIndex = Z.Content + 2
 		avHalo.Parent = row
-		Role(avHalo, "Accent")
+		Core.Role(avHalo, "Accent")
 
 		local avatar = Instance.new("Frame")
 		avatar.Name = "Avatar"
@@ -8509,7 +8533,7 @@ function Window:AddDefaultCreditsPanel(opts)
 		avatar.Size = UDim2.fromOffset(AVATAR_SIZE, AVATAR_SIZE)
 		avatar.BackgroundColor3 = DexUI.Theme.Accent
 		avatar:SetAttribute("DexUIAccent", true)
-		Role(avatar, "Accent")
+		Core.Role(avatar, "Accent")
 		avatar.BackgroundTransparency = 0.78
 		avatar.BorderSizePixel = 0
 		avatar.ZIndex = Z.Content + 3
@@ -8522,7 +8546,7 @@ function Window:AddDefaultCreditsPanel(opts)
 		local avStroke = Instance.new("UIStroke")
 		avStroke.Color = DexUI.Theme.Glow or DexUI.Theme.Accent
 		avStroke:SetAttribute("DexUIAccent", true)
-		Role(avStroke, "Glow")
+		Core.Role(avStroke, "Glow")
 		avStroke.Transparency = 0.25
 		avStroke.Thickness = 1.5
 		avStroke.Parent = avatar
@@ -8582,7 +8606,7 @@ function Window:AddDefaultCreditsPanel(opts)
 		nameLabel.FontFace = DexUI.Theme.Font
 		nameLabel.Text = credit.Name or ""
 		nameLabel.TextColor3 = DexUI.Theme.Text
-		Role(nameLabel, "Text")
+		Core.Role(nameLabel, "Text")
 		nameLabel.TextSize = 14
 		nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 		nameLabel.AutomaticSize = Enum.AutomaticSize.X
@@ -8605,8 +8629,8 @@ function Window:AddDefaultCreditsPanel(opts)
 		rolePill.Size = UDim2.fromOffset(0, 18)
 		rolePill.ZIndex = Z.Content + 3
 		rolePill.Parent = nameRow
-		Corner(rolePill, 8)
-		Role(rolePill, "Glow")
+		Core.Corner(rolePill, 8)
+		Core.Role(rolePill, "Glow")
 		local rpPad = Instance.new("UIPadding")
 		rpPad.PaddingLeft = UDim.new(0, 7)
 		rpPad.PaddingRight = UDim.new(0, 7)
@@ -8618,7 +8642,7 @@ function Window:AddDefaultCreditsPanel(opts)
 		textLabel.FontFace = DexUI.Theme.FontRegular
 		textLabel.Text = credit.Text or ""
 		textLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(textLabel, "TextDim")
+		Core.Role(textLabel, "TextDim")
 		textLabel.TextSize = 12
 		textLabel.TextTruncate = Enum.TextTruncate.AtEnd
 		textLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -8644,10 +8668,10 @@ function Window:AddDefaultCreditsPanel(opts)
 			linkBtn.AutoButtonColor = false
 			linkBtn.ZIndex = Z.Content + 4
 			linkBtn.Parent = row
-			Corner(linkBtn, 8)
-			Role(linkBtn, "Glow")
-			local lbStroke = Stroke(linkBtn, DexUI.Theme.Accent, 1, 0.5)
-			Role(lbStroke, "Accent")
+			Core.Corner(linkBtn, 8)
+			Core.Role(linkBtn, "Glow")
+			local lbStroke = Core.Stroke(linkBtn, DexUI.Theme.Accent, 1, 0.5)
+			Core.Role(lbStroke, "Accent")
 			linkBtn.MouseButton1Click:Connect(function()
 				if DexUI._Vfx and DexUI._Vfx.SpawnRipple then
 					DexUI._Vfx.SpawnRipple(linkBtn, DexUI.Theme.Glow or DexUI.Theme.Accent)
@@ -8677,9 +8701,10 @@ local TRANSITION_GAP = 0.03
 local TRANSITION_ENTER = 0.22
 
 function Window:AddTab(nameOrOpts)
+	local Fn = {}
 	local opts = type(nameOrOpts) == "table" and nameOrOpts or { Name = nameOrOpts }
 	local name = opts.Name or opts.Title or "Tab"
-	local iconAsset = opts.Icon and ResolveIcon(opts.Icon) or nil
+	local iconAsset = opts.Icon and Core.ResolveIcon(opts.Icon) or nil
 	local hasIcon = iconAsset ~= nil and iconAsset ~= ""
 	local jan = self._janitor
 
@@ -8697,7 +8722,7 @@ function Window:AddTab(nameOrOpts)
 	if not hidden then
 		tabButton.Parent = self._tabBar
 	end
-	Corner(tabButton, 10)
+	Core.Corner(tabButton, 10)
 
 	local row = Instance.new("Frame")
 	row.Name = "Row"
@@ -8725,7 +8750,7 @@ function Window:AddTab(nameOrOpts)
 		iconLabel.BackgroundTransparency = 1
 		iconLabel.Image = iconAsset
 		iconLabel.ImageColor3 = DexUI.Theme.TextDim
-		Role(iconLabel, "TextDim")
+		Core.Role(iconLabel, "TextDim")
 		iconLabel.Size = UDim2.fromOffset(16, 16)
 		iconLabel.LayoutOrder = 1
 		iconLabel.ZIndex = Z.Content + 1
@@ -8738,7 +8763,7 @@ function Window:AddTab(nameOrOpts)
 	textLabel.FontFace = DexUI.Theme.Font
 	textLabel.Text = name
 	textLabel.TextColor3 = DexUI.Theme.TextDim
-	Role(textLabel, "TextDim")
+	Core.Role(textLabel, "TextDim")
 	textLabel.TextSize = 14
 	textLabel.TextXAlignment = Enum.TextXAlignment.Left
 	textLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -8784,9 +8809,9 @@ function Window:AddTab(nameOrOpts)
 	pageLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	pageLayout.Parent = page
 
-	AddScrollbar(page)
-	AddContentScrollThumb(page, pageLayout, pageGroup, jan)
-	AddEmptyState(page, pageGroup, jan)
+	Core.AddScrollbar(page)
+	Core.AddContentScrollThumb(page, pageLayout, pageGroup, jan)
+	Core.AddEmptyState(page, pageGroup, jan)
 
 	local tabObj = setmetatable({
 		Name = name,
@@ -8801,11 +8826,12 @@ function Window:AddTab(nameOrOpts)
 
 	local myIndex = #self._tabs + 1
 
-	local function indicatorY()
-		return (tabButton.AbsolutePosition.Y - self._tabBar.AbsolutePosition.Y) / GetUIScale()
+	function Fn.indicatorY()
+		return (tabButton.AbsolutePosition.Y - self._tabBar.AbsolutePosition.Y) / Core.GetUIScale()
 	end
 
-	local function selectTab()
+	function Fn.selectTab()
+		local SubFn = {}
 		if self._currentTab == tabObj then
 			return
 		end
@@ -8822,40 +8848,40 @@ function Window:AddTab(nameOrOpts)
 		local previousTab = self._currentTab
 		self._currentTab = tabObj
 		for _, fn in ipairs(self._tabChangeListeners) do
-			SafeSpawn(fn, tabObj)
+			Core.SafeSpawn(fn, tabObj)
 		end
 
 		for _, t in pairs(self._tabs) do
 			local isSelected = (t == tabObj)
-			Tween(t._label, { TextColor3 = isSelected and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.26)
+			Core.Tween(t._label, { TextColor3 = isSelected and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.26)
 			t._label:SetAttribute(ROLE_ATTR, isSelected and "Text" or "TextDim")
 			RoleRegistry[t._label] = isSelected and "Text" or "TextDim"
 			if t._icon then
 				local iconRole = isSelected and "Accent" or "TextDim"
 				t._icon:SetAttribute(ROLE_ATTR, iconRole)
 				RoleRegistry[t._icon] = iconRole
-				Tween(t._icon, { ImageColor3 = isSelected and DexUI.Theme.Accent or DexUI.Theme.TextDim }, 0.26)
+				Core.Tween(t._icon, { ImageColor3 = isSelected and DexUI.Theme.Accent or DexUI.Theme.TextDim }, 0.26)
 			end
 			if not isSelected then
-				Tween(t._button, { BackgroundTransparency = 1 }, 0.18)
+				Core.Tween(t._button, { BackgroundTransparency = 1 }, 0.18)
 			end
 		end
 
 		if hidden then
-			Tween(self._tabIndicator, { BackgroundTransparency = 1 }, 0.18)
+			Core.Tween(self._tabIndicator, { BackgroundTransparency = 1 }, 0.18)
 			if self._tabIndStroke then
-				Tween(self._tabIndStroke, { Transparency = 1 }, 0.18)
+				Core.Tween(self._tabIndStroke, { Transparency = 1 }, 0.18)
 			end
 		else
 			local st = tostring(DexUI.Config.TabIndicatorStyle or "Dual Pill")
 			local targetBgAlpha = (st == "Glow Bar Only" and 1) or (st == "Full Gradient" and 0.62) or (st == "Soft Ghost" and 0.90) or (st == "Neon Frame" and 0.92) or 0.78
 			local targetStAlpha = (st == "Glow Bar Only" and 1) or (st == "Full Gradient" and 0.35) or (st == "Soft Ghost" and 0.78) or (st == "Neon Frame" and 0.14) or 0.48
-			Tween(self._tabIndicator, {
-				Position = UDim2.fromOffset(3, indicatorY() + 3),
+			Core.Tween(self._tabIndicator, {
+				Position = UDim2.fromOffset(3, Fn.indicatorY() + 3),
 				BackgroundTransparency = targetBgAlpha,
 			}, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 			if self._tabIndStroke then
-				Tween(self._tabIndStroke, { Transparency = targetStAlpha }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+				Core.Tween(self._tabIndStroke, { Transparency = targetStAlpha }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 			end
 			if self._RefreshTabIndicatorStyle then
 				self:_RefreshTabIndicatorStyle()
@@ -8868,14 +8894,14 @@ function Window:AddTab(nameOrOpts)
 			end
 		end
 
-		local function playEnter()
+		function SubFn.playEnter()
 			if self._tabSwitchToken ~= myToken then
 				return
 			end
 			pageGroup.Visible = true
 			pageGroup.GroupTransparency = 1
 			pageGroup.Position = UDim2.fromOffset(direction * 20, 0)
-			Tween(pageGroup, {
+			Core.Tween(pageGroup, {
 				GroupTransparency = 0,
 				Position = UDim2.fromOffset(0, 0),
 			}, TRANSITION_ENTER, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -8883,41 +8909,41 @@ function Window:AddTab(nameOrOpts)
 
 		if previousTab and previousTab._group.Visible then
 			local g = previousTab._group
-			Tween(g, {
+			Core.Tween(g, {
 				GroupTransparency = 1,
 				Position = UDim2.fromOffset(-direction * 20, 0),
 			}, TRANSITION_EXIT, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-			SafeDelay(TRANSITION_EXIT, function()
+			Core.SafeDelay(TRANSITION_EXIT, function()
 				if g then
 					g.Visible = false
 				end
-				SafeDelay(TRANSITION_GAP, playEnter)
+				Core.SafeDelay(TRANSITION_GAP, SubFn.playEnter)
 			end)
 		else
-			playEnter()
+			SubFn.playEnter()
 		end
 	end
 
-	tabObj._select = selectTab
+	tabObj._select = Fn.selectTab
 	tabObj.Hidden = hidden
 
 	if not hidden then
 		jan:Add(tabButton:GetPropertyChangedSignal("AbsolutePosition"):Connect(function()
 			if self._currentTab == tabObj then
-				self._tabIndicator.Position = UDim2.fromOffset(3, indicatorY() + 3)
+				self._tabIndicator.Position = UDim2.fromOffset(3, Fn.indicatorY() + 3)
 			end
 		end))
 
-		jan:Add(tabButton.MouseButton1Click:Connect(selectTab))
+		jan:Add(tabButton.MouseButton1Click:Connect(Fn.selectTab))
 
 		jan:Add(tabButton.MouseEnter:Connect(function()
 			if self._currentTab ~= tabObj then
-				Tween(tabButton, { BackgroundTransparency = 0.95 }, 0.18)
+				Core.Tween(tabButton, { BackgroundTransparency = 0.95 }, 0.18)
 			end
 		end))
 		jan:Add(tabButton.MouseLeave:Connect(function()
 			if self._currentTab ~= tabObj then
-				Tween(tabButton, { BackgroundTransparency = 1 }, 0.18)
+				Core.Tween(tabButton, { BackgroundTransparency = 1 }, 0.18)
 			end
 		end))
 	end
@@ -8926,10 +8952,10 @@ function Window:AddTab(nameOrOpts)
 	if not hidden then
 		self._visibleTabCount = (self._visibleTabCount or 0) + 1
 		if self._visibleTabCount == 1 then
-			selectTab()
+			Fn.selectTab()
 		end
 		if self._defaultTabName and name == self._defaultTabName then
-			selectTab()
+			Fn.selectTab()
 		end
 	end
 
@@ -8937,7 +8963,7 @@ function Window:AddTab(nameOrOpts)
 end
 
 function Window:SelectTab(nameOrIndex)
-	CloseAnyOpenPopup()
+	Core.CloseAnyOpenPopup()
 	if type(nameOrIndex) == "number" then
 		local visibleIdx = 0
 		for _, t in ipairs(self._tabs) do
@@ -8971,7 +8997,7 @@ function Window:_RegisterSearchable(tabObj, title, instance)
 	table.insert(self._searchIndex, { title = title, instance = instance, tabObj = tabObj })
 end
 
-local function SearchEntryPath(tabObj)
+function Core.SearchEntryPath(tabObj)
 	if not tabObj then
 		return ""
 	end
@@ -8995,7 +9021,7 @@ function Window:_JumpToSearchable(entry)
 		tabObj._select()
 	end
 
-	SafeDelay(0.6, function()
+	Core.SafeDelay(0.6, function()
 		if not inst.Parent then
 			return
 		end
@@ -9010,14 +9036,14 @@ function Window:_JumpToSearchable(entry)
 		local baseBg = inst.BackgroundTransparency
 
 		inst.BackgroundColor3 = DexUI.Theme.Accent
-		Tween(inst, { BackgroundTransparency = 0.85 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		Core.Tween(inst, { BackgroundTransparency = 0.85 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
-		SafeDelay(0.5, function()
+		Core.SafeDelay(0.5, function()
 			if not inst.Parent then
 				return
 			end
-			Tween(inst, { BackgroundTransparency = baseBg }, 0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
-			SafeDelay(0.7, function()
+			Core.Tween(inst, { BackgroundTransparency = baseBg }, 0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut)
+			Core.SafeDelay(0.7, function()
 				if inst.Parent then
 					inst.BackgroundColor3 = baseColor
 				end
@@ -9056,9 +9082,10 @@ function Window:JumpToElement(query)
 end
 
 function Window:_OpenSearch()
+	local Fn = {}
 	local self_ = self
 	local root = DexUI._Root
-	local panelW = math.min(440, ViewportSize().X / GetUIScale() - 40)
+	local panelW = math.min(440, Core.ViewportSize().X / Core.GetUIScale() - 40)
 	local HEADER_H = 50
 	local MAX_RESULTS_H = 280
 	local ROW_H = 40
@@ -9070,12 +9097,12 @@ function Window:_OpenSearch()
 
 	local restY
 
-	local function closeSearch()
+	function Fn.closeSearch()
 		if not open then
 			return
 		end
 		open = false
-		RegisterPopupClose(closeSearch)
+		Core.RegisterPopupClose(Fn.closeSearch)
 		if heartbeatConn then
 			heartbeatConn:Disconnect()
 			heartbeatConn = nil
@@ -9092,19 +9119,19 @@ function Window:_OpenSearch()
 		local b, p = backdrop, panel
 		backdrop, panel = nil, nil
 		if p then
-			Tween(
+			Core.Tween(
 				p,
 				{ Size = UDim2.new(p.Size.X.Scale, p.Size.X.Offset, 0, 0) },
 				0.32,
 				Enum.EasingStyle.Quint,
 				Enum.EasingDirection.In
 			)
-			Tween(p, { GroupTransparency = 1 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+			Core.Tween(p, { GroupTransparency = 1 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 		end
 		if b then
-			Tween(b, { BackgroundTransparency = 1 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+			Core.Tween(b, { BackgroundTransparency = 1 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 		end
-		SafeDelay(0.32, function()
+		Core.SafeDelay(0.32, function()
 			if b then
 				b:Destroy()
 			end
@@ -9114,17 +9141,17 @@ function Window:_OpenSearch()
 		end)
 	end
 
-	RegisterPopupOpen(closeSearch)
-	backdrop = MakePopupBackdrop(closeSearch)
+	Core.RegisterPopupOpen(Fn.closeSearch)
+	backdrop = Core.MakePopupBackdrop(Fn.closeSearch)
 	backdrop.BackgroundColor3 = Color3.new(0, 0, 0)
-	Tween(backdrop, { BackgroundTransparency = 0.4 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	Core.Tween(backdrop, { BackgroundTransparency = 0.4 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 	panel = Instance.new("CanvasGroup")
 	panel.Name = "SearchPalette"
 	panel.AnchorPoint = Vector2.new(0.5, 0.5)
 	do
-		local cx, cy = ComputeDialogCenter(self_._gui)
-		local s = GetUIScale()
+		local cx, cy = Core.ComputeDialogCenter(self_._gui)
+		local s = Core.GetUIScale()
 		local px, py = math.round(cx / s), math.round(cy / s)
 		restY = py
 		panel.Position = UDim2.fromOffset(px, py - 18)
@@ -9137,9 +9164,9 @@ function Window:_OpenSearch()
 	panel.ClipsDescendants = true
 	panel.ZIndex = Z.Modal
 	panel.Parent = root
-	Corner(panel, 14)
-	Stroke(panel, Color3.new(1, 1, 1), 1, 0.8)
-	GlassLayer(panel, 14, 0.985)
+	Core.Corner(panel, 14)
+	Core.Stroke(panel, Color3.new(1, 1, 1), 1, 0.8)
+	Core.GlassLayer(panel, 14, 0.985)
 
 	scale = Instance.new("UIScale")
 	scale.Scale = 0.94
@@ -9147,9 +9174,9 @@ function Window:_OpenSearch()
 
 	local searchIcon = Instance.new("ImageLabel")
 	searchIcon.BackgroundTransparency = 1
-	searchIcon.Image = ResolveIcon("search")
+	searchIcon.Image = Core.ResolveIcon("search")
 	searchIcon.ImageColor3 = DexUI.Theme.TextDim
-	Role(searchIcon, "TextDim")
+	Core.Role(searchIcon, "TextDim")
 	searchIcon.Size = UDim2.fromOffset(16, 16)
 	searchIcon.AnchorPoint = Vector2.new(0, 0.5)
 	searchIcon.Position = UDim2.new(0, 16, 0, HEADER_H / 2)
@@ -9168,13 +9195,13 @@ function Window:_OpenSearch()
 	closeBtn.Position = UDim2.new(1, -10, 0, HEADER_H / 2)
 	closeBtn.ZIndex = Z.Modal + 2
 	closeBtn.Parent = panel
-	Corner(closeBtn, 7)
+	Core.Corner(closeBtn, 7)
 
 	local closeIcon = Instance.new("ImageLabel")
 	closeIcon.BackgroundTransparency = 1
-	closeIcon.Image = ResolveIcon("x")
+	closeIcon.Image = Core.ResolveIcon("x")
 	closeIcon.ImageColor3 = DexUI.Theme.TextDim
-	Role(closeIcon, "TextDim")
+	Core.Role(closeIcon, "TextDim")
 	closeIcon.Size = UDim2.fromOffset(12, 12)
 	closeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	closeIcon.Position = UDim2.fromScale(0.5, 0.5)
@@ -9182,14 +9209,14 @@ function Window:_OpenSearch()
 	closeIcon.Parent = closeBtn
 
 	closeBtn.MouseEnter:Connect(function()
-		Tween(closeBtn, { BackgroundTransparency = 0.9 }, 0.12)
-		Tween(closeIcon, { ImageColor3 = DexUI.Theme.Text }, 0.12)
+		Core.Tween(closeBtn, { BackgroundTransparency = 0.9 }, 0.12)
+		Core.Tween(closeIcon, { ImageColor3 = DexUI.Theme.Text }, 0.12)
 	end)
 	closeBtn.MouseLeave:Connect(function()
-		Tween(closeBtn, { BackgroundTransparency = 1 }, 0.12)
-		Tween(closeIcon, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
+		Core.Tween(closeBtn, { BackgroundTransparency = 1 }, 0.12)
+		Core.Tween(closeIcon, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
 	end)
-	closeBtn.MouseButton1Click:Connect(closeSearch)
+	closeBtn.MouseButton1Click:Connect(Fn.closeSearch)
 
 	local box = Instance.new("TextBox")
 	box.Name = "SearchBox"
@@ -9198,7 +9225,7 @@ function Window:_OpenSearch()
 	box.PlaceholderText = "Search everything..."
 	box.Text = ""
 	box.TextColor3 = DexUI.Theme.Text
-	Role(box, "Text")
+	Core.Role(box, "Text")
 	box.PlaceholderColor3 = DexUI.Theme.TextDim
 	box.TextSize = 15
 	box.ClearTextOnFocus = false
@@ -9245,8 +9272,8 @@ function Window:_OpenSearch()
 	resultsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	resultsLayout.Parent = resultsHolder
 
-	AddScrollbar(resultsHolder)
-	AddContentScrollThumb(resultsHolder, resultsLayout, panel, {
+	Core.AddScrollbar(resultsHolder)
+	Core.AddContentScrollThumb(resultsHolder, resultsLayout, panel, {
 		Add = function(_, conn)
 			heartbeatConn = conn
 		end,
@@ -9257,7 +9284,7 @@ function Window:_OpenSearch()
 	emptyLabel.FontFace = DexUI.Theme.FontRegular
 	emptyLabel.Text = "No results"
 	emptyLabel.TextColor3 = DexUI.Theme.TextDim
-	Role(emptyLabel, "TextDim")
+	Core.Role(emptyLabel, "TextDim")
 	emptyLabel.TextSize = 13
 	emptyLabel.Visible = false
 	emptyLabel.Position = UDim2.new(0, 0, 0, HEADER_H + 9)
@@ -9265,12 +9292,12 @@ function Window:_OpenSearch()
 	emptyLabel.ZIndex = Z.Modal + 1
 	emptyLabel.Parent = panel
 
-	local function activate(entry)
-		closeSearch()
+	function Fn.activate(entry)
+		Fn.closeSearch()
 		self_:_JumpToSearchable(entry)
 	end
 
-	local function rebuild(query)
+	function Fn.rebuild(query)
 		for _, child in ipairs(resultsHolder:GetChildren()) do
 			if child:IsA("TextButton") then
 				child:Destroy()
@@ -9307,14 +9334,14 @@ function Window:_OpenSearch()
 			row.LayoutOrder = i
 			row.ZIndex = Z.Modal + 2
 			row.Parent = resultsHolder
-			Corner(row, 8)
+			Core.Corner(row, 8)
 
 			local titleLbl = Instance.new("TextLabel")
 			titleLbl.BackgroundTransparency = 1
 			titleLbl.FontFace = DexUI.Theme.Font
 			titleLbl.Text = entry.title
 			titleLbl.TextColor3 = DexUI.Theme.Text
-			Role(titleLbl, "Text")
+			Core.Role(titleLbl, "Text")
 			titleLbl.TextSize = 13
 			titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 			titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -9326,9 +9353,9 @@ function Window:_OpenSearch()
 			local pathLbl = Instance.new("TextLabel")
 			pathLbl.BackgroundTransparency = 1
 			pathLbl.FontFace = DexUI.Theme.FontRegular
-			pathLbl.Text = SearchEntryPath(entry.tabObj)
+			pathLbl.Text = Core.SearchEntryPath(entry.tabObj)
 			pathLbl.TextColor3 = DexUI.Theme.TextDim
-			Role(pathLbl, "TextDim")
+			Core.Role(pathLbl, "TextDim")
 			pathLbl.TextSize = 11
 			pathLbl.TextXAlignment = Enum.TextXAlignment.Left
 			pathLbl.TextTruncate = Enum.TextTruncate.AtEnd
@@ -9338,13 +9365,13 @@ function Window:_OpenSearch()
 			pathLbl.Parent = row
 
 			row.MouseEnter:Connect(function()
-				Tween(row, { BackgroundTransparency = 0.92 }, 0.12)
+				Core.Tween(row, { BackgroundTransparency = 0.92 }, 0.12)
 			end)
 			row.MouseLeave:Connect(function()
-				Tween(row, { BackgroundTransparency = 1 }, 0.12)
+				Core.Tween(row, { BackgroundTransparency = 1 }, 0.12)
 			end)
 			row.MouseButton1Click:Connect(function()
-				activate(entry)
+				Fn.activate(entry)
 			end)
 		end
 
@@ -9357,14 +9384,14 @@ function Window:_OpenSearch()
 			extraH = 36
 		end
 
-		Tween(
+		Core.Tween(
 			resultsHolder,
 			{ Size = UDim2.new(1, 0, 0, resultsH) },
 			0.32,
 			Enum.EasingStyle.Quint,
 			Enum.EasingDirection.InOut
 		)
-		Tween(
+		Core.Tween(
 			panel,
 			{ Size = UDim2.new(0, panelW, 0, HEADER_H + extraH) },
 			0.32,
@@ -9378,29 +9405,29 @@ function Window:_OpenSearch()
 		rebuildToken = rebuildToken + 1
 		local myToken = rebuildToken
 		local text = box.Text
-		SafeDelay(0.12, function()
+		Core.SafeDelay(0.12, function()
 			if rebuildToken == myToken and box.Parent then
-				rebuild(text)
+				Fn.rebuild(text)
 			end
 		end)
 	end)
 
 	focusConn = box.FocusLost:Connect(function(enterPressed)
 		if enterPressed and lastMatches[1] then
-			activate(lastMatches[1])
+			Fn.activate(lastMatches[1])
 		end
 	end)
 
-	rebuild("")
+	Fn.rebuild("")
 
 	scale.Scale = 0.94
-	Tween(panel, {
+	Core.Tween(panel, {
 		GroupTransparency = 0,
 		Position = UDim2.fromOffset(panel.Position.X.Offset, restY),
 	}, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-	Tween(scale, { Scale = 1 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	Core.Tween(scale, { Scale = 1 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
-	SafeDefer(function()
+	Core.SafeDefer(function()
 		if box.Parent then
 			box:CaptureFocus()
 		end
@@ -9414,7 +9441,7 @@ local SUBTAB_ENTER = 0.30
 function Tab:AddSubTab(nameOrOpts)
 	local opts = type(nameOrOpts) == "table" and nameOrOpts or { Name = nameOrOpts }
 	local title = opts.Name or "SubTab"
-	local iconAsset = opts.Icon and ResolveIcon(opts.Icon) or nil
+	local iconAsset = opts.Icon and Core.ResolveIcon(opts.Icon) or nil
 	local jan = self._janitor
 
 	self._subTabCount = (self._subTabCount or 0) + 1
@@ -9451,7 +9478,7 @@ function Tab:AddSubTab(nameOrOpts)
 		self._subTabHolder.CanvasSize = UDim2.new(0, 0, 0, 40)
 		self._subTabHolder.ZIndex = Z.Content
 		self._subTabHolder.Parent = page
-		AddScrollbar(self._subTabHolder)
+		Core.AddScrollbar(self._subTabHolder)
 
 		self._subTabIndicatorLayer = Instance.new("Frame")
 		self._subTabIndicatorLayer.Name = "SubTabIndicatorLayer"
@@ -9471,9 +9498,9 @@ function Tab:AddSubTab(nameOrOpts)
 		self._subTabIndicator.Size = UDim2.fromOffset(0, 32)
 		self._subTabIndicator.Position = UDim2.fromOffset(2, 6)
 		self._subTabIndicator.Parent = self._subTabIndicatorLayer
-		Corner(self._subTabIndicator, 9)
-		self._subTabIndStroke = Stroke(self._subTabIndicator, DexUI.Theme.Accent, 1, 0.45)
-		Role(self._subTabIndStroke, "Accent")
+		Core.Corner(self._subTabIndicator, 9)
+		self._subTabIndStroke = Core.Stroke(self._subTabIndicator, DexUI.Theme.Accent, 1, 0.45)
+		Core.Role(self._subTabIndStroke, "Accent")
 
 		local subIndGrad = Instance.new("UIGradient")
 		subIndGrad.Rotation = 0
@@ -9513,7 +9540,7 @@ function Tab:AddSubTab(nameOrOpts)
 		self._subTabScrollTrack.Visible = false
 		self._subTabScrollTrack.ZIndex = Z.Content
 		self._subTabScrollTrack.Parent = page
-		Corner(self._subTabScrollTrack, 2)
+		Core.Corner(self._subTabScrollTrack, 2)
 
 		self._subTabScrollThumb = Instance.new("Frame")
 		self._subTabScrollThumb.Name = "Thumb"
@@ -9523,7 +9550,7 @@ function Tab:AddSubTab(nameOrOpts)
 		self._subTabScrollThumb.Size = UDim2.new(0, 40, 1, 0)
 		self._subTabScrollThumb.ZIndex = Z.Content + 1
 		self._subTabScrollThumb.Parent = self._subTabScrollTrack
-		Corner(self._subTabScrollThumb, 2)
+		Core.Corner(self._subTabScrollThumb, 2)
 
 		function self._updateSubTabScrollbar()
 			local holder = self._subTabHolder
@@ -9555,28 +9582,29 @@ function Tab:AddSubTab(nameOrOpts)
 		end
 
 		do
+			local Fn = {}
 			local holder = self._subTabHolder
 			local queued = false
-			local function queueSubTabScrollbar()
+			function Fn.queueSubTabScrollbar()
 				if queued then
 					return
 				end
 				queued = true
-				SafeDefer(function()
+				Core.SafeDefer(function()
 					queued = false
 					if self._updateSubTabScrollbar then
 						self._updateSubTabScrollbar()
 					end
 				end)
 			end
-			jan:Add(holder:GetPropertyChangedSignal("CanvasPosition"):Connect(queueSubTabScrollbar))
-			jan:Add(holder:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(queueSubTabScrollbar))
-			jan:Add(holder:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(queueSubTabScrollbar))
-			jan:Add(self._subTabScrollTrack:GetPropertyChangedSignal("AbsoluteSize"):Connect(queueSubTabScrollbar))
+			jan:Add(holder:GetPropertyChangedSignal("CanvasPosition"):Connect(Fn.queueSubTabScrollbar))
+			jan:Add(holder:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(Fn.queueSubTabScrollbar))
+			jan:Add(holder:GetPropertyChangedSignal("AbsoluteWindowSize"):Connect(Fn.queueSubTabScrollbar))
+			jan:Add(self._subTabScrollTrack:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.queueSubTabScrollbar))
 			if self._group then
-				jan:Add(self._group:GetPropertyChangedSignal("Visible"):Connect(queueSubTabScrollbar))
+				jan:Add(self._group:GetPropertyChangedSignal("Visible"):Connect(Fn.queueSubTabScrollbar))
 			end
-			queueSubTabScrollbar()
+			Fn.queueSubTabScrollbar()
 		end
 
 		self._subTabs = {}
@@ -9587,7 +9615,7 @@ function Tab:AddSubTab(nameOrOpts)
 				return
 			end
 			local holder = self._subTabHolder
-			local s = GetUIScale()
+			local s = Core.GetUIScale()
 			local relX = (sel.Button.AbsolutePosition.X - holder.AbsolutePosition.X) / s
 			local w = sel.Button.AbsoluteSize.X / s
 			if w <= 0 then
@@ -9611,7 +9639,7 @@ function Tab:AddSubTab(nameOrOpts)
 				BackgroundTransparency = 0.78,
 			}
 			if animated then
-				Tween(self._subTabIndicator, goal, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+				Core.Tween(self._subTabIndicator, goal, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 			else
 				self._subTabIndicator.Position = goal.Position
 				self._subTabIndicator.Size = goal.Size
@@ -9637,7 +9665,7 @@ function Tab:AddSubTab(nameOrOpts)
 	btn.LayoutOrder = idx
 	btn.ZIndex = Z.Content
 	btn.Parent = self._subTabHolder
-	Corner(btn, 8)
+	Core.Corner(btn, 8)
 
 	local bl = Instance.new("UIListLayout")
 	bl.FillDirection = Enum.FillDirection.Horizontal
@@ -9657,7 +9685,7 @@ function Tab:AddSubTab(nameOrOpts)
 		ic.BackgroundTransparency = 1
 		ic.Image = iconAsset
 		ic.ImageColor3 = DexUI.Theme.TextDim
-		Role(ic, "TextDim")
+		Core.Role(ic, "TextDim")
 		ic.Size = UDim2.fromOffset(14, 14)
 		ic.LayoutOrder = 1
 		ic.ZIndex = Z.Content + 1
@@ -9669,7 +9697,7 @@ function Tab:AddSubTab(nameOrOpts)
 	lbl.FontFace = DexUI.Theme.Font
 	lbl.Text = title
 	lbl.TextColor3 = DexUI.Theme.TextDim
-	Role(lbl, "TextDim")
+	Core.Role(lbl, "TextDim")
 	lbl.TextSize = 12
 	lbl:SetAttribute("DexUIFixedFont", true)
 	lbl.TextXAlignment = Enum.TextXAlignment.Center
@@ -9716,9 +9744,9 @@ function Tab:AddSubTab(nameOrOpts)
 	clayout.SortOrder = Enum.SortOrder.LayoutOrder
 	clayout.Parent = container
 
-	AddScrollbar(container)
-	AddContentScrollThumb(container, clayout, group, jan)
-	AddEmptyState(container, group, jan)
+	Core.AddScrollbar(container)
+	Core.AddContentScrollThumb(container, clayout, group, jan)
+	Core.AddEmptyState(container, group, jan)
 
 	local sub = setmetatable({
 		Name = title,
@@ -9751,12 +9779,12 @@ function Tab:AddSubTab(nameOrOpts)
 
 	jan:Add(btn.MouseEnter:Connect(function()
 		if idx ~= self.SelectedSubTab then
-			Tween(btn, { BackgroundTransparency = 0.94 }, 0.18)
+			Core.Tween(btn, { BackgroundTransparency = 0.94 }, 0.18)
 		end
 	end))
 	jan:Add(btn.MouseLeave:Connect(function()
 		if idx ~= self.SelectedSubTab then
-			Tween(btn, { BackgroundTransparency = 1 }, 0.18)
+			Core.Tween(btn, { BackgroundTransparency = 1 }, 0.18)
 		end
 	end))
 
@@ -9789,6 +9817,7 @@ function Tab:AddSubTab(nameOrOpts)
 end
 
 function Tab:SelectSubTab(idx)
+	local Fn = {}
 	if not self._subTabs then
 		return
 	end
@@ -9818,11 +9847,11 @@ function Tab:SelectSubTab(idx)
 		local sel = (i == idx)
 		st.Selected = sel
 		if not sel then
-			Tween(st.Button, { BackgroundTransparency = 1 }, 0.18)
+			Core.Tween(st.Button, { BackgroundTransparency = 1 }, 0.18)
 		end
-		Tween(st.Label, { TextColor3 = sel and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.26)
+		Core.Tween(st.Label, { TextColor3 = sel and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.26)
 		if st.Icon then
-			Tween(st.Icon, { ImageColor3 = sel and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.26)
+			Core.Tween(st.Icon, { ImageColor3 = sel and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.26)
 		end
 	end
 
@@ -9832,30 +9861,30 @@ function Tab:SelectSubTab(idx)
 		end
 	end
 
-	local function playEnter()
+	function Fn.playEnter()
 		if self._subTabSwitchToken ~= myToken then
 			return
 		end
 		target.Group.Visible = true
 		target.Group.Position = UDim2.fromOffset(direction * 20, 0)
-		Tween(target.Group, {
+		Core.Tween(target.Group, {
 			Position = UDim2.fromOffset(0, 0),
 		}, SUBTAB_ENTER, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 	end
 
 	if previousSub and previousSub.Group.Visible then
 		local g = previousSub.Group
-		Tween(g, {
+		Core.Tween(g, {
 			Position = UDim2.fromOffset(-direction * 20, 0),
 		}, SUBTAB_EXIT, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-		SafeDelay(SUBTAB_EXIT, function()
+		Core.SafeDelay(SUBTAB_EXIT, function()
 			if g then
 				g.Visible = false
 			end
-			SafeDelay(SUBTAB_GAP, playEnter)
+			Core.SafeDelay(SUBTAB_GAP, Fn.playEnter)
 		end)
 	else
-		playEnter()
+		Fn.playEnter()
 	end
 end
 
@@ -9872,7 +9901,8 @@ function Tab:SelectSubTabByName(name)
 	return nil
 end
 
-local function AttachLockApi(api, opts)
+function Core.AttachLockApi(api, opts)
+	local Fn = {}
 	local card = api.Instance
 	if not card or not card:IsA("GuiObject") then
 		return api
@@ -9888,7 +9918,7 @@ local function AttachLockApi(api, opts)
 	}
 	api._lockState = state
 
-	local function buildOverlay()
+	function Fn.buildOverlay()
 		if state.overlay then
 			return
 		end
@@ -9903,14 +9933,14 @@ local function AttachLockApi(api, opts)
 		blocker.Size = UDim2.fromScale(1, 1)
 		blocker.ZIndex = (card.ZIndex or 0) + 20
 		blocker.Parent = card
-		Corner(blocker, DexUI.Theme.CornerRadiusSm)
+		Core.Corner(blocker, DexUI.Theme.CornerRadiusSm)
 
 		local badge = Instance.new("ImageLabel")
 		badge.Name = "LockBadge"
 		badge.BackgroundTransparency = 1
-		badge.Image = ResolveIcon("lock")
+		badge.Image = Core.ResolveIcon("lock")
 		badge.ImageColor3 = DexUI.Theme.Text
-		Role(badge, "Text")
+		Core.Role(badge, "Text")
 		badge.AnchorPoint = Vector2.new(0.5, 0.5)
 		badge.Position = UDim2.new(0.5, 0, 0.5, 0)
 		badge.Size = UDim2.fromOffset(18, 18)
@@ -9927,9 +9957,9 @@ local function AttachLockApi(api, opts)
 			})
 			local baseX = card.Position.X.Offset
 			for index, dx in ipairs({ 4, -3, 2, 0 }) do
-				SafeDelay(index * 0.05, function()
+				Core.SafeDelay(index * 0.05, function()
 					if blocker.Parent then
-						Tween(card, {
+						Core.Tween(card, {
 							Position = UDim2.new(
 								card.Position.X.Scale,
 								baseX + dx,
@@ -9943,10 +9973,10 @@ local function AttachLockApi(api, opts)
 		end)
 
 		blocker.MouseEnter:Connect(function()
-			Tween(badge, { ImageColor3 = DexUI.Theme.Accent, Size = UDim2.fromOffset(20, 20) }, 0.12)
+			Core.Tween(badge, { ImageColor3 = DexUI.Theme.Accent, Size = UDim2.fromOffset(20, 20) }, 0.12)
 		end)
 		blocker.MouseLeave:Connect(function()
-			Tween(badge, { ImageColor3 = DexUI.Theme.Text, Size = UDim2.fromOffset(18, 18) }, 0.12)
+			Core.Tween(badge, { ImageColor3 = DexUI.Theme.Text, Size = UDim2.fromOffset(18, 18) }, 0.12)
 		end)
 
 		state.overlay = blocker
@@ -9964,14 +9994,14 @@ local function AttachLockApi(api, opts)
 		end
 		state.locked = locked
 		if locked then
-			buildOverlay()
+			Fn.buildOverlay()
 			state.overlay.Visible = true
 			state.overlay.BackgroundTransparency = 1
-			Tween(state.overlay, { BackgroundTransparency = 0.45 }, 0.18)
+			Core.Tween(state.overlay, { BackgroundTransparency = 0.45 }, 0.18)
 		elseif state.overlay then
 			local overlay = state.overlay
-			Tween(overlay, { BackgroundTransparency = 1 }, 0.18)
-			SafeDelay(0.18, function()
+			Core.Tween(overlay, { BackgroundTransparency = 1 }, 0.18)
+			Core.SafeDelay(0.18, function()
 				if overlay.Parent and not state.locked then
 					overlay.Visible = false
 				end
@@ -10050,7 +10080,7 @@ function DexUI._NormOpts(idxOrOpts, maybeOpts)
 	return opts
 end
 
-local function RegisterFlag(opts, api, kind)
+function Core.RegisterFlag(opts, api, kind)
 	if api and api.Value == nil and type(api.Get) == "function" then
 		local okVal, v = pcall(api.Get, api)
 		if okVal then
@@ -10067,7 +10097,7 @@ local function RegisterFlag(opts, api, kind)
 		api.Kind = kind
 		api.Label = opts.Text or opts.Title or opts.Label or opts.Flag
 	end
-	AttachLockApi(api, opts)
+	Core.AttachLockApi(api, opts)
 	return api
 end
 
@@ -10077,7 +10107,7 @@ function Tab:AddLabel(text)
 	label.FontFace = DexUI.Theme.FontRegular
 	label.Text = text
 	label.TextColor3 = DexUI.Theme.TextDim
-	Role(label, "TextDim")
+	Core.Role(label, "TextDim")
 	label.TextSize = 13
 	label.TextWrapped = true
 	label.TextXAlignment = Enum.TextXAlignment.Left
@@ -10101,6 +10131,7 @@ function Tab:AddLabel(text)
 end
 
 function Tab:AddSection(textOrOpts, maybeIcon)
+	local Fn = {}
 	local opts = type(textOrOpts) == "table" and textOrOpts or { Text = textOrOpts, Icon = maybeIcon }
 	local text = tostring(opts.Text or "Section")
 	local hasIcon = opts.Icon ~= nil and tostring(opts.Icon) ~= ""
@@ -10115,8 +10146,8 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 	local holderPad = Instance.new("UIPadding")
 	holderPad.PaddingTop = UDim.new(0, 6)
 	holderPad.PaddingBottom = UDim.new(0, 2)
-	holderPad.PaddingLeft = UDim.new(0, 2)
-	holderPad.PaddingRight = UDim.new(0, 2)
+	holderPad.PaddingLeft = UDim.new(0, 4)
+	holderPad.PaddingRight = UDim.new(0, 4)
 	holderPad.Parent = holder
 
 	local row = Instance.new("Frame")
@@ -10143,7 +10174,7 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 		img.LayoutOrder = 1
 		img.BackgroundTransparency = 1
 		img.ImageColor3 = DexUI.Theme.Accent
-		Role(img, "Accent")
+		Core.Role(img, "Accent")
 		img.ScaleType = Enum.ScaleType.Fit
 		img.Size = UDim2.fromOffset(15, 15)
 		img.ZIndex = Z.Content + 1
@@ -10151,7 +10182,7 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 		if DexUI._ApplyIcon then
 			DexUI:_ApplyIcon(img, opts.Icon)
 		else
-			img.Image = ResolveIcon(opts.Icon)
+			img.Image = Core.ResolveIcon(opts.Icon)
 		end
 	end
 
@@ -10159,11 +10190,10 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 	label.Name = "Label"
 	label.LayoutOrder = 2
 	label.BackgroundTransparency = 1
-	local okSectionFont, sectionFont = pcall(Font.fromName, "Nunito", Enum.FontWeight.Bold, Enum.FontStyle.Normal)
-	label.FontFace = okSectionFont and sectionFont or DexUI.Theme.Font
+	label.FontFace = DexUI.Theme.Font
 	label.Text = text
 	label.TextColor3 = DexUI.Theme.Text
-	Role(label, "Text")
+	Core.Role(label, "Text")
 	label.TextSize = 15
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.AutomaticSize = Enum.AutomaticSize.X
@@ -10187,11 +10217,11 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 		badge.Size = UDim2.fromOffset(0, 17)
 		badge.ZIndex = Z.Content + 1
 		badge.Parent = row
-		Corner(badge, 8)
-		local bStroke = Stroke(badge, badgeCol, 1, 0.65)
+		Core.Corner(badge, 8)
+		local bStroke = Core.Stroke(badge, badgeCol, 1, 0.65)
 		if not opts.BadgeColor then
-			Role(badge, "Glow")
-			Role(bStroke, "Accent")
+			Core.Role(badge, "Glow")
+			Core.Role(bStroke, "Accent")
 		end
 		local badgePad = Instance.new("UIPadding")
 		badgePad.PaddingLeft = UDim.new(0, 8)
@@ -10222,24 +10252,26 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 	local page = self._page
 	local collapsed = false
 	local hiddenByUs = {}
+	local animToken = 0
+	local childMeta = setmetatable({}, { __mode = "k" })
 
 	local chevron = Instance.new("ImageLabel")
 	chevron.Name = "Chevron"
 	chevron.BackgroundTransparency = 1
-	chevron.Image = ResolveIcon("chevron-down")
+	chevron.Image = Core.ResolveIcon("chevron-down")
 	chevron.ImageColor3 = DexUI.Theme.TextDim
-	Role(chevron, "TextDim")
+	Core.Role(chevron, "TextDim")
 	chevron.Size = UDim2.fromOffset(14, 14)
 	chevron.AnchorPoint = Vector2.new(0.5, 0.5)
 	chevron.Position = UDim2.new(1, -9, 0.5, 0)
 	chevron.ZIndex = Z.Content + 1
 	chevron.Parent = holder
 
-	local function fitRule()
+	function Fn.fitRule()
 		if not holder.Parent then
 			return
 		end
-		local s = GetUIScale()
+		local s = Core.GetUIScale()
 		local x0 = (row.AbsoluteSize.X / s) + 12
 		local x1 = (holder.AbsoluteSize.X / s) - 24
 		local w = math.max(0, x1 - x0)
@@ -10247,9 +10279,9 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 		rule.Size = UDim2.fromOffset(w, 1)
 		rule.Visible = w > 12
 	end
-	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRule)
-	holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRule)
-	SafeDefer(fitRule)
+	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.fitRule)
+	holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.fitRule)
+	Core.SafeDefer(Fn.fitRule)
 
 	local toggleButton = Instance.new("TextButton")
 	toggleButton.Name = "Collapse"
@@ -10260,7 +10292,7 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 	toggleButton.ZIndex = Z.Content + 2
 	toggleButton.Parent = holder
 
-	local function members()
+	function Fn.members()
 		local list = {}
 		local started = false
 		for _, child in ipairs(page:GetChildren()) do
@@ -10278,20 +10310,44 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 		return list
 	end
 
-	local function apply(state, animate)
+	function Fn.apply(state, animate)
 		collapsed = state
+		animToken += 1
+		local myToken = animToken
+		local scale = Core.GetUIScale()
 		if state then
-			table.clear(hiddenByUs)
-			local list = members()
-			for index, child in ipairs(list) do
-				if child.Visible then
-					hiddenByUs[#hiddenByUs + 1] = child
-					if animate and index <= 8 and child:IsA("Frame") then
-						local base = child.BackgroundTransparency
-						Tween(child, { BackgroundTransparency = 1 }, 0.1)
-						SafeDelay(0.1, function()
-							child.Visible = false
-							child.BackgroundTransparency = base
+			if #hiddenByUs == 0 then
+				for _, child in ipairs(Fn.members()) do
+					if child.Visible then
+						hiddenByUs[#hiddenByUs + 1] = child
+					end
+				end
+			end
+			for index, child in ipairs(hiddenByUs) do
+				if child.Parent then
+					local meta = childMeta[child]
+					if not meta then
+						meta = { Auto = child.AutomaticSize, Clip = child.ClipsDescendants, Size = child.Size, LastH = nil }
+						childMeta[child] = meta
+					end
+					local curH = child.AbsoluteSize.Y / scale
+					if curH > 2 then
+						meta.LastH = math.round(curH)
+					elseif not meta.LastH and meta.Size.Y.Offset > 0 then
+						meta.LastH = meta.Size.Y.Offset
+					end
+					if animate and index <= 14 and meta.LastH and meta.LastH > 0 then
+						child.AutomaticSize = Enum.AutomaticSize.None
+						child.ClipsDescendants = true
+						child.Size = UDim2.new(meta.Size.X.Scale, meta.Size.X.Offset, 0, math.max(1, math.round(child.AbsoluteSize.Y / scale)))
+						Core.Tween(child, { Size = UDim2.new(meta.Size.X.Scale, meta.Size.X.Offset, 0, 0) }, 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+						Core.SafeDelay(0.21, function()
+							if child.Parent and myToken == animToken and collapsed then
+								child.Visible = false
+								child.AutomaticSize = meta.Auto
+								child.ClipsDescendants = meta.Clip
+								child.Size = meta.Size
+							end
 						end)
 					else
 						child.Visible = false
@@ -10303,16 +10359,36 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 			table.clear(hiddenByUs)
 			for index, child in ipairs(restore) do
 				if child.Parent then
-					if animate and index <= 8 and child:IsA("Frame") then
-						local base = child.BackgroundTransparency
-						child.BackgroundTransparency = 1
-						child.Visible = true
-						SafeDelay((index - 1) * 0.025, function()
-							if child.Parent then
-								Tween(child, { BackgroundTransparency = base }, 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+					local meta = childMeta[child] or { Auto = child.AutomaticSize, Clip = child.ClipsDescendants, Size = child.Size, LastH = nil }
+					if animate and index <= 14 then
+						local targetH = meta.LastH or (meta.Size.Y.Offset > 0 and meta.Size.Y.Offset or nil)
+						if not targetH then
+							child.AutomaticSize = meta.Auto
+							child.Visible = true
+							targetH = math.max(36, math.round(child.AbsoluteSize.Y / scale))
+							meta.LastH = targetH
+						else
+							child.Visible = true
+						end
+						child.AutomaticSize = Enum.AutomaticSize.None
+						child.ClipsDescendants = true
+						child.Size = UDim2.new(meta.Size.X.Scale, meta.Size.X.Offset, 0, 0)
+						Core.Tween(child, { Size = UDim2.new(meta.Size.X.Scale, meta.Size.X.Offset, 0, targetH) }, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+						Core.SafeDelay(0.25, function()
+							if child.Parent and myToken == animToken and not collapsed then
+								child.AutomaticSize = meta.Auto
+								child.ClipsDescendants = meta.Clip
+								if meta.Auto ~= Enum.AutomaticSize.Y and meta.Auto ~= Enum.AutomaticSize.XY then
+									child.Size = UDim2.new(meta.Size.X.Scale, meta.Size.X.Offset, 0, targetH)
+								else
+									child.Size = meta.Size
+								end
 							end
 						end)
 					else
+						child.AutomaticSize = meta.Auto
+						child.ClipsDescendants = meta.Clip
+						child.Size = meta.Size
 						child.Visible = true
 					end
 				end
@@ -10320,11 +10396,11 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 		end
 		local targetRotation = state and -90 or 0
 		if animate then
-			Tween(chevron, { Rotation = targetRotation }, 0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-			Tween(label, { TextColor3 = DexUI.Theme.Accent }, 0.1)
-			SafeDelay(0.12, function()
+			Core.Tween(chevron, { Rotation = targetRotation }, 0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+			Core.Tween(label, { TextColor3 = DexUI.Theme.Accent }, 0.1)
+			Core.SafeDelay(0.12, function()
 				if label.Parent then
-					Tween(label, { TextColor3 = DexUI.Theme.Text }, 0.3)
+					Core.Tween(label, { TextColor3 = DexUI.Theme.Text }, 0.3)
 				end
 			end)
 		else
@@ -10333,19 +10409,19 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 	end
 
 	toggleButton.MouseEnter:Connect(function()
-		Tween(chevron, { ImageColor3 = DexUI.Theme.Text }, 0.12)
+		Core.Tween(chevron, { ImageColor3 = DexUI.Theme.Text }, 0.12)
 	end)
 	toggleButton.MouseLeave:Connect(function()
-		Tween(chevron, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
+		Core.Tween(chevron, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
 	end)
 	toggleButton.MouseButton1Click:Connect(function()
-		apply(not collapsed, true)
+		Fn.apply(not collapsed, true)
 	end)
 
 	if opts.Collapsed == true then
-		SafeDefer(function()
+		Core.SafeDefer(function()
 			if holder.Parent then
-				apply(true, false)
+				Fn.apply(true, false)
 			end
 		end)
 	end
@@ -10356,7 +10432,7 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 			label.Text = tostring(v)
 		end,
 		SetCollapsed = function(_, state)
-			apply(state == true, true)
+			Fn.apply(state == true, true)
 		end,
 		IsCollapsed = function()
 			return collapsed
@@ -10395,6 +10471,7 @@ end
 Tab.AddLine = Tab.AddDivider
 
 function Tab:AddLineText(text)
+	local Fn = {}
 	text = tostring(text or "")
 
 	local holder = Instance.new("Frame")
@@ -10432,7 +10509,7 @@ function Tab:AddLineText(text)
 	label.FontFace = DexUI.Theme.FontRegular
 	label.Text = text
 	label.TextColor3 = DexUI.Theme.TextDim
-	Role(label, "TextDim")
+	Core.Role(label, "TextDim")
 	label.TextSize = 12
 	label.AnchorPoint = Vector2.new(0.5, 0.5)
 	label.Position = UDim2.fromScale(0.5, 0.5)
@@ -10445,21 +10522,21 @@ function Tab:AddLineText(text)
 	local minSide = 6
 	local lastW = -1
 
-	local function relayout()
-		local w = holder.AbsoluteSize.X / GetUIScale()
+	function Fn.relayout()
+		local w = holder.AbsoluteSize.X / Core.GetUIScale()
 		if w <= 0 or math.abs(w - lastW) < 1 then
 			return
 		end
 		lastW = w
 
-		local textW = MeasureText(text, 12, w)
+		local textW = Core.MeasureText(text, 12, w)
 		local sideW = math.max((w - textW) / 2 - gap, minSide)
 		left.Size = UDim2.new(0, sideW, 0, 1)
 		right.Size = UDim2.new(0, sideW, 0, 1)
 	end
 
-	holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
-	SafeDefer(relayout)
+	holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.relayout)
+	Core.SafeDefer(Fn.relayout)
 
 	return {
 		Instance = holder,
@@ -10467,7 +10544,7 @@ function Tab:AddLineText(text)
 			text = tostring(v or "")
 			label.Text = text
 			lastW = -1
-			relayout()
+			Fn.relayout()
 		end,
 		Destroy = function()
 			holder:Destroy()
@@ -10490,7 +10567,7 @@ function Tab:AddParagraph(idxOrOpts, maybeOpts)
 			or (rawContentAlign == "Right" and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left)
 	end
 
-	local card = BaseCard(self._page, 10)
+	local card = Core.BaseCard(self._page, 10)
 	card.AutomaticSize = Enum.AutomaticSize.Y
 
 	local pad = Instance.new("UIPadding")
@@ -10501,7 +10578,7 @@ function Tab:AddParagraph(idxOrOpts, maybeOpts)
 	pad.Parent = card
 
 	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 4)
+	layout.Padding = UDim.new(0, 5)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = card
 
@@ -10524,13 +10601,13 @@ function Tab:AddParagraph(idxOrOpts, maybeOpts)
 		rowLayout.Padding = UDim.new(0, 7)
 		rowLayout.Parent = titleRow
 
-		local iconAsset = opts.Icon and ResolveIcon(opts.Icon) or ""
+		local iconAsset = opts.Icon and Core.ResolveIcon(opts.Icon) or ""
 		if iconAsset ~= "" then
 			local img = Instance.new("ImageLabel")
 			img.BackgroundTransparency = 1
 			img.Image = iconAsset
 			img.ImageColor3 = DexUI.Theme.Text
-			Role(img, "Text")
+			Core.Role(img, "Text")
 			img.Size = UDim2.fromOffset(15, 15)
 			img.LayoutOrder = 1
 			img.ZIndex = Z.Content + 2
@@ -10542,7 +10619,7 @@ function Tab:AddParagraph(idxOrOpts, maybeOpts)
 		titleLabel.FontFace = DexUI.Theme.Font
 		titleLabel.Text = opts.Title
 		titleLabel.TextColor3 = DexUI.Theme.Text
-		Role(titleLabel, "Text")
+		Core.Role(titleLabel, "Text")
 		titleLabel.TextSize = 14
 		titleLabel.TextXAlignment = titleXAlign
 		titleLabel.TextYAlignment = Enum.TextYAlignment.Center
@@ -10552,9 +10629,6 @@ function Tab:AddParagraph(idxOrOpts, maybeOpts)
 		titleLabel.ZIndex = Z.Content + 2
 		titleLabel.Parent = titleRow
 
-		local titlePadding = Instance.new("UIPadding")
-		titlePadding.PaddingTop = UDim.new(0, 2)
-		titlePadding.Parent = titleLabel
 	end
 
 	local textLabel = Instance.new("TextLabel")
@@ -10562,7 +10636,7 @@ function Tab:AddParagraph(idxOrOpts, maybeOpts)
 	textLabel.FontFace = DexUI.Theme.FontRegular
 	textLabel.Text = contentText
 	textLabel.TextColor3 = DexUI.Theme.TextDim
-	Role(textLabel, "TextDim")
+	Core.Role(textLabel, "TextDim")
 	textLabel.TextSize = 13
 	textLabel.TextWrapped = true
 	textLabel.TextXAlignment = contentXAlign
@@ -10600,7 +10674,7 @@ function Tab:AddParagraph(idxOrOpts, maybeOpts)
 		end,
 	}
 	if opts.Flag then
-		RegisterFlag(opts, api, "Paragraph")
+		Core.RegisterFlag(opts, api, "Paragraph")
 	end
 	return api
 end
@@ -10610,6 +10684,7 @@ function Tab:CreateParagraph(idxOrOpts, maybeOpts)
 end
 
 do
+	local Fn = {}
 	local STATUS_COLORS = {
 		idle = Color3.fromRGB(116, 122, 134),
 		good = Color3.fromRGB(96, 214, 142),
@@ -10617,7 +10692,7 @@ do
 		bad = Color3.fromRGB(255, 108, 108),
 	}
 
-	local function ClassifyStatus(value)
+	function Fn.ClassifyStatus(value)
 		local text = tostring(value or "")
 		local low = string.lower(text)
 		if string.find(text, "\u{1F7E2}", 1, true) then
@@ -10645,6 +10720,7 @@ do
 	end
 
 	function Tab:AddStatus(opts)
+		local SubFn = {}
 		opts = opts or {}
 		local titleText = tostring(opts.Title or opts.Text or "Status")
 		local valueText = tostring(opts.Value or opts.Content or "")
@@ -10653,7 +10729,7 @@ do
 			titleText = tostring(opts.Title)
 		end
 
-		local card = BaseCard(self._page, 10)
+		local card = Core.BaseCard(self._page, 10)
 		card.AutomaticSize = Enum.AutomaticSize.Y
 
 		local content = Instance.new("Frame")
@@ -10685,7 +10761,7 @@ do
 		bar.Size = UDim2.new(0, 3, 1, -20)
 		bar.ZIndex = Z.Content + 2
 		bar.Parent = card
-		Corner(bar, 2)
+		Core.Corner(bar, 2)
 
 		local barHalo = Instance.new("ImageLabel")
 		barHalo.Name = "StatusHalo"
@@ -10704,7 +10780,7 @@ do
 		titleLabel.FontFace = DexUI.Theme.Font
 		titleLabel.Text = titleText
 		titleLabel.TextColor3 = DexUI.Theme.Text
-		Role(titleLabel, "Text")
+		Core.Role(titleLabel, "Text")
 		titleLabel.TextSize = 13
 		titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 		titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -10730,7 +10806,7 @@ do
 
 		local current = nil
 		local pulse = nil
-		local function paint(state, instant)
+		function SubFn.paint(state, instant)
 			if state == current then
 				return
 			end
@@ -10748,9 +10824,9 @@ do
 				barHalo.ImageColor3 = color
 				valueLabel.TextColor3 = tint
 			else
-				Tween(bar, { BackgroundColor3 = color }, 0.25)
-				Tween(barHalo, { ImageColor3 = color }, 0.25)
-				Tween(valueLabel, { TextColor3 = tint }, 0.25)
+				Core.Tween(bar, { BackgroundColor3 = color }, 0.25)
+				Core.Tween(barHalo, { ImageColor3 = color }, 0.25)
+				Core.Tween(valueLabel, { TextColor3 = tint }, 0.25)
 			end
 			if pulse then
 				pulse:Cancel()
@@ -10767,13 +10843,13 @@ do
 				pulse:Play()
 			end
 		end
-		paint(opts.State or ClassifyStatus(valueText), true)
+		SubFn.paint(opts.State or Fn.ClassifyStatus(valueText), true)
 
 		card.MouseEnter:Connect(function()
-			Tween(bar, { Size = UDim2.new(0, 4, 1, -14) }, 0.15)
+			Core.Tween(bar, { Size = UDim2.new(0, 4, 1, -14) }, 0.15)
 		end)
 		card.MouseLeave:Connect(function()
-			Tween(bar, { Size = UDim2.new(0, 3, 1, -20) }, 0.2)
+			Core.Tween(bar, { Size = UDim2.new(0, 3, 1, -20) }, 0.2)
 		end)
 
 		local lockedState = opts.State
@@ -10784,10 +10860,10 @@ do
 				local changed = newText ~= valueLabel.Text
 				valueLabel.Text = newText
 				valueLabel.Visible = valueLabel.Text ~= ""
-				paint(state or lockedState or ClassifyStatus(v), false)
+				SubFn.paint(state or lockedState or Fn.ClassifyStatus(v), false)
 				if changed and valueLabel.Visible then
 					valueLabel.TextTransparency = 0.65
-					Tween(valueLabel, { TextTransparency = 0 }, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+					Core.Tween(valueLabel, { TextTransparency = 0 }, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 				end
 			end,
 			Get = function()
@@ -10798,7 +10874,7 @@ do
 			end,
 			SetState = function(_, state)
 				lockedState = state
-				paint(state or ClassifyStatus(valueLabel.Text), false)
+				SubFn.paint(state or Fn.ClassifyStatus(valueLabel.Text), false)
 			end,
 			Destroy = function()
 				if pulse then
@@ -10810,9 +10886,10 @@ do
 	end
 end
 
-local function BuildStarRow(parent, layoutOrder, maxStars, starColor, starSize, default)
-	local starOutline = ResolveIcon("Phosphor:star")
-	local starFilled = ResolveIcon("Material:star")
+function Core.BuildStarRow(parent, layoutOrder, maxStars, starColor, starSize, default)
+	local Fn = {}
+	local starOutline = Core.ResolveIcon("Phosphor:star")
+	local starFilled = Core.ResolveIcon("Material:star")
 
 	local row = Instance.new("Frame")
 	row.Name = "Stars"
@@ -10833,12 +10910,12 @@ local function BuildStarRow(parent, layoutOrder, maxStars, starColor, starSize, 
 	local stars = {}
 	local selected = math.clamp(default or 0, 0, maxStars)
 
-	local function paint(previewCount)
+	function Fn.paint(previewCount)
 		local count = previewCount or selected
 		for i, button in ipairs(stars) do
 			local on = i <= count
 			button.Image = on and starFilled or starOutline
-			Tween(button, { ImageColor3 = on and starColor or DexUI.Theme.TextDim }, 0.12)
+			Core.Tween(button, { ImageColor3 = on and starColor or DexUI.Theme.TextDim }, 0.12)
 		end
 	end
 
@@ -10849,26 +10926,26 @@ local function BuildStarRow(parent, layoutOrder, maxStars, starColor, starSize, 
 		button.AutoButtonColor = false
 		button.Image = starOutline
 		button.ImageColor3 = DexUI.Theme.TextDim
-		Role(button, "TextDim")
+		Core.Role(button, "TextDim")
 		button.Size = UDim2.fromOffset(starSize, starSize)
 		button.LayoutOrder = i
 		button.ZIndex = Z.Content + 2
 		button.Parent = row
 
 		button.MouseEnter:Connect(function()
-			paint(i)
+			Fn.paint(i)
 		end)
 		button.MouseLeave:Connect(function()
-			paint()
+			Fn.paint()
 		end)
 		button.MouseButton1Click:Connect(function()
 			selected = i
-			paint()
+			Fn.paint()
 		end)
 
 		stars[i] = button
 	end
-	paint()
+	Fn.paint()
 
 	return {
 		Row = row,
@@ -10877,22 +10954,22 @@ local function BuildStarRow(parent, layoutOrder, maxStars, starColor, starSize, 
 		end,
 		Set = function(v)
 			selected = math.clamp(v or 0, 0, maxStars)
-			paint()
+			Fn.paint()
 		end,
 		Nudge = function()
 			for _, button in ipairs(stars) do
-				Tween(button, { Rotation = 8 }, 0.08)
+				Core.Tween(button, { Rotation = 8 }, 0.08)
 			end
-			SafeDelay(0.06, function()
+			Core.SafeDelay(0.06, function()
 				for _, button in ipairs(stars) do
-					Tween(button, { Rotation = 0 }, 0.12)
+					Core.Tween(button, { Rotation = 0 }, 0.12)
 				end
 			end)
 		end,
 	}
 end
 
-local function NormalizeFeedbackText(text)
+function Core.NormalizeFeedbackText(text)
 	local invisibleChars = {
 		["\226\128\139"] = "",
 		["\226\128\142"] = "",
@@ -10927,7 +11004,7 @@ local FeedbackEvasionPatterns = {
 	{ pattern = "a%s*t%s*%s*%s*e%s*v%s*e%s*r%s*y%s*o%s*n%s*e", name = "@everyone" },
 }
 
-local function DetectFeedbackEvasion(text)
+function Core.DetectFeedbackEvasion(text)
 	for _, evasion in ipairs(FeedbackEvasionPatterns) do
 		if text:match(evasion.pattern) then
 			return true, evasion.name
@@ -11005,14 +11082,14 @@ local FeedbackAsciiMap = {
 
 local FeedbackAllowedChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,!?;:()[]{}@#%&*+-=/_\"'"
 
-local function SanitizeFeedbackText(text)
+function Core.SanitizeFeedbackText(text)
 	if not text or text == "" then
 		return "_No message_"
 	end
 
-	text = NormalizeFeedbackText(text)
+	text = Core.NormalizeFeedbackText(text)
 
-	local hasEvasion, evasionType = DetectFeedbackEvasion(text)
+	local hasEvasion, evasionType = Core.DetectFeedbackEvasion(text)
 	if hasEvasion then
 		return "[Message blocked - " .. evasionType .. "]"
 	end
@@ -11050,7 +11127,7 @@ local function SanitizeFeedbackText(text)
 	text = text:gsub("^%s+", "")
 	text = text:gsub("%s+$", "")
 
-	local hasEvasionAfter = DetectFeedbackEvasion(text)
+	local hasEvasionAfter = Core.DetectFeedbackEvasion(text)
 	if hasEvasionAfter then
 		return "[Message blocked - suspicious content]"
 	end
@@ -11070,13 +11147,13 @@ function DexUI:SanitizeText(text, opts)
 		return "", false, nil
 	end
 
-	local normalized = NormalizeFeedbackText(tostring(text))
-	local hasEvasion, evasionType = DetectFeedbackEvasion(normalized)
+	local normalized = Core.NormalizeFeedbackText(tostring(text))
+	local hasEvasion, evasionType = Core.DetectFeedbackEvasion(normalized)
 	if hasEvasion then
 		return "", true, evasionType
 	end
 
-	local cleaned = SanitizeFeedbackText(text)
+	local cleaned = Core.SanitizeFeedbackText(text)
 	if cleaned == "_No message_" then
 		return "", false, nil
 	end
@@ -11133,9 +11210,9 @@ function DexUI:SendFeedbackWebhook(webhookUrl, stars, message, opts)
 		return false
 	end
 
-	local normalizedMessage = NormalizeFeedbackText(message or "")
-	local hasEvasion = DetectFeedbackEvasion(normalizedMessage)
-	local cleanMessage = SanitizeFeedbackText(message)
+	local normalizedMessage = Core.NormalizeFeedbackText(message or "")
+	local hasEvasion = Core.DetectFeedbackEvasion(normalizedMessage)
+	local cleanMessage = Core.SanitizeFeedbackText(message)
 
 	if hasEvasion or cleanMessage:find("blocked") then
 		LastFeedbackWebhookAt = now
@@ -11170,7 +11247,7 @@ function DexUI:SendFeedbackWebhook(webhookUrl, stars, message, opts)
 		},
 	})
 
-	SafeSpawn(function()
+	Core.SafeSpawn(function()
 		local ok, err = pcall(httpRequest, {
 			Url = webhookUrl,
 			Method = "POST",
@@ -11188,7 +11265,7 @@ function DexUI:SendFeedbackWebhook(webhookUrl, stars, message, opts)
 	return true
 end
 
-local function BuildFeedbackRow(parent, layoutOrder, rowH, placeholder, buttonIcon)
+function Core.BuildFeedbackRow(parent, layoutOrder, rowH, placeholder, buttonIcon)
 	local row = Instance.new("Frame")
 	row.Name = "Feedback"
 	row.BackgroundTransparency = 1
@@ -11205,8 +11282,8 @@ local function BuildFeedbackRow(parent, layoutOrder, rowH, placeholder, buttonIc
 	pill.Size = UDim2.new(1, -(rowH + 6), 1, 0)
 	pill.ZIndex = Z.Content + 1
 	pill.Parent = row
-	Corner(pill, 9)
-	local pillStroke = Stroke(pill, Color3.new(1, 1, 1), 1, 0.9)
+	Core.Corner(pill, 9)
+	local pillStroke = Core.Stroke(pill, Color3.new(1, 1, 1), 1, 0.9)
 
 	local pillPad = Instance.new("UIPadding")
 	pillPad.PaddingLeft = UDim.new(0, 10)
@@ -11221,7 +11298,7 @@ local function BuildFeedbackRow(parent, layoutOrder, rowH, placeholder, buttonIc
 	box.PlaceholderColor3 = Color3.fromRGB(120, 120, 122)
 	box.Text = ""
 	box.TextColor3 = DexUI.Theme.Text
-	Role(box, "Text")
+	Core.Role(box, "Text")
 	box.TextSize = 13
 	box.TextXAlignment = Enum.TextXAlignment.Left
 	box.TextYAlignment = Enum.TextYAlignment.Center
@@ -11232,10 +11309,10 @@ local function BuildFeedbackRow(parent, layoutOrder, rowH, placeholder, buttonIc
 	box.Parent = pill
 
 	box.Focused:Connect(function()
-		Tween(pillStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
+		Core.Tween(pillStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
 	end)
 	box.FocusLost:Connect(function()
-		Tween(pillStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.9 }, 0.18)
+		Core.Tween(pillStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.9 }, 0.18)
 	end)
 
 	local sendBtn = Instance.new("TextButton")
@@ -11250,13 +11327,13 @@ local function BuildFeedbackRow(parent, layoutOrder, rowH, placeholder, buttonIc
 	sendBtn.Size = UDim2.fromOffset(rowH, rowH)
 	sendBtn.ZIndex = Z.Content + 1
 	sendBtn.Parent = row
-	Corner(sendBtn, 9)
+	Core.Corner(sendBtn, 9)
 
 	local sendIcon = Instance.new("ImageLabel")
 	sendIcon.BackgroundTransparency = 1
-	sendIcon.Image = ResolveIcon(buttonIcon or "send")
+	sendIcon.Image = Core.ResolveIcon(buttonIcon or "send")
 	sendIcon.ImageColor3 = DexUI.Theme.Text
-	Role(sendIcon, "Text")
+	Core.Role(sendIcon, "Text")
 	sendIcon.Size = UDim2.fromOffset(12, 12)
 	sendIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	sendIcon.Position = UDim2.fromScale(0.5, 0.5)
@@ -11264,10 +11341,10 @@ local function BuildFeedbackRow(parent, layoutOrder, rowH, placeholder, buttonIc
 	sendIcon.Parent = sendBtn
 
 	sendBtn.MouseEnter:Connect(function()
-		Tween(sendBtn, { BackgroundTransparency = 0.8 }, 0.12)
+		Core.Tween(sendBtn, { BackgroundTransparency = 0.8 }, 0.12)
 	end)
 	sendBtn.MouseLeave:Connect(function()
-		Tween(sendBtn, { BackgroundTransparency = 0.9 }, 0.12)
+		Core.Tween(sendBtn, { BackgroundTransparency = 0.9 }, 0.12)
 	end)
 
 	return { Row = row, Box = box, SendBtn = sendBtn }
@@ -11279,7 +11356,7 @@ function Tab:AddRating(opts)
 	local starColor = opts.StarColor or Color3.fromRGB(255, 196, 64)
 	local hasTitle = opts.Title and opts.Title ~= ""
 
-	local card = BaseCard(self._page, 10)
+	local card = Core.BaseCard(self._page, 10)
 	card.AutomaticSize = Enum.AutomaticSize.Y
 
 	local pad = Instance.new("UIPadding")
@@ -11300,7 +11377,7 @@ function Tab:AddRating(opts)
 		titleLabel.FontFace = DexUI.Theme.Font
 		titleLabel.Text = opts.Title
 		titleLabel.TextColor3 = DexUI.Theme.Text
-		Role(titleLabel, "Text")
+		Core.Role(titleLabel, "Text")
 		titleLabel.TextSize = 14
 		titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 		titleLabel.Size = UDim2.new(1, 0, 0, 16)
@@ -11311,8 +11388,8 @@ function Tab:AddRating(opts)
 		self._window:_RegisterSearchable(self, opts.Title, card)
 	end
 
-	local starBar = BuildStarRow(card, 2, maxStars, starColor, 20, opts.Default)
-	local feedback = BuildFeedbackRow(card, 3, 26, opts.Placeholder, opts.ButtonIcon)
+	local starBar = Core.BuildStarRow(card, 2, maxStars, starColor, 20, opts.Default)
+	local feedback = Core.BuildFeedbackRow(card, 3, 26, opts.Placeholder, opts.ButtonIcon)
 
 	local clearOnSubmit = opts.ClearOnSubmit ~= false
 	feedback.SendBtn.MouseButton1Click:Connect(function()
@@ -11322,10 +11399,10 @@ function Tab:AddRating(opts)
 			return
 		end
 		if opts.Callback then
-			SafeSpawn(opts.Callback, selected, feedback.Box.Text)
+			Core.SafeSpawn(opts.Callback, selected, feedback.Box.Text)
 		end
 		if opts.WebhookUrl then
-			SafeSpawn(function()
+			Core.SafeSpawn(function()
 				DexUI:SendFeedbackWebhook(opts.WebhookUrl, selected, feedback.Box.Text, opts.WebhookOptions)
 			end)
 		end
@@ -11356,20 +11433,20 @@ function Tab:AddButton(idxOrOpts, maybeOpts)
 	local opts = DexUI._NormOpts(idxOrOpts, maybeOpts)
 	local hasDesc = opts.Description and opts.Description ~= ""
 	local height = hasDesc and 54 or 40
-	local card = BaseCard(self._page, height)
+	local card = Core.BaseCard(self._page, height)
 	local pressScale = Instance.new("UIScale")
 	pressScale.Scale = 1
 	pressScale.Parent = card
 
-	local textX = AddLeadingIcon(card, opts.Icon, height)
-	AddTitleDesc(card, textX, 44, opts.Text or "Button", opts.Description, height)
+	local textX = Core.AddLeadingIcon(card, opts.Icon, height)
+	Core.AddTitleDesc(card, textX, 44, opts.Text or "Button", opts.Description, height)
 	self._window:_RegisterSearchable(self, opts.Text or "Button", card)
 
 	local chev = Instance.new("ImageLabel")
 	chev.BackgroundTransparency = 1
-	chev.Image = ResolveIcon("chevron-right")
+	chev.Image = Core.ResolveIcon("chevron-right")
 	chev.ImageColor3 = DexUI.Theme.TextDim
-	Role(chev, "TextDim")
+	Core.Role(chev, "TextDim")
 	chev.Size = UDim2.fromOffset(14, 14)
 	chev.AnchorPoint = Vector2.new(1, 0.5)
 	chev.Position = UDim2.new(1, -16, 0.5, 0)
@@ -11386,32 +11463,32 @@ function Tab:AddButton(idxOrOpts, maybeOpts)
 
 	click.MouseEnter:Connect(function()
 		local vfx = DexUI._Vfx
-		Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.16)
-		Tween(chev, { ImageColor3 = DexUI.Theme.Accent, Position = UDim2.new(1, -12, 0.5, 0) }, 0.16)
+		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.16)
+		Core.Tween(chev, { ImageColor3 = DexUI.Theme.Accent, Position = UDim2.new(1, -12, 0.5, 0) }, 0.16)
 	end)
 	click.MouseLeave:Connect(function()
 		local vfx = DexUI._Vfx
-		Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
-		Tween(chev, { ImageColor3 = DexUI.Theme.TextDim, Position = UDim2.new(1, -16, 0.5, 0) }, 0.18)
+		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
+		Core.Tween(chev, { ImageColor3 = DexUI.Theme.TextDim, Position = UDim2.new(1, -16, 0.5, 0) }, 0.18)
 	end)
 	click.MouseButton1Click:Connect(function()
 		local vfx = DexUI._Vfx
 		if vfx and vfx.SpawnRipple then
 			vfx.SpawnRipple(card, DexUI.Theme.Accent)
 		end
-		Tween(card, { BackgroundTransparency = vfx and vfx.CardPressAlpha() or 0.06 }, 0.08)
-		Tween(chev, { ImageColor3 = DexUI.Theme.Glow or DexUI.Theme.Accent }, 0.08)
-		Tween(pressScale, { Scale = 0.985 }, 0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		SafeDelay(0.08, function()
+		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardPressAlpha() or 0.06 }, 0.08)
+		Core.Tween(chev, { ImageColor3 = DexUI.Theme.Glow or DexUI.Theme.Accent }, 0.08)
+		Core.Tween(pressScale, { Scale = 0.985 }, 0.07, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		Core.SafeDelay(0.08, function()
 			if not card.Parent then
 				return
 			end
-			Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.18)
-			Tween(chev, { ImageColor3 = DexUI.Theme.Text }, 0.18)
-			Tween(pressScale, { Scale = 1 }, 0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+			Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.18)
+			Core.Tween(chev, { ImageColor3 = DexUI.Theme.Text }, 0.18)
+			Core.Tween(pressScale, { Scale = 1 }, 0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 		end)
 		if opts.Callback then
-			SafeSpawn(opts.Callback)
+			Core.SafeSpawn(opts.Callback)
 		end
 	end)
 
@@ -11454,7 +11531,7 @@ function Tab:AddCard(opts)
 	local height = topHeight + extraBottom
 	local imgSize, imgPad = 34, 10
 
-	local card = BaseCard(self._page, height)
+	local card = Core.BaseCard(self._page, height)
 	local textX = 14
 
 	if hasImage then
@@ -11469,9 +11546,9 @@ function Tab:AddCard(opts)
 		imgHolder.ClipsDescendants = true
 		imgHolder.ZIndex = Z.Content + 1
 		imgHolder.Parent = card
-		Role(imgHolder, "Background")
-		Corner(imgHolder, DexUI.Theme.CornerRadiusSm)
-		Stroke(imgHolder, DexUI.Theme.Accent, 1, 0.65)
+		Core.Role(imgHolder, "Background")
+		Core.Corner(imgHolder, DexUI.Theme.CornerRadiusSm)
+		Core.Stroke(imgHolder, DexUI.Theme.Accent, 1, 0.65)
 
 		local img = Instance.new("ImageLabel")
 		img.BackgroundTransparency = 1
@@ -11482,18 +11559,18 @@ function Tab:AddCard(opts)
 			img.ScaleType = Enum.ScaleType.Crop
 			img.Size = UDim2.fromScale(1, 1)
 			img:SetAttribute("DexUINoTheme", true)
-			Corner(img, DexUI.Theme.CornerRadiusSm)
+			Core.Corner(img, DexUI.Theme.CornerRadiusSm)
 		else
 			img.ScaleType = Enum.ScaleType.Fit
 			img.Size = UDim2.fromScale(0.58, 0.58)
 			img.ImageColor3 = DexUI.Theme.Glow or DexUI.Theme.Accent
-			Role(img, "Glow")
+			Core.Role(img, "Glow")
 		end
 		img.ZIndex = Z.Content + 2
 		img.Parent = imgHolder
 
 		if opts.UserId then
-			SafeSpawn(function()
+			Core.SafeSpawn(function()
 				local ok, content = pcall(
 					Players.GetUserThumbnailAsync,
 					Players,
@@ -11508,22 +11585,22 @@ function Tab:AddCard(opts)
 		elseif DexUI.LoadImageAsset then
 			DexUI:LoadImageAsset(img, rawMedia, "Lucide:image")
 		else
-			img.Image = ResolveIcon(rawMedia)
+			img.Image = Core.ResolveIcon(rawMedia)
 		end
 
 		textX = 10 + imgSize + imgPad
 	end
 
 	local rightReserve = opts.Callback and 44 or 14
-	AddTitleDesc(card, textX, rightReserve, opts.Title or "Card", opts.Description, topHeight, extraBottom)
+	Core.AddTitleDesc(card, textX, rightReserve, opts.Title or "Card", opts.Description, topHeight, extraBottom)
 	self._window:_RegisterSearchable(self, opts.Title or "Card", card)
 
 	if opts.Callback then
 		local chev = Instance.new("ImageLabel")
 		chev.BackgroundTransparency = 1
-		chev.Image = ResolveIcon("chevron-right")
+		chev.Image = Core.ResolveIcon("chevron-right")
 		chev.ImageColor3 = DexUI.Theme.TextDim
-		Role(chev, "TextDim")
+		Core.Role(chev, "TextDim")
 		chev.Size = UDim2.fromOffset(14, 14)
 		chev.AnchorPoint = Vector2.new(1, 0.5)
 		chev.Position = UDim2.new(1, -16, 0.5, 0)
@@ -11540,26 +11617,26 @@ function Tab:AddCard(opts)
 
 		click.MouseEnter:Connect(function()
 			local vfx = DexUI._Vfx
-			Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.16)
-			Tween(chev, { ImageColor3 = DexUI.Theme.Accent, Position = UDim2.new(1, -12, 0.5, 0) }, 0.16)
+			Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.16)
+			Core.Tween(chev, { ImageColor3 = DexUI.Theme.Accent, Position = UDim2.new(1, -12, 0.5, 0) }, 0.16)
 		end)
 		click.MouseLeave:Connect(function()
 			local vfx = DexUI._Vfx
-			Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
-			Tween(chev, { ImageColor3 = DexUI.Theme.TextDim, Position = UDim2.new(1, -16, 0.5, 0) }, 0.18)
+			Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
+			Core.Tween(chev, { ImageColor3 = DexUI.Theme.TextDim, Position = UDim2.new(1, -16, 0.5, 0) }, 0.18)
 		end)
 		click.MouseButton1Click:Connect(function()
 			local vfx = DexUI._Vfx
 			if vfx and vfx.SpawnRipple then
 				vfx.SpawnRipple(card, DexUI.Theme.Accent)
 			end
-			Tween(card, { BackgroundTransparency = vfx and vfx.CardPressAlpha() or 0.06 }, 0.08)
-			SafeDelay(0.08, function()
+			Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardPressAlpha() or 0.06 }, 0.08)
+			Core.SafeDelay(0.08, function()
 				if card.Parent then
-					Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.18)
+					Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.18)
 				end
 			end)
-			SafeSpawn(opts.Callback)
+			Core.SafeSpawn(opts.Callback)
 		end)
 	end
 
@@ -11575,37 +11652,37 @@ function Tab:AddCard(opts)
 		footerBtn.Size = UDim2.new(1, -20, 0, BUTTON_H)
 		footerBtn.ZIndex = Z.Content + 1
 		footerBtn.Parent = card
-		Corner(footerBtn, 8)
-		local footerStroke = Stroke(footerBtn, Color3.new(1, 1, 1), 1, 0.85)
+		Core.Corner(footerBtn, 8)
+		local footerStroke = Core.Stroke(footerBtn, Color3.new(1, 1, 1), 1, 0.85)
 
 		local footerLabel = Instance.new("TextLabel")
 		footerLabel.BackgroundTransparency = 1
 		footerLabel.FontFace = DexUI.Theme.Font
 		footerLabel.Text = opts.ButtonText
 		footerLabel.TextColor3 = DexUI.Theme.Text
-		Role(footerLabel, "Text")
+		Core.Role(footerLabel, "Text")
 		footerLabel.TextSize = 13
 		footerLabel.Size = UDim2.fromScale(1, 1)
 		footerLabel.ZIndex = Z.Content + 2
 		footerLabel.Parent = footerBtn
 
 		footerBtn.MouseEnter:Connect(function()
-			Tween(footerBtn, { BackgroundTransparency = 0.7 }, 0.12)
-			Tween(footerStroke, { Transparency = 0.7 }, 0.12)
+			Core.Tween(footerBtn, { BackgroundTransparency = 0.7 }, 0.12)
+			Core.Tween(footerStroke, { Transparency = 0.7 }, 0.12)
 		end)
 		footerBtn.MouseLeave:Connect(function()
-			Tween(footerBtn, { BackgroundTransparency = 0.85 }, 0.12)
-			Tween(footerStroke, { Transparency = 0.85 }, 0.12)
+			Core.Tween(footerBtn, { BackgroundTransparency = 0.85 }, 0.12)
+			Core.Tween(footerStroke, { Transparency = 0.85 }, 0.12)
 		end)
 		footerBtn.MouseButton1Click:Connect(function()
-			Tween(footerBtn, { BackgroundTransparency = 0.55 }, 0.08)
-			SafeDelay(0.08, function()
+			Core.Tween(footerBtn, { BackgroundTransparency = 0.55 }, 0.08)
+			Core.SafeDelay(0.08, function()
 				if footerBtn.Parent then
-					Tween(footerBtn, { BackgroundTransparency = 0.7 }, 0.18)
+					Core.Tween(footerBtn, { BackgroundTransparency = 0.7 }, 0.18)
 				end
 			end)
 			if opts.ButtonCallback then
-				SafeSpawn(opts.ButtonCallback)
+				Core.SafeSpawn(opts.ButtonCallback)
 			end
 		end)
 	end
@@ -11649,7 +11726,7 @@ function Tab:AddCard(opts)
 			ratingLabel.FontFace = DexUI.Theme.Font
 			ratingLabel.Text = ratingOpts.Title
 			ratingLabel.TextColor3 = DexUI.Theme.Text
-			Role(ratingLabel, "Text")
+			Core.Role(ratingLabel, "Text")
 			ratingLabel.TextSize = 13
 			ratingLabel.TextXAlignment = Enum.TextXAlignment.Left
 			ratingLabel.Size = UDim2.new(1, 0, 0, RATING_LABEL_H)
@@ -11658,7 +11735,7 @@ function Tab:AddCard(opts)
 			ratingLabel.Parent = ratingBody
 		end
 
-		local starBar = BuildStarRow(
+		local starBar = Core.BuildStarRow(
 			ratingBody,
 			2,
 			math.max(1, ratingOpts.MaxStars or 5),
@@ -11666,7 +11743,7 @@ function Tab:AddCard(opts)
 			RATING_STAR_H,
 			ratingOpts.Default
 		)
-		local feedback = BuildFeedbackRow(ratingBody, 3, RATING_INPUT_H, ratingOpts.Placeholder, ratingOpts.ButtonIcon)
+		local feedback = Core.BuildFeedbackRow(ratingBody, 3, RATING_INPUT_H, ratingOpts.Placeholder, ratingOpts.ButtonIcon)
 
 		local clearOnSubmit = ratingOpts.ClearOnSubmit ~= false
 		feedback.SendBtn.MouseButton1Click:Connect(function()
@@ -11676,10 +11753,10 @@ function Tab:AddCard(opts)
 				return
 			end
 			if ratingOpts.Callback then
-				SafeSpawn(ratingOpts.Callback, sel, feedback.Box.Text)
+				Core.SafeSpawn(ratingOpts.Callback, sel, feedback.Box.Text)
 			end
 			if ratingOpts.WebhookUrl then
-				SafeSpawn(function()
+				Core.SafeSpawn(function()
 					DexUI:SendFeedbackWebhook(ratingOpts.WebhookUrl, sel, feedback.Box.Text, ratingOpts.WebhookOptions)
 				end)
 			end
@@ -11714,7 +11791,7 @@ end
 function Tab:AddGameCard(opts)
 	opts = opts or {}
 	local placeId = tonumber(opts.PlaceId) or game.PlaceId
-	local card = BaseCard(self._page, 72)
+	local card = Core.BaseCard(self._page, 72)
 	card.ClipsDescendants = true
 	self._window:_RegisterSearchable(self, opts.Title or "Game", card)
 
@@ -11729,13 +11806,13 @@ function Tab:AddGameCard(opts)
 	logoHolder.ClipsDescendants = true
 	logoHolder.ZIndex = Z.Content + 2
 	logoHolder.Parent = card
-	Role(logoHolder, "Background")
-	Corner(logoHolder, 12)
+	Core.Role(logoHolder, "Background")
+	Core.Corner(logoHolder, 12)
 	if DexUI._Vfx and DexUI._Vfx.AddDirectionalStroke then
 		DexUI._Vfx.AddDirectionalStroke(logoHolder, 1.4, 0.12, 0.6, 28, true, 0.72)
 	else
-		local logoStroke = Stroke(logoHolder, DexUI.Theme.Accent, 1.2, 0.45)
-		Role(logoStroke, "Accent")
+		local logoStroke = Core.Stroke(logoHolder, DexUI.Theme.Accent, 1.2, 0.45)
+		Core.Role(logoStroke, "Accent")
 	end
 
 	local logoHalo = Instance.new("ImageLabel")
@@ -11749,7 +11826,7 @@ function Tab:AddGameCard(opts)
 	logoHalo.ImageTransparency = 0.68
 	logoHalo.ZIndex = Z.Content + 1
 	logoHalo.Parent = card
-	Role(logoHalo, "Accent")
+	Core.Role(logoHalo, "Accent")
 
 	local logoFallback = Instance.new("ImageLabel")
 	logoFallback.Name = "Fallback"
@@ -11757,9 +11834,9 @@ function Tab:AddGameCard(opts)
 	logoFallback.AnchorPoint = Vector2.new(0.5, 0.5)
 	logoFallback.Position = UDim2.fromScale(0.5, 0.5)
 	logoFallback.Size = UDim2.fromOffset(24, 24)
-	logoFallback.Image = ResolveIcon("Lucide:gamepad-2")
+	logoFallback.Image = Core.ResolveIcon("Lucide:gamepad-2")
 	logoFallback.ImageColor3 = DexUI.Theme.Accent
-	Role(logoFallback, "Accent")
+	Core.Role(logoFallback, "Accent")
 	logoFallback.ZIndex = Z.Content + 1
 	logoFallback.Parent = logoHolder
 
@@ -11770,11 +11847,11 @@ function Tab:AddGameCard(opts)
 	logoImg.Size = UDim2.fromScale(1, 1)
 	logoImg.ZIndex = Z.Content + 2
 	logoImg.Parent = logoHolder
-	Corner(logoImg, 12)
+	Core.Corner(logoImg, 12)
 
 	local imgSrc = opts.Image or ("game:" .. tostring(placeId))
 	DexUI:LoadImageAsset(logoImg, imgSrc)
-	SafeSpawn(function()
+	Core.SafeSpawn(function()
 		local t0 = os.clock()
 		while logoImg.Parent and not logoImg.IsLoaded and os.clock() - t0 < 6 do
 			task.wait(0.1)
@@ -11803,22 +11880,22 @@ function Tab:AddGameCard(opts)
 		badgeLbl.Size = UDim2.fromOffset(0, 22)
 		badgeLbl.ZIndex = Z.Content + 2
 		badgeLbl.Parent = card
-		Role(badgeLbl, "Glow")
-		Corner(badgeLbl, 7)
-		local bStr = Stroke(badgeLbl, DexUI.Theme.Accent, 1, 0.58)
-		Role(bStr, "Accent")
+		Core.Role(badgeLbl, "Glow")
+		Core.Corner(badgeLbl, 7)
+		local bStr = Core.Stroke(badgeLbl, DexUI.Theme.Accent, 1, 0.58)
+		Core.Role(bStr, "Accent")
 		local bp = Instance.new("UIPadding")
 		bp.PaddingLeft = UDim.new(0, 10)
 		bp.PaddingRight = UDim.new(0, 10)
 		bp.Parent = badgeLbl
-		badgeW = math.max(54, MeasureText(tostring(badgeText), 11, 200) + 28)
+		badgeW = math.max(54, Core.MeasureText(tostring(badgeText), 11, 200) + 28)
 	end
 
 	local initialTitle = opts.Title or "Loading Game..."
 	local initialDesc = opts.Description or ("Place Id: " .. tostring(placeId))
-	local titleLbl, descLbl, refreshGameLayout = AddTitleDesc(card, 76, function()
+	local titleLbl, descLbl, refreshGameLayout = Core.AddTitleDesc(card, 76, function()
 		if badgeLbl and badgeLbl.AbsoluteSize.X > 0 then
-			return math.ceil(badgeLbl.AbsoluteSize.X / GetUIScale()) + 20
+			return math.ceil(badgeLbl.AbsoluteSize.X / Core.GetUIScale()) + 20
 		end
 		return badgeW > 0 and (badgeW + 14) or 14
 	end, initialTitle, initialDesc, 72)
@@ -11831,7 +11908,7 @@ function Tab:AddGameCard(opts)
 	end
 
 	if not opts.Title or not opts.Image then
-		SafeSpawn(function()
+		Core.SafeSpawn(function()
 			local ok, info = pcall(function()
 				return game:GetService("MarketplaceService"):GetProductInfo(placeId)
 			end)
@@ -11892,7 +11969,7 @@ function Tab:AddChangelogEntry(opts)
 	local ROW_GAP = 2
 	local height = PAD * 2 + HEADER_H + (#changes > 0 and 8 or 0)
 
-	local card = BaseCard(self._page, height)
+	local card = Core.BaseCard(self._page, height)
 	card.AutomaticSize = Enum.AutomaticSize.Y
 	self._window:_RegisterSearchable(self, version, card)
 
@@ -11908,7 +11985,7 @@ function Tab:AddChangelogEntry(opts)
 	versionLabel.FontFace = DexUI.Theme.Font
 	versionLabel.Text = version
 	versionLabel.TextColor3 = DexUI.Theme.Text
-	Role(versionLabel, "Text")
+	Core.Role(versionLabel, "Text")
 	versionLabel.TextSize = 14
 	versionLabel.TextXAlignment = Enum.TextXAlignment.Left
 	versionLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -11922,7 +11999,7 @@ function Tab:AddChangelogEntry(opts)
 		dateLabel.FontFace = DexUI.Theme.FontRegular
 		dateLabel.Text = date
 		dateLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(dateLabel, "TextDim")
+		Core.Role(dateLabel, "TextDim")
 		dateLabel.TextSize = 12
 		dateLabel.TextXAlignment = Enum.TextXAlignment.Right
 		dateLabel.AnchorPoint = Vector2.new(1, 0)
@@ -11948,6 +12025,7 @@ function Tab:AddChangelogEntry(opts)
 	rowsLayout.Parent = rowsHolder
 
 	for i, change in ipairs(changes) do
+		local Fn = {}
 		local kind = CHANGELOG_TYPES[change.Type] and change.Type or "Changed"
 		local meta = CHANGELOG_TYPES[kind]
 
@@ -11969,7 +12047,7 @@ function Tab:AddChangelogEntry(opts)
 		pill.Size = UDim2.fromOffset(66, 18)
 		pill.ZIndex = Z.Content + 2
 		pill.Parent = row
-		Corner(pill, 5)
+		Core.Corner(pill, 5)
 
 		local pillLayout = Instance.new("UIListLayout")
 		pillLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -11980,7 +12058,7 @@ function Tab:AddChangelogEntry(opts)
 
 		local pillIcon = Instance.new("ImageLabel")
 		pillIcon.BackgroundTransparency = 1
-		pillIcon.Image = ResolveIcon(meta.Icon)
+		pillIcon.Image = Core.ResolveIcon(meta.Icon)
 		pillIcon.ImageColor3 = meta.Color
 		pillIcon.Size = UDim2.fromOffset(9, 9)
 		pillIcon.LayoutOrder = 1
@@ -12004,7 +12082,7 @@ function Tab:AddChangelogEntry(opts)
 		changeLabel.FontFace = DexUI.Theme.FontRegular
 		changeLabel.Text = tostring(change.Text or "")
 		changeLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(changeLabel, "TextDim")
+		Core.Role(changeLabel, "TextDim")
 		changeLabel.TextSize = 12
 		changeLabel.TextXAlignment = Enum.TextXAlignment.Left
 		changeLabel.TextYAlignment = Enum.TextYAlignment.Top
@@ -12016,7 +12094,7 @@ function Tab:AddChangelogEntry(opts)
 		changeLabel.ZIndex = Z.Content + 2
 		changeLabel.Parent = row
 
-		local function alignChangelogRow()
+		function Fn.alignChangelogRow()
 			local isMultiline = changeLabel.TextBounds.Y > 18
 			if isMultiline then
 				pill.AnchorPoint = Vector2.zero
@@ -12028,8 +12106,8 @@ function Tab:AddChangelogEntry(opts)
 				changeLabel.TextYAlignment = Enum.TextYAlignment.Center
 			end
 		end
-		changeLabel:GetPropertyChangedSignal("TextBounds"):Connect(alignChangelogRow)
-		SafeDefer(alignChangelogRow)
+		changeLabel:GetPropertyChangedSignal("TextBounds"):Connect(Fn.alignChangelogRow)
+		Core.SafeDefer(Fn.alignChangelogRow)
 
 		if i < #changes then
 			local separator = Instance.new("Frame")
@@ -12067,7 +12145,7 @@ function Tab:AddLoadoutGroup(opts)
 	local GAP1, GAP2 = 8, 10
 	local height = PAD * 2 + HEADER_H + GAP1 + ICON_SIZE + GAP2 + BUTTON_H
 
-	local card = BaseCard(self._page, height)
+	local card = Core.BaseCard(self._page, height)
 	self._window:_RegisterSearchable(self, title, card)
 
 	local pad = Instance.new("UIPadding")
@@ -12092,9 +12170,9 @@ function Tab:AddLoadoutGroup(opts)
 	dot.BorderSizePixel = 0
 	dot.ZIndex = Z.Content + 2
 	dot.Parent = header
-	Corner(dot, 3)
+	Core.Corner(dot, 3)
 	if not opts.Color then
-		Role(dot, "Accent")
+		Core.Role(dot, "Accent")
 	end
 
 	local titleLabel = Instance.new("TextLabel")
@@ -12102,7 +12180,7 @@ function Tab:AddLoadoutGroup(opts)
 	titleLabel.FontFace = DexUI.Theme.Font
 	titleLabel.Text = tostring(title):gsub("^%l", string.upper)
 	titleLabel.TextColor3 = DexUI.Theme.TextDim
-	Role(titleLabel, "TextDim")
+	Core.Role(titleLabel, "TextDim")
 	titleLabel.TextSize = 12
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.Position = UDim2.fromOffset(15, 0)
@@ -12136,14 +12214,14 @@ function Tab:AddLoadoutGroup(opts)
 		slot.LayoutOrder = i
 		slot.ZIndex = Z.Content + 2
 		slot.Parent = iconsRow
-		Corner(slot, DexUI.Theme.CornerRadiusSm)
-		Stroke(slot, Color3.new(1, 1, 1), 1, 0.94)
+		Core.Corner(slot, DexUI.Theme.CornerRadiusSm)
+		Core.Stroke(slot, Color3.new(1, 1, 1), 1, 0.94)
 
 		local img = Instance.new("ImageLabel")
 		img.BackgroundTransparency = 1
 		img.ImageColor3 = color
 		if not opts.Color then
-			Role(img, "Accent")
+			Core.Role(img, "Accent")
 		end
 		img.ScaleType = Enum.ScaleType.Fit
 		img.Position = UDim2.fromOffset(8, 8)
@@ -12153,7 +12231,7 @@ function Tab:AddLoadoutGroup(opts)
 		if DexUI._ApplyIcon then
 			DexUI:_ApplyIcon(img, iconAsset)
 		else
-			img.Image = ResolveIcon(iconAsset)
+			img.Image = Core.ResolveIcon(iconAsset)
 		end
 	end
 
@@ -12168,34 +12246,34 @@ function Tab:AddLoadoutGroup(opts)
 	btn.Size = UDim2.new(1, 0, 0, BUTTON_H)
 	btn.ZIndex = Z.Content + 1
 	btn.Parent = card
-	Corner(btn, 8)
+	Core.Corner(btn, 8)
 
 	local btnLabel = Instance.new("TextLabel")
 	btnLabel.BackgroundTransparency = 1
 	btnLabel.FontFace = DexUI.Theme.Font
 	btnLabel.Text = buttonText
 	btnLabel.TextColor3 = DexUI.Theme.Text
-	Role(btnLabel, "Text")
+	Core.Role(btnLabel, "Text")
 	btnLabel.TextSize = 12
 	btnLabel.Size = UDim2.fromScale(1, 1)
 	btnLabel.ZIndex = Z.Content + 2
 	btnLabel.Parent = btn
 
 	btn.MouseEnter:Connect(function()
-		Tween(btn, { BackgroundTransparency = 0.85 }, 0.12)
+		Core.Tween(btn, { BackgroundTransparency = 0.85 }, 0.12)
 	end)
 	btn.MouseLeave:Connect(function()
-		Tween(btn, { BackgroundTransparency = 0.92 }, 0.12)
+		Core.Tween(btn, { BackgroundTransparency = 0.92 }, 0.12)
 	end)
 	btn.MouseButton1Click:Connect(function()
-		Tween(btn, { BackgroundTransparency = 0.7 }, 0.08)
-		SafeDelay(0.08, function()
+		Core.Tween(btn, { BackgroundTransparency = 0.7 }, 0.08)
+		Core.SafeDelay(0.08, function()
 			if btn.Parent then
-				Tween(btn, { BackgroundTransparency = 0.85 }, 0.18)
+				Core.Tween(btn, { BackgroundTransparency = 0.85 }, 0.18)
 			end
 		end)
 		if opts.Callback then
-			SafeSpawn(opts.Callback)
+			Core.SafeSpawn(opts.Callback)
 		end
 	end)
 
@@ -12235,7 +12313,7 @@ function Tab:AddInfoGrid(opts)
 	local gridH = rows > 0 and (rows * CHIP_H + (rows - 1) * GRID_GAP) or 0
 	local height = PAD_Y * 2 + HEADER_H + (rows > 0 and (10 + gridH) or 0)
 
-	local card = BaseCard(self._page, height)
+	local card = Core.BaseCard(self._page, height)
 	self._window:_RegisterSearchable(self, title, card)
 
 	local leftInset = 0
@@ -12249,8 +12327,8 @@ function Tab:AddInfoGrid(opts)
 		accent.Position = UDim2.fromOffset(10, PAD_Y)
 		accent.ZIndex = Z.Content + 2
 		accent.Parent = card
-		Corner(accent, 2)
-		Role(accent, "Accent")
+		Core.Corner(accent, 2)
+		Core.Role(accent, "Accent")
 	end
 
 	local body = Instance.new("Frame")
@@ -12273,7 +12351,7 @@ function Tab:AddInfoGrid(opts)
 	titleLabel.FontFace = DexUI.Theme.Font
 	titleLabel.Text = title
 	titleLabel.TextColor3 = DexUI.Theme.Text
-	Role(titleLabel, "Text")
+	Core.Role(titleLabel, "Text")
 	titleLabel.TextSize = 14
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -12288,7 +12366,7 @@ function Tab:AddInfoGrid(opts)
 		descLabel.FontFace = DexUI.Theme.FontRegular
 		descLabel.Text = opts.Description
 		descLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(descLabel, "TextDim")
+		Core.Role(descLabel, "TextDim")
 		descLabel.TextSize = 12
 		descLabel.TextWrapped = true
 		descLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -12303,6 +12381,7 @@ function Tab:AddInfoGrid(opts)
 	local chipIcons = {}
 
 	if rows > 0 then
+		local Fn = {}
 		local grid = Instance.new("Frame")
 		grid.Name = "Grid"
 		grid.BackgroundTransparency = 1
@@ -12317,16 +12396,16 @@ function Tab:AddInfoGrid(opts)
 		gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 		gridLayout.Parent = grid
 
-		local function relayout()
-			local w = grid.AbsoluteSize.X / GetUIScale()
+		function Fn.relayout()
+			local w = grid.AbsoluteSize.X / Core.GetUIScale()
 			if w <= 0 then
 				return
 			end
 			local cellW = math.floor((w - GRID_GAP * (columns - 1)) / columns)
 			gridLayout.CellSize = UDim2.fromOffset(math.max(40, cellW), CHIP_H)
 		end
-		grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
-		SafeDefer(relayout)
+		grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.relayout)
+		Core.SafeDefer(Fn.relayout)
 
 		for i, item in ipairs(items) do
 			local chip = Instance.new("Frame")
@@ -12337,11 +12416,11 @@ function Tab:AddInfoGrid(opts)
 			chip.LayoutOrder = i
 			chip.ZIndex = Z.Content + 2
 			chip.Parent = grid
-			Role(chip, "Background")
-			Corner(chip, 9)
-			local chipStroke = Stroke(chip, item.Color or DexUI.Theme.Accent, 1, 0.74)
+			Core.Role(chip, "Background")
+			Core.Corner(chip, 9)
+			local chipStroke = Core.Stroke(chip, item.Color or DexUI.Theme.Accent, 1, 0.74)
 			if not item.Color then
-				Role(chipStroke, "Accent")
+				Core.Role(chipStroke, "Accent")
 			end
 
 			local chipPad = Instance.new("UIPadding")
@@ -12366,11 +12445,11 @@ function Tab:AddInfoGrid(opts)
 				iconBox.ClipsDescendants = true
 				iconBox.ZIndex = Z.Content + 3
 				iconBox.Parent = chip
-				Role(iconBox, "Surface")
-				Corner(iconBox, 7)
-				local iStroke = Stroke(iconBox, item.Color or DexUI.Theme.Accent, 1, 0.62)
+				Core.Role(iconBox, "Surface")
+				Core.Corner(iconBox, 7)
+				local iStroke = Core.Stroke(iconBox, item.Color or DexUI.Theme.Accent, 1, 0.62)
 				if not item.Color then
-					Role(iStroke, "Accent")
+					Core.Role(iStroke, "Accent")
 				end
 
 				local iconImg = Instance.new("ImageLabel")
@@ -12391,7 +12470,7 @@ function Tab:AddInfoGrid(opts)
 				if DexUI._ApplyIcon then
 					DexUI:_ApplyIcon(iconImg, item.Icon)
 				else
-					iconImg.Image = ResolveIcon(item.Icon)
+					iconImg.Image = Core.ResolveIcon(item.Icon)
 				end
 				if item.Label then
 					chipIcons[item.Label] = iconImg
@@ -12421,7 +12500,7 @@ function Tab:AddInfoGrid(opts)
 			labelLabel.Text = tostring(item.Label or ""):gsub("^%l", string.upper)
 			labelLabel.TextColor3 = item.Color or DexUI.Theme.Glow or DexUI.Theme.Accent
 			if not item.Color then
-				Role(labelLabel, "Glow")
+				Core.Role(labelLabel, "Glow")
 			end
 			labelLabel.TextSize = 11
 			labelLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -12438,7 +12517,7 @@ function Tab:AddInfoGrid(opts)
 			valueLabel.FontFace = DexUI.Theme.Font
 			valueLabel.Text = tostring(item.Value or "")
 			valueLabel.TextColor3 = DexUI.Theme.Text
-			Role(valueLabel, "Text")
+			Core.Role(valueLabel, "Text")
 			valueLabel.TextSize = 13
 			valueLabel.TextXAlignment = Enum.TextXAlignment.Left
 			valueLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -12478,7 +12557,7 @@ function Tab:AddSystemInfoGrid(opts)
 	local Stats = game:GetService("Stats")
 	local LocalPlayer = Players.LocalPlayer
 
-	local runCount = BumpRunCount()
+	local runCount = Core.BumpRunCount()
 
 	local grid = self:AddInfoGrid({
 		Title = opts.Title or "System Info",
@@ -12488,7 +12567,7 @@ function Tab:AddSystemInfoGrid(opts)
 		Items = {
 			{ Label = "FPS", Value = "--" },
 			{ Label = "Ping", Value = "-- ms" },
-			{ Label = "Executor", Value = GetExecutorName() },
+			{ Label = "Executor", Value = Core.GetExecutorName() },
 			{ Label = "Executions", Value = tostring(runCount) },
 			{ Label = "Server Region", Value = "Unknown" },
 			{ Label = "Time of Day", Value = "--:--" },
@@ -12518,7 +12597,7 @@ function Tab:AddSystemInfoGrid(opts)
 		alive = false
 	end)
 
-	SafeSpawn(function()
+	Core.SafeSpawn(function()
 		while alive and grid.Instance.Parent do
 			pcall(function()
 				local ping = 0
@@ -12529,13 +12608,13 @@ function Tab:AddSystemInfoGrid(opts)
 
 				local h = tonumber(os.date("%H"))
 				local m = tonumber(os.date("%M"))
-				grid:SetValue("Time of Day", FormatClock(h * 60 + m))
+				grid:SetValue("Time of Day", Core.FormatClock(h * 60 + m))
 			end)
 			task.wait(1)
 		end
 	end)
 
-	SafeSpawn(function()
+	Core.SafeSpawn(function()
 		local ok, region = pcall(function()
 			return game:GetService("LocalizationService"):GetCountryRegionForPlayerAsync(LocalPlayer)
 		end)
@@ -12570,7 +12649,7 @@ function Tab:AddActiveUsersGrid(opts)
 		alive = false
 	end)
 
-	SafeSpawn(function()
+	Core.SafeSpawn(function()
 		while alive and grid.Instance.Parent do
 			service:Heartbeat()
 			local count, err = service:GetActiveCount()
@@ -12585,6 +12664,7 @@ function Tab:AddActiveUsersGrid(opts)
 end
 
 function Tab:AddLeaderboard(opts)
+	local Fn = {}
 	opts = opts or {}
 	local jan = self._janitor
 	local service = opts.Service
@@ -12609,8 +12689,8 @@ function Tab:AddLeaderboard(opts)
 	container.Size = UDim2.new(1, 0, 0, totalHeight)
 	container.ZIndex = Z.Content
 	container.Parent = self._page
-	Corner(container, DexUI.Theme.CornerRadiusSm)
-	Stroke(container, Color3.new(1, 1, 1), 1, 0.92)
+	Core.Corner(container, DexUI.Theme.CornerRadiusSm)
+	Core.Stroke(container, Color3.new(1, 1, 1), 1, 0.92)
 	self._window:_RegisterSearchable(self, title, container)
 
 	local titleLabel = Instance.new("TextLabel")
@@ -12618,7 +12698,7 @@ function Tab:AddLeaderboard(opts)
 	titleLabel.FontFace = DexUI.Theme.Font
 	titleLabel.Text = title
 	titleLabel.TextColor3 = DexUI.Theme.Text
-	Role(titleLabel, "Text")
+	Core.Role(titleLabel, "Text")
 	titleLabel.TextSize = 14
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -12633,7 +12713,7 @@ function Tab:AddLeaderboard(opts)
 		descLabel.FontFace = DexUI.Theme.FontRegular
 		descLabel.Text = opts.Description
 		descLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(descLabel, "TextDim")
+		Core.Role(descLabel, "TextDim")
 		descLabel.TextSize = 12
 		descLabel.TextWrapped = true
 		descLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -12658,13 +12738,13 @@ function Tab:AddLeaderboard(opts)
 	revealBtn.Size = UDim2.fromOffset(24, 24)
 	revealBtn.ZIndex = Z.Content + 2
 	revealBtn.Parent = container
-	Corner(revealBtn, 7)
+	Core.Corner(revealBtn, 7)
 
 	local revealIcon = Instance.new("ImageLabel")
 	revealIcon.BackgroundTransparency = 1
-	revealIcon.Image = ResolveIcon(revealMe and "eye" or "eye-off")
+	revealIcon.Image = Core.ResolveIcon(revealMe and "eye" or "eye-off")
 	revealIcon.ImageColor3 = DexUI.Theme.TextDim
-	Role(revealIcon, "TextDim")
+	Core.Role(revealIcon, "TextDim")
 	revealIcon.Size = UDim2.fromOffset(14, 14)
 	revealIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 	revealIcon.Position = UDim2.fromScale(0.5, 0.5)
@@ -12672,12 +12752,12 @@ function Tab:AddLeaderboard(opts)
 	revealIcon.Parent = revealBtn
 
 	jan:Add(revealBtn.MouseEnter:Connect(function()
-		Tween(revealBtn, { BackgroundTransparency = 0.9 }, 0.12)
-		Tween(revealIcon, { ImageColor3 = DexUI.Theme.Text }, 0.12)
+		Core.Tween(revealBtn, { BackgroundTransparency = 0.9 }, 0.12)
+		Core.Tween(revealIcon, { ImageColor3 = DexUI.Theme.Text }, 0.12)
 	end))
 	jan:Add(revealBtn.MouseLeave:Connect(function()
-		Tween(revealBtn, { BackgroundTransparency = 1 }, 0.12)
-		Tween(revealIcon, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
+		Core.Tween(revealBtn, { BackgroundTransparency = 1 }, 0.12)
+		Core.Tween(revealIcon, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
 	end))
 
 	local divider = Instance.new("Frame")
@@ -12707,7 +12787,7 @@ function Tab:AddLeaderboard(opts)
 	emptyLabel.FontFace = DexUI.Theme.FontRegular
 	emptyLabel.Text = "No one's run this yet"
 	emptyLabel.TextColor3 = DexUI.Theme.TextDim
-	Role(emptyLabel, "TextDim")
+	Core.Role(emptyLabel, "TextDim")
 	emptyLabel.TextSize = 12
 	emptyLabel.Position = UDim2.fromOffset(PAD, listY + 10)
 	emptyLabel.Size = UDim2.new(1, -PAD * 2, 0, 16)
@@ -12722,7 +12802,7 @@ function Tab:AddLeaderboard(opts)
 	}
 	local RANK_ICONS = { [1] = "crown", [2] = "medal", [3] = "medal" }
 
-	local function formatSeconds(total)
+	function Fn.formatSeconds(total)
 		total = math.floor(total or 0)
 		local h = math.floor(total / 3600)
 		local m = math.floor((total % 3600) / 60)
@@ -12735,20 +12815,20 @@ function Tab:AddLeaderboard(opts)
 		return string.format("%ds", total)
 	end
 
-	local function fallbackLabel(identity)
+	function Fn.fallbackLabel(identity)
 		local tag = (identity or ""):gsub("-", ""):sub(1, 4):upper()
 		return "Player-" .. (tag ~= "" and tag or "????")
 	end
 
 	local rowFrames = {}
-	local function clearRows()
+	function Fn.clearRows()
 		for _, f in ipairs(rowFrames) do
 			f:Destroy()
 		end
 		table.clear(rowFrames)
 	end
 
-	local function buildRow(index, item)
+	function Fn.buildRow(index, item)
 		local rankColor = RANK_COLORS[index]
 
 		local row = Instance.new("Frame")
@@ -12761,15 +12841,15 @@ function Tab:AddLeaderboard(opts)
 		row.Size = UDim2.new(1, 0, 0, ROW_H)
 		row.ZIndex = Z.Content + 2
 		row.Parent = list
-		Corner(row, DexUI.Theme.CornerRadiusSm)
-		Stroke(row, Color3.new(1, 1, 1), 1, item.IsYou and 0.88 or 0.94)
+		Core.Corner(row, DexUI.Theme.CornerRadiusSm)
+		Core.Stroke(row, Color3.new(1, 1, 1), 1, item.IsYou and 0.88 or 0.94)
 
 		local baseTransparency = row.BackgroundTransparency
 		row.MouseEnter:Connect(function()
-			Tween(row, { BackgroundTransparency = baseTransparency - 0.05 }, 0.12)
+			Core.Tween(row, { BackgroundTransparency = baseTransparency - 0.05 }, 0.12)
 		end)
 		row.MouseLeave:Connect(function()
-			Tween(row, { BackgroundTransparency = baseTransparency }, 0.12)
+			Core.Tween(row, { BackgroundTransparency = baseTransparency }, 0.12)
 		end)
 
 		local rowPad = Instance.new("UIPadding")
@@ -12786,13 +12866,13 @@ function Tab:AddLeaderboard(opts)
 		badge.BorderSizePixel = 0
 		badge.ZIndex = Z.Content + 3
 		badge.Parent = row
-		Corner(badge, 14)
-		Stroke(badge, Color3.new(1, 1, 1), 1, 0.9)
+		Core.Corner(badge, 14)
+		Core.Stroke(badge, Color3.new(1, 1, 1), 1, 0.9)
 
 		if rankColor then
 			local badgeIcon = Instance.new("ImageLabel")
 			badgeIcon.BackgroundTransparency = 1
-			badgeIcon.Image = ResolveIcon(RANK_ICONS[index])
+			badgeIcon.Image = Core.ResolveIcon(RANK_ICONS[index])
 			badgeIcon.ImageColor3 = rankColor
 			badgeIcon.Size = UDim2.fromOffset(15, 15)
 			badgeIcon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -12805,7 +12885,7 @@ function Tab:AddLeaderboard(opts)
 			badgeLabel.FontFace = DexUI.Theme.Font
 			badgeLabel.Text = "#" .. tostring(index)
 			badgeLabel.TextColor3 = DexUI.Theme.TextDim
-			Role(badgeLabel, "TextDim")
+			Core.Role(badgeLabel, "TextDim")
 			badgeLabel.TextSize = 11
 			badgeLabel.Size = UDim2.fromScale(1, 1)
 			badgeLabel.ZIndex = Z.Content + 4
@@ -12822,8 +12902,8 @@ function Tab:AddLeaderboard(opts)
 		avatarHolder.ClipsDescendants = true
 		avatarHolder.ZIndex = Z.Content + 3
 		avatarHolder.Parent = row
-		Corner(avatarHolder, 14)
-		Stroke(avatarHolder, Color3.new(1, 1, 1), 1, 0.85)
+		Core.Corner(avatarHolder, 14)
+		Core.Stroke(avatarHolder, Color3.new(1, 1, 1), 1, 0.85)
 
 		if item.UserId and item.UserId ~= 0 then
 			local avatarImg = Instance.new("ImageLabel")
@@ -12832,7 +12912,7 @@ function Tab:AddLeaderboard(opts)
 			avatarImg.Size = UDim2.fromScale(1, 1)
 			avatarImg.ZIndex = Z.Content + 4
 			avatarImg.Parent = avatarHolder
-			SafeSpawn(function()
+			Core.SafeSpawn(function()
 				local ok, content = pcall(
 					Players.GetUserThumbnailAsync,
 					Players,
@@ -12847,9 +12927,9 @@ function Tab:AddLeaderboard(opts)
 		else
 			local placeholder = Instance.new("ImageLabel")
 			placeholder.BackgroundTransparency = 1
-			placeholder.Image = ResolveIcon("user")
+			placeholder.Image = Core.ResolveIcon("user")
 			placeholder.ImageColor3 = DexUI.Theme.TextDim
-			Role(placeholder, "TextDim")
+			Core.Role(placeholder, "TextDim")
 			placeholder.Size = UDim2.fromOffset(14, 14)
 			placeholder.AnchorPoint = Vector2.new(0.5, 0.5)
 			placeholder.Position = UDim2.fromScale(0.5, 0.5)
@@ -12861,10 +12941,10 @@ function Tab:AddLeaderboard(opts)
 		nameLabel.BackgroundTransparency = 1
 		nameLabel.FontFace = DexUI.Theme.Font
 		nameLabel.Text = (
-			item.NamePreview and item.NamePreview ~= "" and item.NamePreview or fallbackLabel(item.Identity)
+			item.NamePreview and item.NamePreview ~= "" and item.NamePreview or Fn.fallbackLabel(item.Identity)
 		) .. (item.IsYou and "  (You)" or "")
 		nameLabel.TextColor3 = DexUI.Theme.Text
-		Role(nameLabel, "Text")
+		Core.Role(nameLabel, "Text")
 		nameLabel.TextSize = 13
 		nameLabel.TextXAlignment = Enum.TextXAlignment.Left
 		nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -12876,9 +12956,9 @@ function Tab:AddLeaderboard(opts)
 		local timeLabel = Instance.new("TextLabel")
 		timeLabel.BackgroundTransparency = 1
 		timeLabel.FontFace = DexUI.Theme.FontRegular
-		timeLabel.Text = formatSeconds(item.Seconds)
+		timeLabel.Text = Fn.formatSeconds(item.Seconds)
 		timeLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(timeLabel, "TextDim")
+		Core.Role(timeLabel, "TextDim")
 		timeLabel.TextSize = 12
 		timeLabel.TextXAlignment = Enum.TextXAlignment.Right
 		timeLabel.AnchorPoint = Vector2.new(1, 0)
@@ -12890,32 +12970,32 @@ function Tab:AddLeaderboard(opts)
 		return row
 	end
 
-	local function renderRows(items)
-		clearRows()
+	function Fn.renderRows(items)
+		Fn.clearRows()
 		emptyLabel.Visible = #items == 0
 
 		for i, item in ipairs(items) do
 			if i > limit then
 				break
 			end
-			table.insert(rowFrames, buildRow(i, item))
+			table.insert(rowFrames, Fn.buildRow(i, item))
 		end
 	end
 
-	renderRows({})
+	Fn.renderRows({})
 
 	if not service then
 		return { Instance = container }
 	end
 
-	local function maskName(letters, stars)
+	function Fn.maskName(letters, stars)
 		local name = LocalPlayer.Name or ""
 		return name:sub(1, letters) .. stars
 	end
 
 	jan:Add(revealBtn.MouseButton1Click:Connect(function()
 		revealMe = not revealMe
-		revealIcon.Image = ResolveIcon(revealMe and "eye" or "eye-off")
+		revealIcon.Image = Core.ResolveIcon(revealMe and "eye" or "eye-off")
 		DexUI:Notify({
 			Title = "Leaderboard",
 			Text = revealMe and "Your avatar and more of your name will show on the leaderboard."
@@ -12930,10 +13010,10 @@ function Tab:AddLeaderboard(opts)
 		alive = false
 	end)
 
-	SafeSpawn(function()
+	Core.SafeSpawn(function()
 		while alive and container.Parent do
-			local payload = revealMe and { UserId = LocalPlayer.UserId, NamePreview = maskName(4, "*******") }
-				or { UserId = 0, NamePreview = maskName(2, "********") }
+			local payload = revealMe and { UserId = LocalPlayer.UserId, NamePreview = Fn.maskName(4, "*******") }
+				or { UserId = 0, NamePreview = Fn.maskName(2, "********") }
 			service:Heartbeat(payload)
 
 			local items, err = service:GetLeaderboard(limit)
@@ -12941,7 +13021,7 @@ function Tab:AddLeaderboard(opts)
 				for _, item in ipairs(items) do
 					item.IsYou = item.Identity == service.Identity
 				end
-				renderRows(items)
+				Fn.renderRows(items)
 			end
 			task.wait(interval)
 		end
@@ -12965,7 +13045,7 @@ function Tab:AddGradientCard(opts)
 	card.Size = UDim2.new(1, 0, 0, height)
 	card.ZIndex = Z.Content
 	card.Parent = self._page
-	Corner(card, DexUI.Theme.CornerRadiusSm)
+	Core.Corner(card, DexUI.Theme.CornerRadiusSm)
 
 	local gradient = Instance.new("UIGradient")
 	gradient.Color = ColorSequence.new(colorA, colorB)
@@ -13009,7 +13089,7 @@ function Tab:AddGradientCard(opts)
 	if opts.Callback then
 		local chev = Instance.new("ImageLabel")
 		chev.BackgroundTransparency = 1
-		chev.Image = ResolveIcon("chevron-right")
+		chev.Image = Core.ResolveIcon("chevron-right")
 		chev.ImageColor3 = Color3.new(1, 1, 1)
 		chev.ImageTransparency = 0.2
 		chev.Size = UDim2.fromOffset(14, 14)
@@ -13026,7 +13106,7 @@ function Tab:AddGradientCard(opts)
 		veil.Size = UDim2.fromScale(1, 1)
 		veil.ZIndex = Z.Content + 2
 		veil.Parent = card
-		Corner(veil, DexUI.Theme.CornerRadiusSm)
+		Core.Corner(veil, DexUI.Theme.CornerRadiusSm)
 
 		local click = Instance.new("TextButton")
 		click.Text = ""
@@ -13037,21 +13117,21 @@ function Tab:AddGradientCard(opts)
 		click.Parent = card
 
 		click.MouseEnter:Connect(function()
-			Tween(veil, { BackgroundTransparency = 0.9 }, 0.18)
-			Tween(chev, { Position = UDim2.new(1, -10, 0.5, 0) }, 0.18)
+			Core.Tween(veil, { BackgroundTransparency = 0.9 }, 0.18)
+			Core.Tween(chev, { Position = UDim2.new(1, -10, 0.5, 0) }, 0.18)
 		end)
 		click.MouseLeave:Connect(function()
-			Tween(veil, { BackgroundTransparency = 1 }, 0.18)
-			Tween(chev, { Position = UDim2.new(1, -14, 0.5, 0) }, 0.18)
+			Core.Tween(veil, { BackgroundTransparency = 1 }, 0.18)
+			Core.Tween(chev, { Position = UDim2.new(1, -14, 0.5, 0) }, 0.18)
 		end)
 		click.MouseButton1Click:Connect(function()
-			Tween(veil, { BackgroundTransparency = 0.8 }, 0.08)
-			SafeDelay(0.08, function()
+			Core.Tween(veil, { BackgroundTransparency = 0.8 }, 0.08)
+			Core.SafeDelay(0.08, function()
 				if veil.Parent then
-					Tween(veil, { BackgroundTransparency = 0.9 }, 0.18)
+					Core.Tween(veil, { BackgroundTransparency = 0.9 }, 0.18)
 				end
 			end)
-			SafeSpawn(opts.Callback)
+			Core.SafeSpawn(opts.Callback)
 		end)
 	end
 
@@ -13064,14 +13144,15 @@ function Tab:AddGradientCard(opts)
 end
 
 function Tab:AddToggle(idxOrOpts, maybeOpts)
+	local Fn = {}
 	local opts = DexUI._NormOpts(idxOrOpts, maybeOpts)
 	local state = opts.Default == true
 	local hasDesc = opts.Description and opts.Description ~= ""
 	local height = hasDesc and 54 or 40
-	local card = BaseCard(self._page, height)
+	local card = Core.BaseCard(self._page, height)
 
-	local textX = AddLeadingIcon(card, opts.Icon, height)
-	AddTitleDesc(card, textX, 66, opts.Text or "Toggle", opts.Description, height)
+	local textX = Core.AddLeadingIcon(card, opts.Icon, height)
+	Core.AddTitleDesc(card, textX, 66, opts.Text or "Toggle", opts.Description, height)
 	self._window:_RegisterSearchable(self, opts.Text or "Toggle", card)
 
 	local switchBg = Instance.new("Frame")
@@ -13083,10 +13164,10 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 	switchBg.BorderSizePixel = 0
 	switchBg.ZIndex = Z.Content + 1
 	switchBg.Parent = card
-	Corner(switchBg, 11)
+	Core.Corner(switchBg, 11)
 
 	local switchStroke =
-		Stroke(switchBg, state and DexUI.Theme.Accent or Color3.fromRGB(205, 212, 209), 1, state and 0.88 or 0.72)
+		Core.Stroke(switchBg, state and DexUI.Theme.Accent or Color3.fromRGB(205, 212, 209), 1, state and 0.88 or 0.72)
 
 	local switchGradient = Instance.new("UIGradient")
 	switchGradient.Rotation = 0
@@ -13122,7 +13203,7 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 	knob.BorderSizePixel = 0
 	knob.ZIndex = Z.Content + 2
 	knob.Parent = switchBg
-	Corner(knob, 8)
+	Core.Corner(knob, 8)
 
 	local click = Instance.new("TextButton")
 	click.Text = ""
@@ -13132,7 +13213,7 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 	click.ZIndex = Z.Content + 3
 	click.Parent = card
 
-	local function paintSwitchGrad()
+	function Fn.paintSwitchGrad()
 		if state then
 			local da = DexUI.Theme.Accent
 			local db = (DexUI.Config.DualToneEnabled ~= false) and (DexUI.Theme.Glow or da) or da:Lerp(Color3.new(1, 1, 1), 0.25)
@@ -13147,21 +13228,21 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 			})
 		end
 	end
-	self._janitor:Add(DexUI.ThemeChanged.Connect(paintSwitchGrad))
+	self._janitor:Add(DexUI.ThemeChanged.Connect(Fn.paintSwitchGrad))
 
-	local function render()
+	function Fn.render()
 		local anim = 0.28
 		local style, dir = Enum.EasingStyle.Quint, Enum.EasingDirection.InOut
 
 		local switchRole = state and "Accent" or nil
 		switchStroke:SetAttribute(ROLE_ATTR, switchRole)
 		RoleRegistry[switchStroke] = switchRole
-		paintSwitchGrad()
-		Tween(switchBg, {
+		Fn.paintSwitchGrad()
+		Core.Tween(switchBg, {
 			BackgroundColor3 = state and Color3.new(1, 1, 1) or Color3.fromRGB(46, 50, 49),
 			BackgroundTransparency = state and 0 or 0.32,
 		}, anim, style, dir)
-		Tween(switchStroke, {
+		Core.Tween(switchStroke, {
 			Color = state and DexUI.Theme.Accent or Color3.fromRGB(205, 212, 209),
 			Transparency = state and 0.88 or 0.72,
 		}, anim, style, dir)
@@ -13169,7 +13250,7 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 			NumberSequenceKeypoint.new(0, state and 0 or 0.76),
 			NumberSequenceKeypoint.new(1, state and 0 or 0.94),
 		})
-		Tween(knob, {
+		Core.Tween(knob, {
 			BackgroundColor3 = state and Color3.fromRGB(18, 18, 18) or Color3.fromRGB(226, 230, 228),
 			BackgroundTransparency = state and 0 or 0.06,
 			Position = state and UDim2.new(1, -16, 0.5, 0) or UDim2.new(0, 2, 0.5, 0),
@@ -13177,13 +13258,13 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 	end
 
 	local api
-	local signal = MakeSignal()
-	local function fireChanged(newState)
+	local signal = Core.MakeSignal()
+	function Fn.fireChanged(newState)
 		if api then
 			api.Value = newState
 		end
 		if opts.Callback then
-			SafeSpawn(opts.Callback, newState)
+			Core.SafeSpawn(opts.Callback, newState)
 		end
 		signal.Fire(newState)
 	end
@@ -13196,41 +13277,41 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 		if DexUI._Vfx and DexUI._Vfx.SpawnRipple then
 			DexUI._Vfx.SpawnRipple(switchBg, state and DexUI.Theme.TextDim or DexUI.Theme.Accent)
 		end
-		Tween(switchScale, { Scale = 0.91 }, 0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-		SafeDelay(0.08, function()
+		Core.Tween(switchScale, { Scale = 0.91 }, 0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		Core.SafeDelay(0.08, function()
 			if switchScale.Parent then
-				Tween(switchScale, { Scale = 1 }, 0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+				Core.Tween(switchScale, { Scale = 1 }, 0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 			end
 		end)
 		state = not state
-		render()
+		Fn.render()
 		if state then
-			Tween(switchStroke, { Transparency = 0.15, Thickness = 2.6 }, 0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-			SafeDelay(0.1, function()
+			Core.Tween(switchStroke, { Transparency = 0.15, Thickness = 2.6 }, 0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+			Core.SafeDelay(0.1, function()
 				if switchStroke.Parent then
-					Tween(switchStroke, { Transparency = 0.88, Thickness = 1 }, 0.42, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+					Core.Tween(switchStroke, { Transparency = 0.88, Thickness = 1 }, 0.42, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 				end
 			end)
 		end
-		fireChanged(state)
+		Fn.fireChanged(state)
 	end)
 
 	card.MouseEnter:Connect(function()
 		if not locked then
 			local vfx = DexUI._Vfx
-			Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.16)
+			Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.16)
 			if not state then
-				Tween(switchStroke, { Transparency = 0.5 }, 0.16)
-				Tween(switchBg, { BackgroundTransparency = 0.22 }, 0.16)
+				Core.Tween(switchStroke, { Transparency = 0.5 }, 0.16)
+				Core.Tween(switchBg, { BackgroundTransparency = 0.22 }, 0.16)
 			end
 		end
 	end)
 	card.MouseLeave:Connect(function()
 		local vfx = DexUI._Vfx
-		Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
+		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
 		if not state then
-			Tween(switchStroke, { Transparency = 0.72 }, 0.18)
-			Tween(switchBg, { BackgroundTransparency = 0.32 }, 0.18)
+			Core.Tween(switchStroke, { Transparency = 0.72 }, 0.18)
+			Core.Tween(switchBg, { BackgroundTransparency = 0.32 }, 0.18)
 		end
 	end)
 
@@ -13240,9 +13321,9 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 		Set = function(_, value, silent)
 			state = value == true
 			api.Value = state
-			render()
+			Fn.render()
 			if not silent then
-				fireChanged(state)
+				Fn.fireChanged(state)
 			end
 		end,
 		SetValue = function(_, value, silent)
@@ -13264,7 +13345,7 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 			card:Destroy()
 		end,
 	}
-	return RegisterFlag(opts, api, "Toggle")
+	return Core.RegisterFlag(opts, api, "Toggle")
 end
 
 function Tab:CreateToggle(idxOrOpts, maybeOpts)
@@ -13272,23 +13353,24 @@ function Tab:CreateToggle(idxOrOpts, maybeOpts)
 end
 
 function Tab:AddProgress(opts)
+	local Fn = {}
 	opts = opts or {}
 	local maxValue = math.max(tonumber(opts.Max) or 100, 1)
 	local value = math.clamp(tonumber(opts.Value) or 0, 0, maxValue)
 	local hasDesc = opts.Description and opts.Description ~= ""
 	local baseHeight = hasDesc and 52 or 40
 	local extraBottom = 18
-	local card = BaseCard(self._page, baseHeight + extraBottom)
+	local card = Core.BaseCard(self._page, baseHeight + extraBottom)
 
-	local textX = AddLeadingIcon(card, opts.Icon, baseHeight)
-	local _, _, _, getTopPortion = AddTitleDesc(card, textX, 86, opts.Text or "Progress", opts.Description, baseHeight, extraBottom)
+	local textX = Core.AddLeadingIcon(card, opts.Icon, baseHeight)
+	local _, _, _, getTopPortion = Core.AddTitleDesc(card, textX, 86, opts.Text or "Progress", opts.Description, baseHeight, extraBottom)
 	self._window:_RegisterSearchable(self, opts.Text or "Progress", card)
 
 	local valueLabel = Instance.new("TextLabel")
 	valueLabel.BackgroundTransparency = 1
 	valueLabel.FontFace = DexUI.Theme.Font
 	valueLabel.TextColor3 = DexUI.Theme.TextDim
-	Role(valueLabel, "TextDim")
+	Core.Role(valueLabel, "TextDim")
 	valueLabel.TextSize = 12
 	valueLabel.TextXAlignment = Enum.TextXAlignment.Right
 	valueLabel.AnchorPoint = Vector2.new(1, 0.5)
@@ -13297,12 +13379,12 @@ function Tab:AddProgress(opts)
 	valueLabel.ZIndex = Z.Content + 1
 	valueLabel.Parent = card
 
-	local function syncValPos()
+	function Fn.syncValPos()
 		local tp = getTopPortion and getTopPortion() or baseHeight
 		valueLabel.Position = UDim2.new(1, -14, 0, math.floor(tp / 2))
 	end
-	card:GetPropertyChangedSignal("Size"):Connect(syncValPos)
-	SafeDefer(syncValPos)
+	card:GetPropertyChangedSignal("Size"):Connect(Fn.syncValPos)
+	Core.SafeDefer(Fn.syncValPos)
 
 	local track = Instance.new("Frame")
 	track.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -13313,7 +13395,7 @@ function Tab:AddProgress(opts)
 	track.Size = UDim2.new(1, -28, 0, 5)
 	track.ZIndex = Z.Content + 1
 	track.Parent = card
-	Corner(track, 3)
+	Core.Corner(track, 3)
 
 	local fill = Instance.new("Frame")
 	fill.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -13321,7 +13403,7 @@ function Tab:AddProgress(opts)
 	fill.Size = UDim2.fromScale(value / maxValue, 1)
 	fill.ZIndex = Z.Content + 2
 	fill.Parent = track
-	Corner(fill, 2)
+	Core.Corner(fill, 2)
 
 	local fillGradient = Instance.new("UIGradient")
 	fillGradient.Parent = fill
@@ -13350,37 +13432,37 @@ function Tab:AddProgress(opts)
 	end)
 
 	card.MouseEnter:Connect(function()
-		Tween(track, { Size = UDim2.new(1, -28, 0, 7) }, 0.15)
+		Core.Tween(track, { Size = UDim2.new(1, -28, 0, 7) }, 0.15)
 	end)
 	card.MouseLeave:Connect(function()
-		Tween(track, { Size = UDim2.new(1, -28, 0, 5) }, 0.2)
+		Core.Tween(track, { Size = UDim2.new(1, -28, 0, 5) }, 0.2)
 	end)
 
 	local formatter = opts.Format
-	local function render(animate)
+	function Fn.render(animate)
 		local ratio = value / maxValue
 		if animate then
-			Tween(fill, { Size = UDim2.fromScale(ratio, 1) }, 0.34, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-			Tween(valueLabel, { TextColor3 = ratio >= 1 and Color3.fromRGB(96, 214, 142) or DexUI.Theme.TextDim }, 0.3)
+			Core.Tween(fill, { Size = UDim2.fromScale(ratio, 1) }, 0.34, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			Core.Tween(valueLabel, { TextColor3 = ratio >= 1 and Color3.fromRGB(96, 214, 142) or DexUI.Theme.TextDim }, 0.3)
 		else
 			fill.Size = UDim2.fromScale(ratio, 1)
 		end
 		if type(formatter) == "function" then
 			valueLabel.Text = tostring(formatter(value, maxValue))
 		else
-			valueLabel.Text = string.format("%s / %s", FormatNumber(value), FormatNumber(maxValue))
+			valueLabel.Text = string.format("%s / %s", Core.FormatNumber(value), Core.FormatNumber(maxValue))
 		end
 	end
-	render(false)
+	Fn.render(false)
 
-	return RegisterFlag(opts, {
+	return Core.RegisterFlag(opts, {
 		Instance = card,
 		Set = function(_, newValue, newMax)
 			if newMax ~= nil then
 				maxValue = math.max(tonumber(newMax) or maxValue, 1)
 			end
 			value = math.clamp(tonumber(newValue) or value, 0, maxValue)
-			render(true)
+			Fn.render(true)
 		end,
 		Get = function()
 			return value, maxValue
@@ -13397,6 +13479,7 @@ end
 local ActiveSliderOwner = nil
 
 function Tab:AddSlider(idxOrOpts, maybeOpts)
+	local Fn = {}
 	local opts = DexUI._NormOpts(idxOrOpts, maybeOpts)
 	local min = tonumber(opts.Min) or 0
 	local max = tonumber(opts.Max) or 100
@@ -13419,8 +13502,8 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 	local delta = math.max(0, tonumber(DexUI.Config.TextSizeOffset) or 0)
 	local titleH = 18 + delta
 
-	local card = BaseCard(self._page, hasDesc and (74 + delta * 2) or (56 + delta))
-	local textX = AddLeadingIcon(card, opts.Icon, 24)
+	local card = Core.BaseCard(self._page, hasDesc and (74 + delta * 2) or (56 + delta))
+	local textX = Core.AddLeadingIcon(card, opts.Icon, 24)
 	local leadingIcon = card:FindFirstChild("LeadingIcon")
 	if leadingIcon then
 		leadingIcon.AnchorPoint = Vector2.new(0, 0.5)
@@ -13432,7 +13515,7 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 	label.FontFace = DexUI.Theme.Font
 	label.Text = opts.Text or "Slider"
 	label.TextColor3 = DexUI.Theme.Text
-	Role(label, "Text")
+	Core.Role(label, "Text")
 	label.TextSize = 13
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextTruncate = Enum.TextTruncate.AtEnd
@@ -13444,12 +13527,13 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 
 	local descLabel
 	if hasDesc then
+		local SubFn = {}
 		descLabel = Instance.new("TextLabel")
 		descLabel.BackgroundTransparency = 1
 		descLabel.FontFace = DexUI.Theme.FontRegular
 		descLabel.Text = opts.Description
 		descLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(descLabel, "TextDim")
+		Core.Role(descLabel, "TextDim")
 		descLabel.TextSize = 12
 		descLabel.TextWrapped = true
 		descLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -13461,8 +13545,8 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		descLabel.Parent = card
 
 		local lastSW, lastSD = -1, -1
-		local function fitSliderH()
-			local cw = card.AbsoluteSize.X / GetUIScale()
+		function SubFn.fitSliderH()
+			local cw = card.AbsoluteSize.X / Core.GetUIScale()
 			local curD = math.max(0, tonumber(DexUI.Config.TextSizeOffset) or 0)
 			if cw <= 0 or (math.abs(cw - lastSW) < 1 and curD == lastSD) then
 				return
@@ -13475,20 +13559,20 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 			end
 			descLabel.Position = UDim2.fromOffset(textX, 10 + curTH + 2)
 			local avail = math.max(cw - textX - 16, 40)
-			local _, dh = MeasureText(opts.Description, 12 + curD, avail)
+			local _, dh = Core.MeasureText(opts.Description, 12 + curD, avail)
 			local needH = math.max(74 + curD * 2, 10 + curTH + 2 + math.max(14, dh) + 28)
 			card.Size = UDim2.new(1, 0, 0, needH)
 		end
-		card:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitSliderH)
-		SafeDefer(fitSliderH)
+		card:GetPropertyChangedSignal("AbsoluteSize"):Connect(SubFn.fitSliderH)
+		Core.SafeDefer(SubFn.fitSliderH)
 	end
 
 	local valueLabel = Instance.new("TextLabel")
 	valueLabel.BackgroundTransparency = 1
 	valueLabel.FontFace = DexUI.Theme.FontRegular
-	valueLabel.Text = FormatNumber(value) .. (opts.Suffix or "")
+	valueLabel.Text = Core.FormatNumber(value) .. (opts.Suffix or "")
 	valueLabel.TextColor3 = DexUI.Theme.TextDim
-	Role(valueLabel, "TextDim")
+	Core.Role(valueLabel, "TextDim")
 	valueLabel.TextSize = 13
 	valueLabel.TextXAlignment = Enum.TextXAlignment.Right
 	valueLabel.AnchorPoint = Vector2.new(1, 0)
@@ -13505,18 +13589,18 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 	track.BorderSizePixel = 0
 	track.ZIndex = Z.Content + 1
 	track.Parent = card
-	Role(track, "Background")
-	Corner(track, 3)
-	local trackStroke = Stroke(track, DexUI.Theme.Accent, 1, 0.8)
+	Core.Role(track, "Background")
+	Core.Corner(track, 3)
+	local trackStroke = Core.Stroke(track, DexUI.Theme.Accent, 1, 0.8)
 
 	local fill = Instance.new("Frame")
 	fill.BackgroundColor3 = Color3.new(1, 1, 1)
 	fill.BackgroundTransparency = 0
 	fill.BorderSizePixel = 0
-	fill.Size = UDim2.new(SafeAlpha(value, min, max), 0, 1, 0)
+	fill.Size = UDim2.new(Core.SafeAlpha(value, min, max), 0, 1, 0)
 	fill.ZIndex = Z.Content + 2
 	fill.Parent = track
-	Corner(fill, 3)
+	Core.Corner(fill, 3)
 
 	local fillGrad = Instance.new("UIGradient")
 	fillGrad.Parent = fill
@@ -13526,7 +13610,7 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 
 	local knob = Instance.new("Frame")
 	knob.AnchorPoint = Vector2.new(0.5, 0.5)
-	knob.Position = UDim2.new(SafeAlpha(value, min, max), 0, 0.5, 0)
+	knob.Position = UDim2.new(Core.SafeAlpha(value, min, max), 0, 0.5, 0)
 	knob.Size = UDim2.fromOffset(13, 13)
 	knob.BackgroundColor3 = DexUI.Theme.Glow or DexUI.Theme.Accent
 	knob.BackgroundTransparency = 0
@@ -13534,14 +13618,14 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 	knob.ZIndex = Z.Content + 3
 	knob.Parent = track
 	knob:SetAttribute("DexUIAccent", true)
-	Role(knob, "Glow")
-	Corner(knob, 7)
-	Stroke(knob, Color3.fromRGB(10, 12, 11), 2, 0)
+	Core.Role(knob, "Glow")
+	Core.Corner(knob, 7)
+	Core.Stroke(knob, Color3.fromRGB(10, 12, 11), 2, 0)
 
-	local function setVisual(alpha, animated, duration)
+	function Fn.setVisual(alpha, animated, duration)
 		if animated then
-			Tween(fill, { Size = UDim2.new(alpha, 0, 1, 0) }, duration or 0.16)
-			Tween(knob, { Position = UDim2.new(alpha, 0, 0.5, 0) }, duration or 0.16)
+			Core.Tween(fill, { Size = UDim2.new(alpha, 0, 1, 0) }, duration or 0.16)
+			Core.Tween(knob, { Position = UDim2.new(alpha, 0, 0.5, 0) }, duration or 0.16)
 		else
 			fill.Size = UDim2.new(alpha, 0, 1, 0)
 			knob.Position = UDim2.new(alpha, 0, 0.5, 0)
@@ -13549,22 +13633,22 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 	end
 
 	local api
-	local targetAlpha = SafeAlpha(value, min, max)
+	local targetAlpha = Core.SafeAlpha(value, min, max)
 	local visualAlpha = targetAlpha
 
-	local signal = MakeSignal()
-	local function fireChanged(v)
+	local signal = Core.MakeSignal()
+	function Fn.fireChanged(v)
 		if api then
 			api.Value = v
 		end
 		if opts.Callback then
-			SafeSpawn(opts.Callback, v)
+			Core.SafeSpawn(opts.Callback, v)
 		end
 		signal.Fire(v)
 	end
 
-	local function setValueLabel()
-		valueLabel.Text = FormatNumber(value) .. (opts.Suffix or "")
+	function Fn.setValueLabel()
+		valueLabel.Text = Core.FormatNumber(value) .. (opts.Suffix or "")
 	end
 
 	local moveTo
@@ -13572,6 +13656,7 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 	local canTypeValue = not IsMobileDevice and opts.ValueInput ~= false
 
 	if canTypeValue then
+		local SubFn = {}
 		local boxWidth = 54
 
 		local valueBox = Instance.new("TextBox")
@@ -13584,7 +13669,7 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		valueBox.Text = ""
 		valueBox.PlaceholderText = ""
 		valueBox.TextColor3 = DexUI.Theme.Text
-		Role(valueBox, "Text")
+		Core.Role(valueBox, "Text")
 		valueBox.TextSize = 13
 		valueBox.TextXAlignment = Enum.TextXAlignment.Center
 		valueBox.AnchorPoint = Vector2.new(1, 0)
@@ -13593,8 +13678,8 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		valueBox.Visible = false
 		valueBox.ZIndex = valueLabel.ZIndex + 2
 		valueBox.Parent = card
-		Corner(valueBox, 6)
-		local valueBoxStroke = Stroke(valueBox, DexUI.Theme.Accent, 1, 0.4)
+		Core.Corner(valueBox, 6)
+		local valueBoxStroke = Core.Stroke(valueBox, DexUI.Theme.Accent, 1, 0.4)
 
 		local valueClick = Instance.new("TextButton")
 		valueClick.Name = "ValueClick"
@@ -13608,14 +13693,14 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		valueClick.Size = valueBox.Size
 		valueClick.ZIndex = valueLabel.ZIndex + 1
 		valueClick.Parent = card
-		Corner(valueClick, 6)
+		Core.Corner(valueClick, 6)
 
 		valueLabel.AnchorPoint = Vector2.new(0.5, 0.5)
 		valueLabel.Position = UDim2.new(1, -12 - boxWidth / 2, 0, 17)
 		valueLabel.Size = UDim2.fromOffset(boxWidth, 22)
 		valueLabel.TextXAlignment = Enum.TextXAlignment.Center
 
-		local function closeValueBox(apply)
+		function SubFn.closeValueBox(apply)
 			if not valueBox.Visible then
 				return
 			end
@@ -13625,35 +13710,35 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 			valueLabel.Visible = true
 			if apply and typed then
 				moveTo(typed, true)
-				fireChanged(value)
+				Fn.fireChanged(value)
 			end
 		end
 
-		local function openValueBox()
+		function SubFn.openValueBox()
 			if valueBox.Visible or opts.ReadOnly then
 				return
 			end
 			valueLabel.Visible = false
 			valueClick.Visible = false
 			valueBox.Visible = true
-			valueBox.Text = FormatNumber(value)
+			valueBox.Text = Core.FormatNumber(value)
 			valueBoxStroke.Color = DexUI.Theme.Accent
 			valueBox:CaptureFocus()
 			valueBox.CursorPosition = #valueBox.Text + 1
 			valueBox.SelectionStart = 1
 		end
 
-		jan:Add(valueClick.MouseButton1Click:Connect(openValueBox))
+		jan:Add(valueClick.MouseButton1Click:Connect(SubFn.openValueBox))
 		jan:Add(valueClick.MouseEnter:Connect(function()
-			Tween(valueClick, { BackgroundTransparency = 0.93 }, MOTION.Fast)
-			Tween(valueLabel, { TextColor3 = DexUI.Theme.Text }, MOTION.Fast)
+			Core.Tween(valueClick, { BackgroundTransparency = 0.93 }, MOTION.Fast)
+			Core.Tween(valueLabel, { TextColor3 = DexUI.Theme.Text }, MOTION.Fast)
 		end))
 		jan:Add(valueClick.MouseLeave:Connect(function()
-			Tween(valueClick, { BackgroundTransparency = 1 }, MOTION.Fast)
-			Tween(valueLabel, { TextColor3 = DexUI.Theme.TextDim }, MOTION.Fast)
+			Core.Tween(valueClick, { BackgroundTransparency = 1 }, MOTION.Fast)
+			Core.Tween(valueLabel, { TextColor3 = DexUI.Theme.TextDim }, MOTION.Fast)
 		end))
 		jan:Add(valueBox.FocusLost:Connect(function(enterPressed)
-			closeValueBox(enterPressed ~= false)
+			SubFn.closeValueBox(enterPressed ~= false)
 		end))
 	end
 
@@ -13662,11 +13747,11 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		if increment and increment > 0 then
 			value = math.clamp(min + math.floor((value - min) / increment + 0.5) * increment, min, max)
 		end
-		local alpha = SafeAlpha(value, min, max)
+		local alpha = Core.SafeAlpha(value, min, max)
 		targetAlpha = alpha
 		visualAlpha = alpha
-		setValueLabel()
-		setVisual(alpha, animated ~= false, 0.18)
+		Fn.setValueLabel()
+		Fn.setVisual(alpha, animated ~= false, 0.18)
 	end
 
 	local dragging = false
@@ -13674,40 +13759,40 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 	local sliderOwner = {}
 	local followConn = nil
 
-	local function updateFromX(xPos)
+	function Fn.updateFromX(xPos)
 		if track.AbsoluteSize.X <= 0 then
 			return
 		end
 		targetAlpha = math.clamp((xPos - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
 		local raw = min + targetAlpha * (max - min)
-		local newValue = SnapToIncrement(raw, min, max, increment)
+		local newValue = Core.SnapToIncrement(raw, min, max, increment)
 		if newValue ~= value then
 			value = newValue
-			setValueLabel()
-			fireChanged(value)
+			Fn.setValueLabel()
+			Fn.fireChanged(value)
 		end
 	end
 
 	local SLIDER_SMOOTH = 22
 
-	local function stopFollow()
+	function Fn.stopFollow()
 		if followConn then
 			followConn:Disconnect()
 			followConn = nil
 		end
 	end
 
-	local function releaseSlider()
+	function Fn.releaseSlider()
 		if ActiveSliderOwner == sliderOwner then
 			ActiveSliderOwner = nil
 		end
 		dragging = false
 		sliderInput = nil
-		stopFollow()
+		Fn.stopFollow()
 	end
-	jan:Add(releaseSlider)
-	jan:Add(card.Destroying:Connect(releaseSlider))
-	jan:Add(UserInputService.WindowFocusReleased:Connect(releaseSlider))
+	jan:Add(Fn.releaseSlider)
+	jan:Add(card.Destroying:Connect(Fn.releaseSlider))
+	jan:Add(UserInputService.WindowFocusReleased:Connect(Fn.releaseSlider))
 
 	local hitBox = Instance.new("TextButton")
 	hitBox.Name = "SliderHitBox"
@@ -13721,13 +13806,13 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 	hitBox.Parent = track
 
 	jan:Add(hitBox.MouseEnter:Connect(function()
-		Tween(knob, { Size = UDim2.fromOffset(16, 16) }, 0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-		Tween(trackStroke, { Transparency = 0.45 }, 0.14)
+		Core.Tween(knob, { Size = UDim2.fromOffset(16, 16) }, 0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		Core.Tween(trackStroke, { Transparency = 0.45 }, 0.14)
 	end))
 	jan:Add(hitBox.MouseLeave:Connect(function()
 		if not dragging then
-			Tween(knob, { Size = UDim2.fromOffset(13, 13) }, 0.16)
-			Tween(trackStroke, { Transparency = 0.8 }, 0.16)
+			Core.Tween(knob, { Size = UDim2.fromOffset(13, 13) }, 0.16)
+			Core.Tween(trackStroke, { Transparency = 0.8 }, 0.16)
 		end
 	end))
 
@@ -13744,14 +13829,14 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		ActiveSliderOwner = sliderOwner
 		dragging = true
 		sliderInput = input
-		Tween(knob, { Size = UDim2.fromOffset(17, 17) }, 0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-		Tween(trackStroke, { Transparency = 0.3 }, 0.12)
-		updateFromX(input.Position.X)
+		Core.Tween(knob, { Size = UDim2.fromOffset(17, 17) }, 0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		Core.Tween(trackStroke, { Transparency = 0.3 }, 0.12)
+		Fn.updateFromX(input.Position.X)
 
-		stopFollow()
+		Fn.stopFollow()
 		followConn = RunService.RenderStepped:Connect(function(dt)
 			if not track.Parent then
-				stopFollow()
+				Fn.stopFollow()
 				return
 			end
 			local a = 1 - math.exp(-SLIDER_SMOOTH * dt)
@@ -13759,7 +13844,7 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 			if math.abs(targetAlpha - visualAlpha) < 0.001 then
 				visualAlpha = targetAlpha
 			end
-			setVisual(visualAlpha, false)
+			Fn.setVisual(visualAlpha, false)
 		end)
 		jan:Add(followConn)
 	end))
@@ -13776,7 +13861,7 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 				and input.UserInputType == Enum.UserInputType.MouseMovement
 			)
 		then
-			updateFromX(input.Position.X)
+			Fn.updateFromX(input.Position.X)
 		end
 	end))
 
@@ -13794,22 +13879,22 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		then
 			return
 		end
-		releaseSlider()
-		Tween(knob, { Size = UDim2.fromOffset(13, 13) }, 0.16)
-		Tween(trackStroke, { Transparency = 0.8 }, 0.16)
-		targetAlpha = SafeAlpha(value, min, max)
+		Fn.releaseSlider()
+		Core.Tween(knob, { Size = UDim2.fromOffset(13, 13) }, 0.16)
+		Core.Tween(trackStroke, { Transparency = 0.8 }, 0.16)
+		targetAlpha = Core.SafeAlpha(value, min, max)
 		visualAlpha = targetAlpha
-		setVisual(targetAlpha, true, 0.12)
+		Fn.setVisual(targetAlpha, true, 0.12)
 	end))
 
 	api = {
 		Instance = card,
 		Value = value,
 		Set = function(_, v, silent)
-			moveTo(SnapToIncrement(tonumber(v) or min, min, max, increment), true)
+			moveTo(Core.SnapToIncrement(tonumber(v) or min, min, max, increment), true)
 			api.Value = value
 			if not silent then
-				fireChanged(value)
+				Fn.fireChanged(value)
 			end
 		end,
 		SetValue = function(_, v, silent)
@@ -13827,23 +13912,23 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 			return signal.Connect(fn)
 		end,
 		Destroy = function()
-			stopFollow()
+			Fn.stopFollow()
 			signal.Clear()
 			card:Destroy()
 		end,
 	}
-	return RegisterFlag(opts, api, "Slider")
+	return Core.RegisterFlag(opts, api, "Slider")
 end
 
 function Tab:CreateSlider(idxOrOpts, maybeOpts)
 	return self:AddSlider(idxOrOpts, maybeOpts)
 end
 
-local function ComputePopupPosition(window, card, w, h, bounds)
-	local s = GetUIScale()
+function Core.ComputePopupPosition(window, card, w, h, bounds)
+	local s = Core.GetUIScale()
 	local realW, realH = w * s, h * s
 
-	local view = ViewportSize()
+	local view = Core.ViewportSize()
 
 	local winPos = (bounds and bounds.AbsolutePosition) or window.AbsolutePosition
 	local winSize = (bounds and bounds.AbsoluteSize) or window.AbsoluteSize
@@ -13858,7 +13943,7 @@ local function ComputePopupPosition(window, card, w, h, bounds)
 	if maxX < minX then
 		px = winPos.X + (winSize.X - realW) / 2
 	else
-		px = SafeClamp(cardPos.X + cardSize.X - realW + 2 * s, minX, maxX)
+		px = Core.SafeClamp(cardPos.X + cardSize.X - realW + 2 * s, minX, maxX)
 	end
 
 	local topLimit = winPos.Y + pad
@@ -13877,16 +13962,17 @@ local function ComputePopupPosition(window, card, w, h, bounds)
 		py = topLimit
 	end
 
-	px = SafeClamp(px, 8, math.max(8, view.X - realW - 8))
-	py = SafeClamp(py, 8, math.max(8, view.Y - realH - 8))
+	px = Core.SafeClamp(px, 8, math.max(8, view.X - realW - 8))
+	py = Core.SafeClamp(py, 8, math.max(8, view.Y - realH - 8))
 
 	return math.round(px / s), math.round(py / s)
 end
 
 function Tab:AddDropdown(idxOrOpts, maybeOpts)
+	local Fn = {}
 	local opts = DexUI._NormOpts(idxOrOpts, maybeOpts)
 	local ownerTab = self
-	local function optionText(v)
+	function Fn.optionText(v)
 		if typeof(v) == "Instance" then
 			return v.Name
 		end
@@ -13911,12 +13997,12 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	local height = hasDesc and 54 or 40
 	local jan = self._janitor
 
-	local function rebuildOptions(list)
+	function Fn.rebuildOptions(list)
 		table.clear(optionItems)
 		table.clear(options)
 		if type(list) == "table" then
 			for _, raw in ipairs(list) do
-				local label = optionText(raw)
+				local label = Fn.optionText(raw)
 				if label ~= "" then
 					local id = #optionItems + 1
 					optionItems[id] = { Id = id, Raw = raw, Label = label }
@@ -13925,15 +14011,15 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 			end
 		end
 	end
-	rebuildOptions(opts.Options or {})
+	Fn.rebuildOptions(opts.Options or {})
 
-	local function findIdByValue(val)
+	function Fn.findIdByValue(val)
 		for _, item in ipairs(optionItems) do
 			if item.Raw == val then
 				return item.Id
 			end
 		end
-		local txt = optionText(val)
+		local txt = Fn.optionText(val)
 		if txt ~= "" then
 			for _, item in ipairs(optionItems) do
 				if item.Label == txt then
@@ -13950,26 +14036,26 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		if type(opts.Default) == "table" then
 			for k, v in pairs(opts.Default) do
 				if type(k) == "number" then
-					local id = findIdByValue(v)
+					local id = Fn.findIdByValue(v)
 					if id then
 						selected[id] = true
 					end
 				elseif v == true then
-					local id = findIdByValue(k)
+					local id = Fn.findIdByValue(k)
 					if id then
 						selected[id] = true
 					end
 				end
 			end
 		elseif opts.Default ~= nil then
-			local id = findIdByValue(opts.Default)
+			local id = Fn.findIdByValue(opts.Default)
 			if id then
 				selected[id] = true
 			end
 		end
 	else
 		if opts.Default ~= nil then
-			local id = findIdByValue(opts.Default)
+			local id = Fn.findIdByValue(opts.Default)
 			if not id and type(opts.Default) == "number" and optionItems[opts.Default] then
 				id = opts.Default
 			end
@@ -13980,9 +14066,9 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	end
 
 	local api
-	local signal = MakeSignal()
+	local signal = Core.MakeSignal()
 
-	local function getValueOut()
+	function Fn.getValueOut()
 		if isMulti then
 			if isFluentMulti then
 				local map = {}
@@ -14005,24 +14091,24 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		return item and item.Raw or nil
 	end
 
-	local function fireChanged(newValue)
+	function Fn.fireChanged(newValue)
 		if api then
 			api.Value = newValue
 		end
 		if opts.Callback then
-			SafeSpawn(opts.Callback, newValue)
+			Core.SafeSpawn(opts.Callback, newValue)
 		end
 		signal.Fire(newValue)
 	end
 
-	local function isOptionSelected(id)
+	function Fn.isOptionSelected(id)
 		if isMulti then
 			return selected[id] == true
 		end
 		return id == selected
 	end
 
-	local function formatValue()
+	function Fn.formatValue()
 		if isMulti then
 			local count, firstLabel = 0, nil
 			for _, item in ipairs(optionItems) do
@@ -14045,8 +14131,8 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		return (item and item.Label ~= "" and item.Label) or "None"
 	end
 
-	local card = BaseCard(self._page, height)
-	local textX = AddLeadingIcon(card, opts.Icon, height)
+	local card = Core.BaseCard(self._page, height)
+	local textX = Core.AddLeadingIcon(card, opts.Icon, height)
 
 	local valuePill = Instance.new("Frame")
 	valuePill.Name = "ValuePill"
@@ -14058,16 +14144,16 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	valuePill.BorderSizePixel = 0
 	valuePill.ZIndex = Z.Content + 1
 	valuePill.Parent = card
-	Role(valuePill, "Background")
-	Corner(valuePill, 8)
-	Stroke(valuePill, DexUI.Theme.Accent, 1, 0.7)
+	Core.Role(valuePill, "Background")
+	Core.Corner(valuePill, 8)
+	Core.Stroke(valuePill, DexUI.Theme.Accent, 1, 0.7)
 
 	local valueLabel = Instance.new("TextLabel")
 	valueLabel.BackgroundTransparency = 1
 	valueLabel.FontFace = DexUI.Theme.Font
-	valueLabel.Text = formatValue()
+	valueLabel.Text = Fn.formatValue()
 	valueLabel.TextColor3 = DexUI.Theme.Text
-	Role(valueLabel, "Text")
+	Core.Role(valueLabel, "Text")
 	valueLabel.TextSize = 12
 	valueLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	valueLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -14079,9 +14165,9 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 
 	local chevron = Instance.new("ImageLabel")
 	chevron.BackgroundTransparency = 1
-	chevron.Image = ResolveIcon("chevron-down")
+	chevron.Image = Core.ResolveIcon("chevron-down")
 	chevron.ImageColor3 = DexUI.Theme.Accent
-	Role(chevron, "Accent")
+	Core.Role(chevron, "Accent")
 	chevron.Size = UDim2.fromOffset(13, 13)
 	chevron.AnchorPoint = Vector2.new(1, 0.5)
 	chevron.Position = UDim2.new(1, -8, 0.5, 0)
@@ -14089,15 +14175,15 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	chevron.Parent = valuePill
 
 	local pillWidth = 124
-	local _, _, refreshDropdownLayout = AddTitleDesc(card, textX, function()
+	local _, _, refreshDropdownLayout = Core.AddTitleDesc(card, textX, function()
 		return pillWidth + 22
 	end, opts.Text or "Dropdown", opts.Description, height)
 	self._window:_RegisterSearchable(self, opts.Text or "Dropdown", card)
 
-	local function syncValuePill()
-		local txt = formatValue()
+	function Fn.syncValuePill()
+		local txt = Fn.formatValue()
 		valueLabel.Text = txt
-		local tw = MeasureText(txt, 12, 400)
+		local tw = Core.MeasureText(txt, 12, 400)
 		local targetW = math.clamp(tw + 38, 86, 168)
 		if math.abs(targetW - pillWidth) >= 2 then
 			pillWidth = targetW
@@ -14105,7 +14191,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 			refreshDropdownLayout()
 		end
 	end
-	SafeDefer(syncValuePill)
+	Core.SafeDefer(Fn.syncValuePill)
 
 	local click = Instance.new("TextButton")
 	click.Text = ""
@@ -14119,13 +14205,13 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	local popupFrame, popupBackdrop, followConn, scrollConn
 	local optionButtons = {}
 
-	local function closePopup()
+	function Fn.closePopup()
 		if not popupOpen then
 			return
 		end
 		popupOpen = false
-		RegisterPopupClose(closePopup)
-		Tween(chevron, { Rotation = 0 }, 0.18)
+		Core.RegisterPopupClose(Fn.closePopup)
+		Core.Tween(chevron, { Rotation = 0 }, 0.18)
 
 		if followConn then
 			followConn:Disconnect()
@@ -14145,14 +14231,14 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		if popupFrame then
 			local pf = popupFrame
 			popupFrame = nil
-			Tween(
+			Core.Tween(
 				pf,
 				{ Size = UDim2.new(0, pf.Size.X.Offset, 0, 0), GroupTransparency = 1 },
 				0.22,
 				Enum.EasingStyle.Quint,
 				Enum.EasingDirection.In
 			)
-			SafeDelay(0.24, function()
+			Core.SafeDelay(0.24, function()
 				if pf then
 					pf:Destroy()
 				end
@@ -14160,41 +14246,42 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		end
 	end
 
-	local function refreshOptionVisual(id)
+	function Fn.refreshOptionVisual(id)
 		local entry = optionButtons[id]
 		if not entry then
 			return
 		end
-		local sel = isOptionSelected(id)
-		Tween(entry.button, { BackgroundTransparency = sel and 0.9 or 1 }, 0.12)
-		Tween(entry.label, { TextColor3 = sel and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.12)
+		local sel = Fn.isOptionSelected(id)
+		Core.Tween(entry.button, { BackgroundTransparency = sel and 0.9 or 1 }, 0.12)
+		Core.Tween(entry.label, { TextColor3 = sel and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.12)
 		if entry.check then
 			entry.check:SetAttribute(ROLE_ATTR, sel and "Accent" or nil)
 			RoleRegistry[entry.check] = sel and "Accent" or nil
-			Tween(entry.check, {
+			Core.Tween(entry.check, {
 				BackgroundColor3 = sel and DexUI.Theme.Accent or Color3.new(1, 1, 1),
 				BackgroundTransparency = sel and 0 or 0.9,
 			}, 0.12)
 		end
 		if entry.checkIcon then
-			Tween(entry.checkIcon, { ImageTransparency = sel and 0 or 1 }, 0.12)
+			Core.Tween(entry.checkIcon, { ImageTransparency = sel and 0 or 1 }, 0.12)
 		end
 	end
 
-	local function openPopup()
+	function Fn.openPopup()
+		local SubFn = {}
 		if popupOpen then
 			return
 		end
 		popupOpen = true
-		RegisterPopupOpen(closePopup)
-		Tween(chevron, { Rotation = 180 }, 0.18)
+		Core.RegisterPopupOpen(Fn.closePopup)
+		Core.Tween(chevron, { Rotation = 180 }, 0.18)
 
 		local root = DexUI._Root
 		local mainWindow = self._window and self._window._gui or root
 
 		local area = self._window and self._window._content
-		local areaH = (area and area.AbsoluteSize.Y or mainWindow.AbsoluteSize.Y) / GetUIScale()
-		local areaW = (area and area.AbsoluteSize.X or mainWindow.AbsoluteSize.X) / GetUIScale()
+		local areaH = (area and area.AbsoluteSize.Y or mainWindow.AbsoluteSize.Y) / Core.GetUIScale()
+		local areaW = (area and area.AbsoluteSize.X or mainWindow.AbsoluteSize.X) / Core.GetUIScale()
 
 		local useSearch = #optionItems > 18
 		local searchBarH = useSearch and 34 or 0
@@ -14205,7 +14292,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		local targetHeight = math.min(
 			contentH,
 			(IsMobileDevice and 190 or 224) + (useSearch and 28 or 0),
-			math.max(1, (ViewportSize().Y - 16) / GetUIScale()),
+			math.max(1, (Core.ViewportSize().Y - 16) / Core.GetUIScale()),
 			maxByArea
 		)
 
@@ -14213,12 +14300,12 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		local popupW = IsMobileDevice and 156 or 140
 		local sampleStep = math.max(1, math.floor(#optionItems / 60))
 		for idx = 1, #optionItems, sampleStep do
-			local w = MeasureText(optionItems[idx].Label, 13, 1000)
+			local w = Core.MeasureText(optionItems[idx].Label, 13, 1000)
 			popupW = math.max(popupW, w + trailing + 22)
 		end
-		popupW = math.min(popupW, ViewportSize().X / GetUIScale() - 24, math.max(132, areaW - 8))
+		popupW = math.min(popupW, Core.ViewportSize().X / Core.GetUIScale() - 24, math.max(132, areaW - 8))
 
-		popupBackdrop = MakePopupBackdrop(closePopup)
+		popupBackdrop = Core.MakePopupBackdrop(Fn.closePopup)
 
 		popupFrame = Instance.new("CanvasGroup")
 		popupFrame.Name = "DropdownPopup"
@@ -14230,15 +14317,13 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		popupFrame.ZIndex = Z.Popup
 		popupFrame.Size = UDim2.new(0, popupW, 0, 0)
 		popupFrame.Parent = root
-		Corner(popupFrame, 10)
-		local popupStroke = Stroke(popupFrame, DexUI.Theme.Accent, 1.2, 0.48)
-		if DexUI._Vfx and DexUI._Vfx.AddBevel3D then
-			DexUI._Vfx.AddBevel3D(popupFrame, 10, DexUI.Theme.Glow, 0.4)
-		end
-		GlassLayer(popupFrame, 10, 0.97)
+		Core.Corner(popupFrame, 10)
+		local popupStroke = Core.Stroke(popupFrame, DexUI.Theme.Accent, 1.2, 0.48)
+
+		Core.GlassLayer(popupFrame, 10, 0.97)
 
 		local px, py =
-			ComputePopupPosition(mainWindow, card, popupW, targetHeight, self._window and self._window._content)
+			Core.ComputePopupPosition(mainWindow, card, popupW, targetHeight, self._window and self._window._content)
 		popupFrame.Position = UDim2.fromOffset(px, py)
 
 		local searchBox
@@ -14252,12 +14337,12 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 			searchBar.Size = UDim2.new(1, -16, 0, 26)
 			searchBar.ZIndex = Z.Popup + 2
 			searchBar.Parent = popupFrame
-			Corner(searchBar, 7)
-			Stroke(searchBar, Color3.new(1, 1, 1), 1, 0.88)
+			Core.Corner(searchBar, 7)
+			Core.Stroke(searchBar, Color3.new(1, 1, 1), 1, 0.88)
 
 			local searchIcon = Instance.new("ImageLabel")
 			searchIcon.BackgroundTransparency = 1
-			searchIcon.Image = ResolveIcon("search")
+			searchIcon.Image = Core.ResolveIcon("search")
 			searchIcon.ImageColor3 = DexUI.Theme.TextDim
 			searchIcon.Size = UDim2.fromOffset(12, 12)
 			searchIcon.AnchorPoint = Vector2.new(0, 0.5)
@@ -14306,14 +14391,14 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		optLayout.SortOrder = Enum.SortOrder.LayoutOrder
 		optLayout.Parent = optionsHolder
 
-		AddScrollbar(optionsHolder)
-		AddContentScrollThumb(optionsHolder, optLayout, popupFrame, {
+		Core.AddScrollbar(optionsHolder)
+		Core.AddContentScrollThumb(optionsHolder, optLayout, popupFrame, {
 			Add = function(_, conn)
 				scrollConn = conn
 			end,
 		})
 
-		local function renderList(filterQuery)
+		function SubFn.renderList(filterQuery)
 			for _, child in ipairs(optionsHolder:GetChildren()) do
 				if child:IsA("GuiObject") then
 					child:Destroy()
@@ -14334,19 +14419,19 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 						optBtn.Text = ""
 						optBtn.AutoButtonColor = false
 						optBtn.BackgroundColor3 = Color3.new(1, 1, 1)
-						optBtn.BackgroundTransparency = isOptionSelected(id) and 0.9 or 1
+						optBtn.BackgroundTransparency = Fn.isOptionSelected(id) and 0.9 or 1
 						optBtn.BorderSizePixel = 0
 						optBtn.Size = UDim2.new(1, 0, 0, rowH)
 						optBtn.LayoutOrder = matched
 						optBtn.ZIndex = Z.Popup + 2
 						optBtn.Parent = optionsHolder
-						Corner(optBtn, 8)
+						Core.Corner(optBtn, 8)
 
 						local optLabel = Instance.new("TextLabel")
 						optLabel.BackgroundTransparency = 1
 						optLabel.FontFace = DexUI.Theme.FontRegular
 						optLabel.Text = item.Label
-						optLabel.TextColor3 = isOptionSelected(id) and DexUI.Theme.Text or DexUI.Theme.TextDim
+						optLabel.TextColor3 = Fn.isOptionSelected(id) and DexUI.Theme.Text or DexUI.Theme.TextDim
 						optLabel.TextSize = 13
 						optLabel.TextXAlignment = Enum.TextXAlignment.Left
 						optLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -14363,22 +14448,22 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 							check.AnchorPoint = Vector2.new(1, 0.5)
 							check.Position = UDim2.new(1, -10, 0.5, 0)
 							check.Size = UDim2.fromOffset(14, 14)
-							check.BackgroundColor3 = isOptionSelected(id) and DexUI.Theme.Accent or Color3.new(1, 1, 1)
-							check.BackgroundTransparency = isOptionSelected(id) and 0 or 0.9
+							check.BackgroundColor3 = Fn.isOptionSelected(id) and DexUI.Theme.Accent or Color3.new(1, 1, 1)
+							check.BackgroundTransparency = Fn.isOptionSelected(id) and 0 or 0.9
 							check:SetAttribute("DexUIAccent", true)
 							check.BorderSizePixel = 0
 							check.ZIndex = Z.Popup + 3
 							check.Parent = optBtn
-							Corner(check, 4)
-							Stroke(check, Color3.new(1, 1, 1), 1, 0.75)
+							Core.Corner(check, 4)
+							Core.Stroke(check, Color3.new(1, 1, 1), 1, 0.75)
 
 							local checkIcon = Instance.new("ImageLabel")
 							checkIcon.Name = "Icon"
 							checkIcon.BackgroundTransparency = 1
-							checkIcon.Image = ResolveIcon("check")
+							checkIcon.Image = Core.ResolveIcon("check")
 							checkIcon.ImageColor3 = DexUI.Theme.Background
-							Role(checkIcon, "Background")
-							checkIcon.ImageTransparency = isOptionSelected(id) and 0 or 1
+							Core.Role(checkIcon, "Background")
+							checkIcon.ImageTransparency = Fn.isOptionSelected(id) and 0 or 1
 							checkIcon.Size = UDim2.fromOffset(10, 10)
 							checkIcon.AnchorPoint = Vector2.new(0.5, 0.5)
 							checkIcon.Position = UDim2.fromScale(0.5, 0.5)
@@ -14387,13 +14472,13 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 
 							entry.check = check
 							entry.checkIcon = checkIcon
-						elseif isOptionSelected(id) then
+						elseif Fn.isOptionSelected(id) then
 							local check = Instance.new("ImageLabel")
 							check.Name = "SingleCheck"
 							check.BackgroundTransparency = 1
-							check.Image = ResolveIcon("check")
+							check.Image = Core.ResolveIcon("check")
 							check.ImageColor3 = DexUI.Theme.Text
-							Role(check, "Text")
+							Core.Role(check, "Text")
 							check.Size = UDim2.fromOffset(14, 14)
 							check.AnchorPoint = Vector2.new(1, 0.5)
 							check.Position = UDim2.new(1, -10, 0.5, 0)
@@ -14404,27 +14489,27 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 						optionButtons[id] = entry
 
 						optBtn.MouseEnter:Connect(function()
-							if not isOptionSelected(id) then
-								Tween(optBtn, { BackgroundTransparency = 0.85 }, 0.12)
+							if not Fn.isOptionSelected(id) then
+								Core.Tween(optBtn, { BackgroundTransparency = 0.85 }, 0.12)
 							end
 						end)
 						optBtn.MouseLeave:Connect(function()
-							if not isOptionSelected(id) then
-								Tween(optBtn, { BackgroundTransparency = 1 }, 0.12)
+							if not Fn.isOptionSelected(id) then
+								Core.Tween(optBtn, { BackgroundTransparency = 1 }, 0.12)
 							end
 						end)
 
 						optBtn.MouseButton1Click:Connect(function()
 							if isMulti then
 								selected[id] = (not selected[id]) or nil
-								refreshOptionVisual(id)
-								syncValuePill()
-								fireChanged(getValueOut())
+								Fn.refreshOptionVisual(id)
+								Fn.syncValuePill()
+								Fn.fireChanged(Fn.getValueOut())
 							else
 								selected = id
-								syncValuePill()
-								fireChanged(getValueOut())
-								closePopup()
+								Fn.syncValuePill()
+								Fn.fireChanged(Fn.getValueOut())
+								Fn.closePopup()
 							end
 						end)
 					end
@@ -14456,21 +14541,22 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 			end
 		end
 
-		renderList("")
+		SubFn.renderList("")
 		if searchBox then
 			searchBox:GetPropertyChangedSignal("Text"):Connect(function()
 				if popupFrame and popupFrame.Parent then
-					renderList(searchBox.Text)
+					SubFn.renderList(searchBox.Text)
 				end
 			end)
 		end
 
-		Tween(popupFrame, {
+		Core.Tween(popupFrame, {
 			Size = UDim2.new(0, popupW, 0, targetHeight),
 			GroupTransparency = 0,
 		}, 0.24, MOTION.Style, MOTION.Direction)
-		Tween(popupStroke, { Transparency = 0.36 }, MOTION.Normal, MOTION.Style, MOTION.Direction)
+		Core.Tween(popupStroke, { Transparency = 0.36 }, MOTION.Normal, MOTION.Style, MOTION.Direction)
 
+		local lastCardPos, lastCardSize, lastWinPos, lastWinSize
 		followConn = RunService.RenderStepped:Connect(function()
 			if not popupFrame or not card.Parent then
 				return
@@ -14483,10 +14569,14 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 				or cardPos.Y + cardSize.Y < winPos.Y + 40
 				or cardPos.Y > winPos.Y + winSize.Y - 10
 			if outOfView then
-				closePopup()
+				Fn.closePopup()
 				return
 			end
-			local nx, ny = ComputePopupPosition(
+			if cardPos == lastCardPos and cardSize == lastCardSize and winPos == lastWinPos and winSize == lastWinSize then
+				return
+			end
+			lastCardPos, lastCardSize, lastWinPos, lastWinSize = cardPos, cardSize, winPos, winSize
+			local nx, ny = Core.ComputePopupPosition(
 				mainWindow,
 				card,
 				popupW,
@@ -14500,24 +14590,24 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 
 	click.MouseButton1Click:Connect(function()
 		if popupOpen then
-			closePopup()
+			Fn.closePopup()
 		else
-			openPopup()
+			Fn.openPopup()
 		end
 	end)
 
 	card.MouseEnter:Connect(function()
 		local vfx = DexUI._Vfx
-		Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.16)
+		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.16)
 	end)
 	card.MouseLeave:Connect(function()
 		local vfx = DexUI._Vfx
-		Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
+		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
 	end)
 
 	api = {
 		Instance = card,
-		Value = getValueOut(),
+		Value = Fn.getValueOut(),
 		Values = options,
 		Set = function(_, v, silent)
 			if isMulti then
@@ -14530,8 +14620,9 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 						end
 					end
 					if hasBoolKeys then
+						selected = {}
 						for rawKey, stateVal in pairs(v) do
-							local id = findIdByValue(rawKey)
+							local id = Fn.findIdByValue(rawKey)
 							if id then
 								selected[id] = stateVal == true or nil
 							end
@@ -14539,7 +14630,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 					else
 						selected = {}
 						for _, rawVal in ipairs(v) do
-							local id = findIdByValue(rawVal)
+							local id = Fn.findIdByValue(rawVal)
 							if id then
 								selected[id] = true
 							end
@@ -14547,39 +14638,39 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 					end
 				end
 			else
-				local id = findIdByValue(v)
+				local id = Fn.findIdByValue(v)
 				if not id and type(v) == "number" and optionItems[v] then
 					id = v
 				end
 				selected = id
 			end
-			syncValuePill()
+			Fn.syncValuePill()
 			for _, item in ipairs(optionItems) do
-				refreshOptionVisual(item.Id)
+				Fn.refreshOptionVisual(item.Id)
 			end
-			local outVal = getValueOut()
+			local outVal = Fn.getValueOut()
 			api.Value = outVal
 			if not silent then
-				fireChanged(outVal)
+				Fn.fireChanged(outVal)
 			end
 		end,
 		SetValue = function(_, v, silent)
 			api:Set(v, silent)
 		end,
 		Get = function()
-			return getValueOut()
+			return Fn.getValueOut()
 		end,
 		SetOptions = function(_, newOptions)
-			rebuildOptions(newOptions or {})
+			Fn.rebuildOptions(newOptions or {})
 			api.Values = options
 			if isMulti then
 				selected = {}
 			else
 				selected = optionItems[1] and 1 or nil
 			end
-			api.Value = getValueOut()
-			closePopup()
-			syncValuePill()
+			api.Value = Fn.getValueOut()
+			Fn.closePopup()
+			Fn.syncValuePill()
 		end,
 		SetValues = function(_, newOptions)
 			api:SetOptions(newOptions)
@@ -14588,20 +14679,20 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 			if newOptions then
 				api:SetOptions(newOptions)
 			else
-				closePopup()
-				syncValuePill()
+				Fn.closePopup()
+				Fn.syncValuePill()
 			end
 		end,
 		OnChanged = function(_, fn)
 			return signal.Connect(fn)
 		end,
 		Destroy = function()
-			closePopup()
+			Fn.closePopup()
 			signal.Clear()
 			card:Destroy()
 		end,
 	}
-	return RegisterFlag(opts, api, "Dropdown")
+	return Core.RegisterFlag(opts, api, "Dropdown")
 end
 
 function Tab:CreateDropdown(idxOrOpts, maybeOpts)
@@ -14609,17 +14700,18 @@ function Tab:CreateDropdown(idxOrOpts, maybeOpts)
 end
 
 function Tab:AddTextbox(idxOrOpts, maybeOpts)
+	local Fn = {}
 	local opts = DexUI._NormOpts(idxOrOpts, maybeOpts)
 	local hasDesc = opts.Description and opts.Description ~= ""
 	local height = hasDesc and 54 or 40
-	local card = BaseCard(self._page, height)
+	local card = Core.BaseCard(self._page, height)
 
-	local textX = AddLeadingIcon(card, opts.Icon, height)
+	local textX = Core.AddLeadingIcon(card, opts.Icon, height)
 
 	local iconGap, rightPad, pillMinW = 29, 12, 90
 	local titleReserve = pillMinW + 26
 
-	local _, _, refreshTextLayout = AddTitleDesc(card, textX, function()
+	local _, _, refreshTextLayout = Core.AddTitleDesc(card, textX, function()
 		return titleReserve
 	end, opts.Text or "Textbox", opts.Description, height)
 	self._window:_RegisterSearchable(self, opts.Text or "Textbox", card)
@@ -14633,14 +14725,14 @@ function Tab:AddTextbox(idxOrOpts, maybeOpts)
 	pill.BorderSizePixel = 0
 	pill.ZIndex = Z.Content + 2
 	pill.Parent = card
-	Corner(pill, 8)
-	local pillStroke = Stroke(pill, Color3.new(1, 1, 1), 1, 0.88)
+	Core.Corner(pill, 8)
+	local pillStroke = Core.Stroke(pill, Color3.new(1, 1, 1), 1, 0.88)
 
 	local penIcon = Instance.new("ImageLabel")
 	penIcon.BackgroundTransparency = 1
-	penIcon.Image = ResolveIcon("pencil")
+	penIcon.Image = Core.ResolveIcon("pencil")
 	penIcon.ImageColor3 = DexUI.Theme.TextDim
-	Role(penIcon, "TextDim")
+	Core.Role(penIcon, "TextDim")
 	penIcon.Size = UDim2.fromOffset(13, 13)
 	penIcon.AnchorPoint = Vector2.new(0, 0.5)
 	penIcon.Position = UDim2.new(0, 10, 0.5, 0)
@@ -14654,7 +14746,7 @@ function Tab:AddTextbox(idxOrOpts, maybeOpts)
 	box.PlaceholderColor3 = Color3.fromRGB(120, 120, 122)
 	box.Text = tostring(opts.Default or "")
 	box.TextColor3 = DexUI.Theme.Text
-	Role(box, "Text")
+	Core.Role(box, "Text")
 	box.TextSize = 13
 	box.TextXAlignment = Enum.TextXAlignment.Left
 	box.TextYAlignment = Enum.TextYAlignment.Center
@@ -14668,13 +14760,13 @@ function Tab:AddTextbox(idxOrOpts, maybeOpts)
 
 	local currentPillW = pillMinW
 
-	local function resizePill(animated)
+	function Fn.resizePill(animated)
 		local sample = box.Text ~= "" and box.Text or box.PlaceholderText
-		local textW = MeasureText(sample, 13, 2000)
+		local textW = Core.MeasureText(sample, 13, 2000)
 		local desiredW = iconGap + textW + rightPad
 
 		local realCardW = card.AbsoluteSize.X > 0 and card.AbsoluteSize.X or 400
-		local cardW = realCardW / GetUIScale()
+		local cardW = realCardW / Core.GetUIScale()
 		local maxW = math.max(pillMinW, math.floor(cardW * 0.5))
 		local targetW = math.clamp(desiredW, pillMinW, maxW)
 
@@ -14688,7 +14780,7 @@ function Tab:AddTextbox(idxOrOpts, maybeOpts)
 		if animated == false then
 			pill.Size = UDim2.fromOffset(targetW, 26)
 		else
-			Tween(
+			Core.Tween(
 				pill,
 				{ Size = UDim2.fromOffset(targetW, 26) },
 				0.18,
@@ -14699,14 +14791,14 @@ function Tab:AddTextbox(idxOrOpts, maybeOpts)
 	end
 
 	local api
-	local signal = MakeSignal()
+	local signal = Core.MakeSignal()
 	local suppressTextChanged = false
-	local function fireChanged(text, enterPressed)
+	function Fn.fireChanged(text, enterPressed)
 		if api then
 			api.Value = text
 		end
 		if opts.Callback then
-			SafeSpawn(opts.Callback, text, enterPressed)
+			Core.SafeSpawn(opts.Callback, text, enterPressed)
 		end
 		signal.Fire(text, enterPressed)
 	end
@@ -14723,19 +14815,19 @@ function Tab:AddTextbox(idxOrOpts, maybeOpts)
 				suppressTextChanged = false
 			end
 		end
-		resizePill(true)
+		Fn.resizePill(true)
 		if api then
 			api.Value = box.Text
 		end
 		if opts.Finished == false then
-			fireChanged(box.Text, false)
+			Fn.fireChanged(box.Text, false)
 		end
 	end)
 	card:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-		resizePill(false)
+		Fn.resizePill(false)
 	end)
-	SafeDefer(function()
-		resizePill(false)
+	Core.SafeDefer(function()
+		Fn.resizePill(false)
 	end)
 
 	local cardClick = Instance.new("TextButton")
@@ -14753,15 +14845,15 @@ function Tab:AddTextbox(idxOrOpts, maybeOpts)
 	end))
 
 	self._janitor:Add(box.Focused:Connect(function()
-		Tween(pillStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
-		Tween(pill, { BackgroundTransparency = 0.82 }, 0.18)
+		Core.Tween(pillStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
+		Core.Tween(pill, { BackgroundTransparency = 0.82 }, 0.18)
 	end))
 
 	self._janitor:Add(box.FocusLost:Connect(function(enterPressed)
-		Tween(pillStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
-		Tween(pill, { BackgroundTransparency = 0.9 }, 0.18)
+		Core.Tween(pillStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
+		Core.Tween(pill, { BackgroundTransparency = 0.9 }, 0.18)
 		if opts.Finished ~= false then
-			fireChanged(box.Text, enterPressed)
+			Fn.fireChanged(box.Text, enterPressed)
 		end
 	end))
 
@@ -14773,9 +14865,9 @@ function Tab:AddTextbox(idxOrOpts, maybeOpts)
 			box.Text = tostring(v or "")
 			suppressTextChanged = false
 			api.Value = box.Text
-			resizePill()
+			Fn.resizePill()
 			if not silent then
-				fireChanged(box.Text, false)
+				Fn.fireChanged(box.Text, false)
 			end
 		end,
 		SetValue = function(_, v, silent)
@@ -14792,14 +14884,14 @@ function Tab:AddTextbox(idxOrOpts, maybeOpts)
 			card:Destroy()
 		end,
 	}
-	return RegisterFlag(opts, api, "Textbox")
+	return Core.RegisterFlag(opts, api, "Textbox")
 end
 
 function Tab:CreateInput(idxOrOpts, maybeOpts)
 	return self:AddTextbox(idxOrOpts, maybeOpts)
 end
 
-local function MiniField(parent, label, width, zBase)
+function Core.MiniField(parent, label, width, zBase)
 	zBase = zBase or Z.Popup
 
 	local holder = Instance.new("Frame")
@@ -14813,7 +14905,7 @@ local function MiniField(parent, label, width, zBase)
 	lbl.FontFace = DexUI.Theme.FontRegular
 	lbl.Text = label
 	lbl.TextColor3 = DexUI.Theme.TextDim
-	Role(lbl, "TextDim")
+	Core.Role(lbl, "TextDim")
 	lbl.TextSize = 11
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.Size = UDim2.new(1, 0, 0, 12)
@@ -14828,15 +14920,15 @@ local function MiniField(parent, label, width, zBase)
 	field.BorderSizePixel = 0
 	field.ZIndex = zBase + 2
 	field.Parent = holder
-	Corner(field, 7)
-	local fieldStroke = Stroke(field, Color3.new(1, 1, 1), 1, 0.88)
+	Core.Corner(field, 7)
+	local fieldStroke = Core.Stroke(field, Color3.new(1, 1, 1), 1, 0.88)
 
 	local box = Instance.new("TextBox")
 	box.ClearTextOnFocus = false
 	box.FontFace = DexUI.Theme.FontRegular
 	box.Text = ""
 	box.TextColor3 = DexUI.Theme.Text
-	Role(box, "Text")
+	Core.Role(box, "Text")
 	box.TextSize = 13
 	box.TextXAlignment = Enum.TextXAlignment.Center
 	box.TextYAlignment = Enum.TextYAlignment.Center
@@ -14846,26 +14938,27 @@ local function MiniField(parent, label, width, zBase)
 	box.Parent = field
 
 	box.Focused:Connect(function()
-		Tween(fieldStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
-		Tween(field, { BackgroundTransparency = 0.84 }, 0.18)
+		Core.Tween(fieldStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
+		Core.Tween(field, { BackgroundTransparency = 0.84 }, 0.18)
 	end)
 	box.FocusLost:Connect(function()
-		Tween(fieldStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
-		Tween(field, { BackgroundTransparency = 0.92 }, 0.18)
+		Core.Tween(fieldStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
+		Core.Tween(field, { BackgroundTransparency = 0.92 }, 0.18)
 	end)
 
 	return holder, box
 end
 
 function Tab:AddColorPicker(idxOrOpts, maybeOpts)
+	local Fn = {}
 	local opts = DexUI._NormOpts(idxOrOpts, maybeOpts)
 	local hasDesc = opts.Description and opts.Description ~= ""
 	local height = hasDesc and 54 or 40
 	local jan = self._janitor
 
-	local card = BaseCard(self._page, height)
-	local textX = AddLeadingIcon(card, opts.Icon, height)
-	AddTitleDesc(card, textX, 52, opts.Text or "Color", opts.Description, height)
+	local card = Core.BaseCard(self._page, height)
+	local textX = Core.AddLeadingIcon(card, opts.Icon, height)
+	Core.AddTitleDesc(card, textX, 52, opts.Text or "Color", opts.Description, height)
 	self._window:_RegisterSearchable(self, opts.Text or "Color", card)
 
 	local color = opts.Default or Color3.fromRGB(255, 255, 255)
@@ -14882,8 +14975,8 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 	swatchHolder.BorderSizePixel = 0
 	swatchHolder.ZIndex = Z.Content + 1
 	swatchHolder.Parent = card
-	Corner(swatchHolder, 6)
-	local swatchStroke = Stroke(swatchHolder, Color3.new(1, 1, 1), 1, 0.85)
+	Core.Corner(swatchHolder, 6)
+	local swatchStroke = Core.Stroke(swatchHolder, Color3.new(1, 1, 1), 1, 0.85)
 
 	local swatch = Instance.new("Frame")
 	swatch.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -14894,7 +14987,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 	swatch.BorderSizePixel = 0
 	swatch.ZIndex = Z.Content + 2
 	swatch.Parent = swatchHolder
-	Corner(swatch, 4)
+	Core.Corner(swatch, 4)
 
 	local click = Instance.new("TextButton")
 	click.Text = ""
@@ -14914,11 +15007,11 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 	local dragEndedAt = 0
 	local syncingHex = false
 
-	local function currentColor()
+	function Fn.currentColor()
 		return Color3.fromHSV(hue, sat, val)
 	end
 
-	local function syncFields()
+	function Fn.syncFields()
 		if svCursor then
 			svCursor.Position = UDim2.new(sat, 0, 1 - val, 0)
 		end
@@ -14935,7 +15028,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			satGradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromHSV(hue, 1, 1))
 		end
 
-		local c = currentColor()
+		local c = Fn.currentColor()
 		if alphaGrad then
 			alphaGrad.Color = ColorSequence.new(c, c)
 		end
@@ -14959,19 +15052,19 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 	end
 
 	local api
-	local signal = MakeSignal()
+	local signal = Core.MakeSignal()
 	local lastFired = nil
 	local lastFiredAlpha = nil
 
-	local function ColorsClose(a, b)
+	function Fn.ColorsClose(a, b)
 		if a == nil or b == nil then
 			return false
 		end
 		return math.abs(a.R - b.R) < 0.001 and math.abs(a.G - b.G) < 0.001 and math.abs(a.B - b.B) < 0.001
 	end
 
-	local function applyColor(fireCallback)
-		local c = currentColor()
+	function Fn.applyColor(fireCallback)
+		local c = Fn.currentColor()
 		swatch.BackgroundColor3 = c
 		swatch.BackgroundTransparency = hasAlpha and (alphaVal * 0.85) or 0
 		if api then
@@ -14980,17 +15073,17 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 				api.Transparency = alphaVal
 			end
 		end
-		syncFields()
+		Fn.syncFields()
 		if fireCallback then
 			local alphaChanged = hasAlpha and (lastFiredAlpha == nil or math.abs(alphaVal - lastFiredAlpha) >= 0.005)
-			if not ColorsClose(c, lastFired) or alphaChanged then
+			if not Fn.ColorsClose(c, lastFired) or alphaChanged then
 				lastFired = c
 				lastFiredAlpha = alphaVal
 				if opts.Callback then
 					if hasAlpha then
-						SafeSpawn(opts.Callback, c, alphaVal)
+						Core.SafeSpawn(opts.Callback, c, alphaVal)
 					else
-						SafeSpawn(opts.Callback, c)
+						Core.SafeSpawn(opts.Callback, c)
 					end
 				end
 				signal.Fire(c, hasAlpha and alphaVal or nil)
@@ -14998,15 +15091,15 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		end
 	end
 
-	local function closePopup()
+	function Fn.closePopup()
 		if not popupOpen then
 			return
 		end
 		popupOpen = false
 		draggingSV, draggingHue, draggingAlpha = false, false, false
 		colorInput = nil
-		RegisterPopupClose(closePopup)
-		Tween(swatchStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.85 }, 0.18)
+		Core.RegisterPopupClose(Fn.closePopup)
+		Core.Tween(swatchStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.85 }, 0.18)
 
 		if followConn then
 			followConn:Disconnect()
@@ -15023,15 +15116,15 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			svCursor, hueCursor, alphaCursor, svBox, hueBar, alphaBar, satGradient, alphaGrad =
 				nil, nil, nil, nil, nil, nil, nil, nil
 			hexBox, rBox, gBox, bBox = nil, nil, nil, nil
-			Tween(
+			Core.Tween(
 				pf,
 				{ Size = UDim2.new(0, pf.Size.X.Offset, 0, 0) },
 				0.32,
 				Enum.EasingStyle.Quint,
 				Enum.EasingDirection.In
 			)
-			Tween(pf, { BackgroundTransparency = 1 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-			SafeDelay(0.4, function()
+			Core.Tween(pf, { BackgroundTransparency = 1 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+			Core.SafeDelay(0.4, function()
 				if pf then
 					pf:Destroy()
 				end
@@ -15039,33 +15132,33 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		end
 	end
 
-	local function updateSV(inputPos)
+	function Fn.updateSV(inputPos)
 		if not svBox or svBox.AbsoluteSize.X <= 0 then
 			return
 		end
 		local rel, sz = svBox.AbsolutePosition, svBox.AbsoluteSize
 		sat = math.clamp((inputPos.X - rel.X) / sz.X, 0, 1)
 		val = 1 - math.clamp((inputPos.Y - rel.Y) / sz.Y, 0, 1)
-		applyColor(true)
+		Fn.applyColor(true)
 	end
 
-	local function updateHue(inputPos)
+	function Fn.updateHue(inputPos)
 		if not hueBar or hueBar.AbsoluteSize.X <= 0 then
 			return
 		end
 		local rel, sz = hueBar.AbsolutePosition, hueBar.AbsoluteSize
 		hue = math.clamp((inputPos.X - rel.X) / sz.X, 0, 1)
-		applyColor(true)
+		Fn.applyColor(true)
 	end
 
-	local function updateAlpha(inputPos)
+	function Fn.updateAlpha(inputPos)
 		if not alphaBar or alphaBar.AbsoluteSize.X <= 0 then
 			return
 		end
 		local rel, sz = alphaBar.AbsolutePosition, alphaBar.AbsoluteSize
 		local pct = math.clamp((inputPos.X - rel.X) / sz.X, 0, 1)
 		alphaVal = math.clamp(1 - pct, 0, 1)
-		applyColor(true)
+		Fn.applyColor(true)
 	end
 
 	jan:Add(UserInputService.InputChanged:Connect(function(input)
@@ -15083,13 +15176,13 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			return
 		end
 		if draggingSV then
-			updateSV(input.Position)
+			Fn.updateSV(input.Position)
 		end
 		if draggingHue then
-			updateHue(input.Position)
+			Fn.updateHue(input.Position)
 		end
 		if draggingAlpha then
-			updateAlpha(input.Position)
+			Fn.updateAlpha(input.Position)
 		end
 	end))
 
@@ -15110,34 +15203,35 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		end
 	end))
 
-	local function requestCloseFromBackdrop()
+	function Fn.requestCloseFromBackdrop()
 		if draggingSV or draggingHue or draggingAlpha then
 			return
 		end
 		if os.clock() - dragEndedAt < 0.2 then
 			return
 		end
-		closePopup()
+		Fn.closePopup()
 	end
 
-	local function openPopup()
+	function Fn.openPopup()
+		local SubFn = {}
 		if popupOpen then
 			return
 		end
 		popupOpen = true
 		originalHue, originalSat, originalVal, originalAlpha = hue, sat, val, alphaVal
-		lastFired = currentColor()
+		lastFired = Fn.currentColor()
 		lastFiredAlpha = alphaVal
-		RegisterPopupOpen(closePopup)
-		Tween(swatchStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
+		Core.RegisterPopupOpen(Fn.closePopup)
+		Core.Tween(swatchStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
 
 		local root = DexUI._Root
 		local mainWindow = self._window and self._window._gui or root
 		local extraAlphaH = hasAlpha and 24 or 0
 		local baseH = 290 + extraAlphaH
-		local popupW, popupH = 208, math.min(baseH, math.max(1, (ViewportSize().Y - 16) / GetUIScale()))
+		local popupW, popupH = 208, math.min(baseH, math.max(1, (Core.ViewportSize().Y - 16) / Core.GetUIScale()))
 
-		popupBackdrop = MakePopupBackdrop(requestCloseFromBackdrop)
+		popupBackdrop = Core.MakePopupBackdrop(Fn.requestCloseFromBackdrop)
 
 		popupFrame = Instance.new("ScrollingFrame")
 		popupFrame.CanvasSize = UDim2.fromOffset(0, baseH)
@@ -15154,11 +15248,11 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		popupFrame.ZIndex = Z.Popup
 		popupFrame.Size = UDim2.new(0, popupW, 0, 0)
 		popupFrame.Parent = root
-		Corner(popupFrame, 10)
-		local popupStroke = Stroke(popupFrame, Color3.new(1, 1, 1), 1, 0.92)
-		GlassLayer(popupFrame, 10, 0.985)
+		Core.Corner(popupFrame, 10)
+		local popupStroke = Core.Stroke(popupFrame, Color3.new(1, 1, 1), 1, 0.92)
+		Core.GlassLayer(popupFrame, 10, 0.985)
 
-		local px, py = ComputePopupPosition(mainWindow, card, popupW, popupH, self._window and self._window._content)
+		local px, py = Core.ComputePopupPosition(mainWindow, card, popupW, popupH, self._window and self._window._content)
 		popupFrame.Position = UDim2.fromOffset(px, py)
 
 		local pad = Instance.new("UIPadding")
@@ -15179,7 +15273,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		svBox.ClipsDescendants = true
 		svBox.ZIndex = Z.Popup + 1
 		svBox.Parent = popupFrame
-		Corner(svBox, 8)
+		Core.Corner(svBox, 8)
 
 		satGradient = Instance.new("UIGradient")
 		satGradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromHSV(hue, 1, 1))
@@ -15215,8 +15309,8 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		svCursor.BackgroundTransparency = 1
 		svCursor.ZIndex = Z.Popup + 3
 		svCursor.Parent = svCursorLayer
-		Corner(svCursor, 8)
-		Stroke(svCursor, Color3.new(0, 0, 0), 2, 0.15)
+		Core.Corner(svCursor, 8)
+		Core.Stroke(svCursor, Color3.new(0, 0, 0), 2, 0.15)
 
 		local svCursorInner = Instance.new("Frame")
 		svCursorInner.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -15225,8 +15319,8 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		svCursorInner.BackgroundTransparency = 1
 		svCursorInner.ZIndex = Z.Popup + 4
 		svCursorInner.Parent = svCursor
-		Corner(svCursorInner, 6)
-		Stroke(svCursorInner, Color3.new(1, 1, 1), 2, 0)
+		Core.Corner(svCursorInner, 6)
+		Core.Stroke(svCursorInner, Color3.new(1, 1, 1), 2, 0)
 
 		hueBar = Instance.new("Frame")
 		hueBar.Active = true
@@ -15237,7 +15331,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		hueBar.ClipsDescendants = true
 		hueBar.ZIndex = Z.Popup + 1
 		hueBar.Parent = popupFrame
-		Corner(hueBar, 5)
+		Core.Corner(hueBar, 5)
 
 		local hueGradient = Instance.new("UIGradient")
 		hueGradient.Color = ColorSequence.new({
@@ -15268,8 +15362,8 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		hueCursor.BorderSizePixel = 0
 		hueCursor.ZIndex = Z.Popup + 3
 		hueCursor.Parent = hueCursorLayer
-		Corner(hueCursor, 3)
-		Stroke(hueCursor, Color3.new(0, 0, 0), 1, 0.4)
+		Core.Corner(hueCursor, 3)
+		Core.Stroke(hueCursor, Color3.new(0, 0, 0), 1, 0.4)
 
 		if hasAlpha then
 			alphaBar = Instance.new("Frame")
@@ -15281,7 +15375,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			alphaBar.ClipsDescendants = true
 			alphaBar.ZIndex = Z.Popup + 1
 			alphaBar.Parent = popupFrame
-			Corner(alphaBar, 5)
+			Core.Corner(alphaBar, 5)
 
 			local alphaFill = Instance.new("Frame")
 			alphaFill.Size = UDim2.fromScale(1, 1)
@@ -15289,9 +15383,9 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			alphaFill.BackgroundColor3 = Color3.new(1, 1, 1)
 			alphaFill.ZIndex = Z.Popup + 2
 			alphaFill.Parent = alphaBar
-			Corner(alphaFill, 5)
+			Core.Corner(alphaFill, 5)
 			alphaGrad = Instance.new("UIGradient")
-			alphaGrad.Color = ColorSequence.new(currentColor(), currentColor())
+			alphaGrad.Color = ColorSequence.new(Fn.currentColor(), Fn.currentColor())
 			alphaGrad.Transparency = NumberSequence.new({
 				NumberSequenceKeypoint.new(0, 0.92),
 				NumberSequenceKeypoint.new(1, 0),
@@ -15314,8 +15408,8 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			alphaCursor.BorderSizePixel = 0
 			alphaCursor.ZIndex = Z.Popup + 4
 			alphaCursor.Parent = alphaCursorLayer
-			Corner(alphaCursor, 3)
-			Stroke(alphaCursor, Color3.new(0, 0, 0), 1, 0.4)
+			Core.Corner(alphaCursor, 3)
+			Core.Stroke(alphaCursor, Color3.new(0, 0, 0), 1, 0.4)
 
 			alphaBar.InputBegan:Connect(function(input)
 				if
@@ -15327,12 +15421,12 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 					end
 					draggingAlpha = true
 					colorInput = input
-					updateAlpha(input.Position)
+					Fn.updateAlpha(input.Position)
 				end
 			end)
 		end
 
-		local hexHolder, hexRef = MiniField(popupFrame, "HEX", innerW, Z.Popup)
+		local hexHolder, hexRef = Core.MiniField(popupFrame, "HEX", innerW, Z.Popup)
 		hexHolder.Position = UDim2.fromOffset(0, 136 + extraAlphaH)
 		hexBox = hexRef
 
@@ -15343,15 +15437,15 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		rgbRow.ZIndex = Z.Popup + 1
 		rgbRow.Parent = popupFrame
 
-		local rHolder, rRef = MiniField(rgbRow, "R", 54, Z.Popup)
+		local rHolder, rRef = Core.MiniField(rgbRow, "R", 54, Z.Popup)
 		rHolder.Position = UDim2.fromOffset(0, 0)
 		rBox = rRef
 
-		local gHolder, gRef = MiniField(rgbRow, "G", 54, Z.Popup)
+		local gHolder, gRef = Core.MiniField(rgbRow, "G", 54, Z.Popup)
 		gHolder.Position = UDim2.fromOffset(62, 0)
 		gBox = gRef
 
-		local bHolder, bRef = MiniField(rgbRow, "B", 56, Z.Popup)
+		local bHolder, bRef = Core.MiniField(rgbRow, "B", 56, Z.Popup)
 		bHolder.Position = UDim2.fromOffset(124, 0)
 		bBox = bRef
 
@@ -15362,7 +15456,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		btnRow.ZIndex = Z.Popup + 1
 		btnRow.Parent = popupFrame
 
-		local function MakeButton(text, x, w, filled)
+		function SubFn.MakeButton(text, x, w, filled)
 			local btn = Instance.new("TextButton")
 			btn.Position = UDim2.fromOffset(x, 0)
 			btn.Size = UDim2.fromOffset(w, 30)
@@ -15380,26 +15474,26 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 				btn.BackgroundColor3 = Color3.new(1, 1, 1)
 				btn.BackgroundTransparency = 0.92
 				btn.TextColor3 = DexUI.Theme.Text
-				Role(btn, "Text")
+				Core.Role(btn, "Text")
 			end
 			btn.Parent = btnRow
-			Corner(btn, 8)
+			Core.Corner(btn, 8)
 			if not filled then
-				Stroke(btn, Color3.new(1, 1, 1), 1, 0.88)
+				Core.Stroke(btn, Color3.new(1, 1, 1), 1, 0.88)
 			end
 			return btn
 		end
 
 		local halfW = (innerW - 10) / 2
-		local cancelBtn = MakeButton("Cancel", 0, halfW, false)
-		local doneBtn = MakeButton("Done", halfW + 10, halfW, true)
+		local cancelBtn = SubFn.MakeButton("Cancel", 0, halfW, false)
+		local doneBtn = SubFn.MakeButton("Done", halfW + 10, halfW, true)
 
 		cancelBtn.Activated:Connect(function()
 			hue, sat, val, alphaVal = originalHue, originalSat, originalVal, originalAlpha
-			applyColor(true)
-			closePopup()
+			Fn.applyColor(true)
+			Fn.closePopup()
 		end)
-		doneBtn.Activated:Connect(closePopup)
+		doneBtn.Activated:Connect(Fn.closePopup)
 
 		svBox.InputBegan:Connect(function(input)
 			if
@@ -15411,7 +15505,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 				end
 				draggingSV = true
 				colorInput = input
-				updateSV(input.Position)
+				Fn.updateSV(input.Position)
 			end
 		end)
 
@@ -15425,7 +15519,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 				end
 				draggingHue = true
 				colorInput = input
-				updateHue(input.Position)
+				Fn.updateHue(input.Position)
 			end
 		end)
 
@@ -15450,14 +15544,14 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 				local ok, c = pcall(Color3.fromHex, clean)
 				if ok and c then
 					hue, sat, val = Color3.toHSV(c)
-					applyColor(true)
+					Fn.applyColor(true)
 					return
 				end
 			end
-			syncFields()
+			Fn.syncFields()
 		end)
 
-		local function filterDigits(b)
+		function SubFn.filterDigits(b)
 			b:GetPropertyChangedSignal("Text"):Connect(function()
 				local filtered = b.Text:gsub("%D", ""):sub(1, 3)
 				if filtered ~= b.Text then
@@ -15465,35 +15559,42 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 				end
 			end)
 		end
-		filterDigits(rBox)
-		filterDigits(gBox)
-		filterDigits(bBox)
+		SubFn.filterDigits(rBox)
+		SubFn.filterDigits(gBox)
+		SubFn.filterDigits(bBox)
 
-		local function onRGBCommit()
+		function SubFn.onRGBCommit()
 			local r = math.clamp(tonumber(rBox.Text) or 0, 0, 255)
 			local g = math.clamp(tonumber(gBox.Text) or 0, 0, 255)
 			local b = math.clamp(tonumber(bBox.Text) or 0, 0, 255)
 			hue, sat, val = Color3.toHSV(Color3.fromRGB(r, g, b))
-			applyColor(true)
+			Fn.applyColor(true)
 		end
-		rBox.FocusLost:Connect(onRGBCommit)
-		gBox.FocusLost:Connect(onRGBCommit)
-		bBox.FocusLost:Connect(onRGBCommit)
+		rBox.FocusLost:Connect(SubFn.onRGBCommit)
+		gBox.FocusLost:Connect(SubFn.onRGBCommit)
+		bBox.FocusLost:Connect(SubFn.onRGBCommit)
 
-		syncFields()
+		Fn.syncFields()
 
-		Tween(popupFrame, {
+		Core.Tween(popupFrame, {
 			Size = UDim2.new(0, popupW, 0, popupH),
 			BackgroundTransparency = 0.06,
 		}, MOTION.Slow, MOTION.Style, MOTION.Direction)
-		Tween(popupStroke, { Transparency = 0.7 }, MOTION.Normal, MOTION.Style, MOTION.Direction)
+		Core.Tween(popupStroke, { Transparency = 0.7 }, MOTION.Normal, MOTION.Style, MOTION.Direction)
 
+		local lastCardPos, lastCardSize, lastWinPos, lastWinSize
 		followConn = RunService.RenderStepped:Connect(function()
 			if not popupFrame or not card.Parent then
 				return
 			end
+			local cardPos, cardSize = card.AbsolutePosition, card.AbsoluteSize
+			local winPos, winSize = mainWindow.AbsolutePosition, mainWindow.AbsoluteSize
+			if cardPos == lastCardPos and cardSize == lastCardSize and winPos == lastWinPos and winSize == lastWinSize then
+				return
+			end
+			lastCardPos, lastCardSize, lastWinPos, lastWinSize = cardPos, cardSize, winPos, winSize
 			local nx, ny =
-				ComputePopupPosition(mainWindow, card, popupW, popupH, self._window and self._window._content)
+				Core.ComputePopupPosition(mainWindow, card, popupW, popupH, self._window and self._window._content)
 			popupFrame.Position = UDim2.fromOffset(nx, ny)
 		end)
 		jan:Add(followConn)
@@ -15501,32 +15602,32 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 
 	click.MouseButton1Click:Connect(function()
 		if popupOpen then
-			closePopup()
+			Fn.closePopup()
 		else
-			openPopup()
+			Fn.openPopup()
 		end
 	end)
 
 	card.MouseEnter:Connect(function()
 		local vfx = DexUI._Vfx
-		Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.16)
+		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.16)
 	end)
 	card.MouseLeave:Connect(function()
 		local vfx = DexUI._Vfx
-		Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
+		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
 	end)
 
 	api = {
 		Instance = card,
-		Value = currentColor(),
+		Value = Fn.currentColor(),
 		Transparency = hasAlpha and alphaVal or nil,
 		Set = function(_, c, silent)
 			if typeof(c) == "Color3" then
 				hue, sat, val = Color3.toHSV(c)
 			end
-			applyColor(not silent)
+			Fn.applyColor(not silent)
 			if silent then
-				lastFired = currentColor()
+				lastFired = Fn.currentColor()
 				lastFiredAlpha = alphaVal
 			end
 		end,
@@ -15537,9 +15638,9 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			if transparency ~= nil and hasAlpha then
 				alphaVal = math.clamp(tonumber(transparency) or 0, 0, 1)
 			end
-			applyColor(not silent)
+			Fn.applyColor(not silent)
 			if silent then
-				lastFired = currentColor()
+				lastFired = Fn.currentColor()
 				lastFiredAlpha = alphaVal
 			end
 		end,
@@ -15547,18 +15648,18 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			api:Set(c, silent)
 		end,
 		Get = function()
-			return currentColor()
+			return Fn.currentColor()
 		end,
 		OnChanged = function(_, fn)
 			return signal.Connect(fn)
 		end,
 		Destroy = function()
-			closePopup()
+			Fn.closePopup()
 			signal.Clear()
 			card:Destroy()
 		end,
 	}
-	return RegisterFlag(opts, api, "ColorPicker")
+	return Core.RegisterFlag(opts, api, "ColorPicker")
 end
 
 function Tab:CreateColorpicker(idxOrOpts, maybeOpts)
@@ -15566,17 +15667,18 @@ function Tab:CreateColorpicker(idxOrOpts, maybeOpts)
 end
 
 function Tab:AddKeybind(idxOrOpts, maybeOpts)
+	local Fn = {}
 	local opts = DexUI._NormOpts(idxOrOpts, maybeOpts)
 	local hasDesc = opts.Description and opts.Description ~= ""
 	local height = hasDesc and 54 or 40
 	local jan = self._janitor
 
-	local card = BaseCard(self._page, height)
-	local textX = AddLeadingIcon(card, opts.Icon, height)
-	AddTitleDesc(card, textX, 128, opts.Text or "Keybind", opts.Description, height)
+	local card = Core.BaseCard(self._page, height)
+	local textX = Core.AddLeadingIcon(card, opts.Icon, height)
+	Core.AddTitleDesc(card, textX, 128, opts.Text or "Keybind", opts.Description, height)
 	self._window:_RegisterSearchable(self, opts.Text or "Keybind", card)
 
-	local function parseKeySpec(spec)
+	function Fn.parseKeySpec(spec)
 		if spec == nil or spec == false then
 			return nil
 		end
@@ -15599,7 +15701,7 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 		return Enum.KeyCode[s]
 	end
 
-	local function keyDisplayName(k)
+	function Fn.keyDisplayName(k)
 		if k == nil then
 			return "None"
 		end
@@ -15615,7 +15717,7 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 		return k.Name
 	end
 
-	local currentKey = parseKeySpec(opts.Default)
+	local currentKey = Fn.parseKeySpec(opts.Default)
 	local bindMode = opts.Mode
 	local hasStateMode = bindMode ~= nil or opts.ChangedCallback ~= nil
 	bindMode = bindMode or "Toggle"
@@ -15631,14 +15733,14 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 	pill.BorderSizePixel = 0
 	pill.ZIndex = Z.Content + 2
 	pill.Parent = card
-	Corner(pill, 8)
-	local pillStroke = Stroke(pill, Color3.new(1, 1, 1), 1, 0.88)
+	Core.Corner(pill, 8)
+	local pillStroke = Core.Stroke(pill, Color3.new(1, 1, 1), 1, 0.88)
 
 	local keyIcon = Instance.new("ImageLabel")
 	keyIcon.BackgroundTransparency = 1
-	keyIcon.Image = ResolveIcon("keyboard")
+	keyIcon.Image = Core.ResolveIcon("keyboard")
 	keyIcon.ImageColor3 = DexUI.Theme.TextDim
-	Role(keyIcon, "TextDim")
+	Core.Role(keyIcon, "TextDim")
 	keyIcon.Size = UDim2.fromOffset(13, 13)
 	keyIcon.AnchorPoint = Vector2.new(0, 0.5)
 	keyIcon.Position = UDim2.new(0, 10, 0.5, 0)
@@ -15648,9 +15750,9 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 	local keyLabel = Instance.new("TextLabel")
 	keyLabel.BackgroundTransparency = 1
 	keyLabel.FontFace = DexUI.Theme.FontRegular
-	keyLabel.Text = keyDisplayName(currentKey)
+	keyLabel.Text = Fn.keyDisplayName(currentKey)
 	keyLabel.TextColor3 = DexUI.Theme.Text
-	Role(keyLabel, "Text")
+	Core.Role(keyLabel, "Text")
 	keyLabel.TextSize = 13
 	keyLabel.TextTruncate = Enum.TextTruncate.AtEnd
 	keyLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -15671,32 +15773,32 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 	local listening = false
 	local listenAt = 0
 	local listenConn = nil
-	local signal = MakeSignal()
-	local clickSignal = MakeSignal()
+	local signal = Core.MakeSignal()
+	local clickSignal = Core.MakeSignal()
 
-	local function fireKeyChanged(key)
+	function Fn.fireKeyChanged(key)
 		if api then
-			api.Value = hasStateMode and keyDisplayName(key) or key
+			api.Value = hasStateMode and Fn.keyDisplayName(key) or key
 		end
 		if opts.ChangedCallback then
-			SafeSpawn(opts.ChangedCallback, key)
+			Core.SafeSpawn(opts.ChangedCallback, key)
 		end
 		signal.Fire(key)
 	end
 
-	local function stopListening()
+	function Fn.stopListening()
 		listening = false
 		KeybindCapturing = false
 		if listenConn then
 			listenConn:Disconnect()
 			listenConn = nil
 		end
-		Tween(pillStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
-		Tween(pill, { BackgroundTransparency = 0.9 }, 0.18)
-		keyLabel.Text = keyDisplayName(currentKey)
+		Core.Tween(pillStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
+		Core.Tween(pill, { BackgroundTransparency = 0.9 }, 0.18)
+		keyLabel.Text = Fn.keyDisplayName(currentKey)
 	end
 
-	local function startListening()
+	function Fn.startListening()
 		if listening then
 			return
 		end
@@ -15704,8 +15806,8 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 		listenAt = os.clock()
 		KeybindCapturing = true
 		keyLabel.Text = "..."
-		Tween(pillStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
-		Tween(pill, { BackgroundTransparency = 0.82 }, 0.18)
+		Core.Tween(pillStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
+		Core.Tween(pill, { BackgroundTransparency = 0.82 }, 0.18)
 
 		listenConn = UserInputService.InputBegan:Connect(function(input)
 			if os.clock() - listenAt < 0.08 then
@@ -15713,37 +15815,37 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 			end
 			if input.UserInputType == Enum.UserInputType.Keyboard then
 				if input.KeyCode == Enum.KeyCode.Escape then
-					stopListening()
+					Fn.stopListening()
 					return
 				end
 				if input.KeyCode == Enum.KeyCode.Backspace or input.KeyCode == Enum.KeyCode.Delete then
 					currentKey = nil
-					stopListening()
-					fireKeyChanged(nil)
+					Fn.stopListening()
+					Fn.fireKeyChanged(nil)
 					return
 				end
 				currentKey = input.KeyCode
-				stopListening()
+				Fn.stopListening()
 				if not hasStateMode and opts.Callback then
-					SafeSpawn(opts.Callback, currentKey, "bind")
+					Core.SafeSpawn(opts.Callback, currentKey, "bind")
 				end
-				fireKeyChanged(currentKey)
+				Fn.fireKeyChanged(currentKey)
 			elseif
 				input.UserInputType == Enum.UserInputType.MouseButton1
 				or input.UserInputType == Enum.UserInputType.MouseButton2
 				or input.UserInputType == Enum.UserInputType.MouseButton3
 			then
 				currentKey = input.UserInputType
-				stopListening()
-				fireKeyChanged(currentKey)
+				Fn.stopListening()
+				Fn.fireKeyChanged(currentKey)
 			end
 		end)
 		jan:Add(listenConn)
 	end
 
-	click.MouseButton1Click:Connect(startListening)
+	click.MouseButton1Click:Connect(Fn.startListening)
 
-	local function inputMatches(input)
+	function Fn.inputMatches(input)
 		if not currentKey then
 			return false
 		end
@@ -15763,10 +15865,10 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 		if UserInputService:GetFocusedTextBox() then
 			return
 		end
-		if inputMatches(input) then
+		if Fn.inputMatches(input) then
 			if not hasStateMode then
 				if opts.Callback then
-					SafeSpawn(opts.Callback, currentKey, "press")
+					Core.SafeSpawn(opts.Callback, currentKey, "press")
 				end
 				clickSignal.Fire()
 				return
@@ -15775,40 +15877,40 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 				activeState = not activeState
 				clickSignal.Fire(activeState)
 				if opts.Callback then
-					SafeSpawn(opts.Callback, activeState)
+					Core.SafeSpawn(opts.Callback, activeState)
 				end
 			elseif bindMode == "Hold" then
 				holding = true
 				activeState = true
 				if opts.Callback then
-					SafeSpawn(opts.Callback, true)
+					Core.SafeSpawn(opts.Callback, true)
 				end
 			end
 		end
 	end))
 
 	jan:Add(UserInputService.InputEnded:Connect(function(input)
-		if hasStateMode and bindMode == "Hold" and holding and inputMatches(input) then
+		if hasStateMode and bindMode == "Hold" and holding and Fn.inputMatches(input) then
 			holding = false
 			activeState = false
 			if opts.Callback then
-				SafeSpawn(opts.Callback, false)
+				Core.SafeSpawn(opts.Callback, false)
 			end
 		end
 	end))
 
 	card.MouseEnter:Connect(function()
 		local vfx = DexUI._Vfx
-		Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.16)
+		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardHoverAlpha() or 0.16 }, 0.16)
 	end)
 	card.MouseLeave:Connect(function()
 		local vfx = DexUI._Vfx
-		Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
+		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
 	end)
 
 	api = {
 		Instance = card,
-		Value = hasStateMode and keyDisplayName(currentKey) or currentKey,
+		Value = hasStateMode and Fn.keyDisplayName(currentKey) or currentKey,
 		Mode = bindMode,
 		GetState = function()
 			if bindMode == "Always" then
@@ -15823,19 +15925,19 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 				bindMode = tostring(mode)
 				api.Mode = bindMode
 			end
-			currentKey = parseKeySpec(key)
-			keyLabel.Text = keyDisplayName(currentKey)
-			api.Value = hasStateMode and keyDisplayName(currentKey) or currentKey
+			currentKey = Fn.parseKeySpec(key)
+			keyLabel.Text = Fn.keyDisplayName(currentKey)
+			api.Value = hasStateMode and Fn.keyDisplayName(currentKey) or currentKey
 			if not silent then
-				fireKeyChanged(currentKey)
+				Fn.fireKeyChanged(currentKey)
 			end
 		end,
 		Set = function(_, key, silent)
-			currentKey = parseKeySpec(key)
-			keyLabel.Text = keyDisplayName(currentKey)
-			api.Value = hasStateMode and keyDisplayName(currentKey) or currentKey
+			currentKey = Fn.parseKeySpec(key)
+			keyLabel.Text = Fn.keyDisplayName(currentKey)
+			api.Value = hasStateMode and Fn.keyDisplayName(currentKey) or currentKey
 			if not silent then
-				fireKeyChanged(currentKey)
+				Fn.fireKeyChanged(currentKey)
 			end
 		end,
 		Get = function()
@@ -15848,13 +15950,13 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 			return signal.Connect(fn)
 		end,
 		Destroy = function()
-			stopListening()
+			Fn.stopListening()
 			signal.Clear()
 			clickSignal.Clear()
 			card:Destroy()
 		end,
 	}
-	return RegisterFlag(opts, api, "Keybind")
+	return Core.RegisterFlag(opts, api, "Keybind")
 end
 
 function Tab:CreateKeybind(idxOrOpts, maybeOpts)
@@ -15869,6 +15971,7 @@ local ConsoleColors = {
 }
 
 function Tab:AddConsole(opts)
+	local Fn = {}
 	opts = opts or {}
 	local height = opts.Height or 200
 	local maxLogs = opts.MaxLogs or 300
@@ -15883,8 +15986,8 @@ function Tab:AddConsole(opts)
 	container.Size = UDim2.new(1, 0, 0, height)
 	container.ZIndex = Z.Content
 	container.Parent = self._page
-	Corner(container, DexUI.Theme.CornerRadiusSm)
-	Stroke(container, Color3.new(1, 1, 1), 1, 0.92)
+	Core.Corner(container, DexUI.Theme.CornerRadiusSm)
+	Core.Stroke(container, Color3.new(1, 1, 1), 1, 0.92)
 
 	local header = Instance.new("Frame")
 	header.Name = "Header"
@@ -15912,9 +16015,9 @@ function Tab:AddConsole(opts)
 
 	local titleIcon = Instance.new("ImageLabel")
 	titleIcon.BackgroundTransparency = 1
-	titleIcon.Image = ResolveIcon("terminal")
+	titleIcon.Image = Core.ResolveIcon("terminal")
 	titleIcon.ImageColor3 = DexUI.Theme.TextDim
-	Role(titleIcon, "TextDim")
+	Core.Role(titleIcon, "TextDim")
 	titleIcon.Size = UDim2.fromOffset(14, 14)
 	titleIcon.LayoutOrder = 1
 	titleIcon.ZIndex = Z.Content + 3
@@ -15925,7 +16028,7 @@ function Tab:AddConsole(opts)
 	titleLabel.FontFace = DexUI.Theme.Font
 	titleLabel.Text = opts.Title or "Debug Console"
 	titleLabel.TextColor3 = DexUI.Theme.Text
-	Role(titleLabel, "Text")
+	Core.Role(titleLabel, "Text")
 	titleLabel.TextSize = 13
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -15950,7 +16053,7 @@ function Tab:AddConsole(opts)
 	controlsLayout.Padding = UDim.new(0, 4)
 	controlsLayout.Parent = controls
 
-	local function iconButton(icon, order)
+	function Fn.iconButton(icon, order)
 		local btn = Instance.new("TextButton")
 		btn.Text = ""
 		btn.AutoButtonColor = false
@@ -15961,13 +16064,13 @@ function Tab:AddConsole(opts)
 		btn.LayoutOrder = order
 		btn.ZIndex = Z.Content + 3
 		btn.Parent = controls
-		Corner(btn, 7)
+		Core.Corner(btn, 7)
 
 		local ic = Instance.new("ImageLabel")
 		ic.BackgroundTransparency = 1
-		ic.Image = ResolveIcon(icon)
+		ic.Image = Core.ResolveIcon(icon)
 		ic.ImageColor3 = DexUI.Theme.TextDim
-		Role(ic, "TextDim")
+		Core.Role(ic, "TextDim")
 		ic.Size = UDim2.fromOffset(13, 13)
 		ic.AnchorPoint = Vector2.new(0.5, 0.5)
 		ic.Position = UDim2.fromScale(0.5, 0.5)
@@ -15975,19 +16078,19 @@ function Tab:AddConsole(opts)
 		ic.Parent = btn
 
 		jan:Add(btn.MouseEnter:Connect(function()
-			Tween(btn, { BackgroundTransparency = 0.9 }, 0.12)
-			Tween(ic, { ImageColor3 = DexUI.Theme.Text }, 0.12)
+			Core.Tween(btn, { BackgroundTransparency = 0.9 }, 0.12)
+			Core.Tween(ic, { ImageColor3 = DexUI.Theme.Text }, 0.12)
 		end))
 		jan:Add(btn.MouseLeave:Connect(function()
-			Tween(btn, { BackgroundTransparency = 1 }, 0.12)
-			Tween(ic, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
+			Core.Tween(btn, { BackgroundTransparency = 1 }, 0.12)
+			Core.Tween(ic, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
 		end))
 
 		return btn, ic
 	end
 
-	local copyBtn, copyIcon = iconButton("copy", 1)
-	local clearBtn = iconButton("trash-2", 2)
+	local copyBtn, copyIcon = Fn.iconButton("copy", 1)
+	local clearBtn = Fn.iconButton("trash-2", 2)
 
 	local divider = Instance.new("Frame")
 	divider.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -16023,8 +16126,8 @@ function Tab:AddConsole(opts)
 	logsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	logsLayout.Parent = logsScroll
 
-	AddScrollbar(logsScroll)
-	AddContentScrollThumb(logsScroll, logsLayout, container, jan)
+	Core.AddScrollbar(logsScroll)
+	Core.AddContentScrollThumb(logsScroll, logsLayout, container, jan)
 
 	local emptyState = Instance.new("Frame")
 	emptyState.Name = "EmptyState"
@@ -16043,9 +16146,9 @@ function Tab:AddConsole(opts)
 
 	local emptyIcon = Instance.new("ImageLabel")
 	emptyIcon.BackgroundTransparency = 1
-	emptyIcon.Image = ResolveIcon("frown")
+	emptyIcon.Image = Core.ResolveIcon("frown")
 	emptyIcon.ImageColor3 = DexUI.Theme.TextDim
-	Role(emptyIcon, "TextDim")
+	Core.Role(emptyIcon, "TextDim")
 	emptyIcon.Size = UDim2.fromOffset(22, 22)
 	emptyIcon.LayoutOrder = 1
 	emptyIcon.ZIndex = Z.Content + 3
@@ -16056,7 +16159,7 @@ function Tab:AddConsole(opts)
 	emptyLabel.FontFace = DexUI.Theme.FontRegular
 	emptyLabel.Text = "No logs at the moment"
 	emptyLabel.TextColor3 = DexUI.Theme.TextDim
-	Role(emptyLabel, "TextDim")
+	Core.Role(emptyLabel, "TextDim")
 	emptyLabel.TextSize = 12
 	emptyLabel.AutomaticSize = Enum.AutomaticSize.XY
 	emptyLabel.Size = UDim2.fromOffset(0, 14)
@@ -16069,7 +16172,7 @@ function Tab:AddConsole(opts)
 	local counter = 0
 	local autoScroll = true
 
-	local function trimLogs()
+	function Fn.trimLogs()
 		while logCount > maxLogs do
 			local oldest = table.remove(logs, 1)
 			if oldest then
@@ -16081,16 +16184,16 @@ function Tab:AddConsole(opts)
 		end
 	end
 
-	local function escapeRich(text)
+	function Fn.escapeRich(text)
 		return (text:gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
 	end
 
-	local function addLog(message, messageType)
+	function Fn.addLog(message, messageType)
 		message = tostring(message or "")
 		if message == "" then
 			return
 		end
-		trimLogs()
+		Fn.trimLogs()
 
 		counter = counter + 1
 		local color = ConsoleColors[messageType] or DexUI.Theme.Text
@@ -16114,7 +16217,7 @@ function Tab:AddConsole(opts)
 			DexUI.Theme.TextDim:ToHex(),
 			os.date("%H:%M:%S"),
 			color:ToHex(),
-			escapeRich(message)
+			Fn.escapeRich(message)
 		)
 		entry.Parent = logsScroll
 
@@ -16123,7 +16226,7 @@ function Tab:AddConsole(opts)
 		emptyState.Visible = false
 
 		if autoScroll then
-			SafeDefer(function()
+			Core.SafeDefer(function()
 				logsScroll.CanvasPosition = Vector2.new(0, logsScroll.AbsoluteCanvasSize.Y)
 			end)
 		end
@@ -16136,7 +16239,7 @@ function Tab:AddConsole(opts)
 	end))
 
 	copyBtn.MouseButton1Click:Connect(function()
-		local setclipboard = hasFn("setclipboard")
+		local setclipboard = Core.hasFn("setclipboard")
 		if not setclipboard then
 			return
 		end
@@ -16153,15 +16256,15 @@ function Tab:AddConsole(opts)
 		end
 		setclipboard(table.concat(lines, "\n"))
 
-		Tween(copyIcon, { ImageColor3 = Color3.fromRGB(120, 220, 140) }, 0.12)
-		SafeDelay(0.4, function()
+		Core.Tween(copyIcon, { ImageColor3 = Color3.fromRGB(120, 220, 140) }, 0.12)
+		Core.SafeDelay(0.4, function()
 			if copyIcon.Parent then
-				Tween(copyIcon, { ImageColor3 = DexUI.Theme.TextDim }, 0.18)
+				Core.Tween(copyIcon, { ImageColor3 = DexUI.Theme.TextDim }, 0.18)
 			end
 		end)
 	end)
 
-	local function clearLogs()
+	function Fn.clearLogs()
 		for _, entry in ipairs(logs) do
 			entry:Destroy()
 		end
@@ -16170,20 +16273,20 @@ function Tab:AddConsole(opts)
 		emptyState.Visible = true
 	end
 
-	clearBtn.MouseButton1Click:Connect(clearLogs)
+	clearBtn.MouseButton1Click:Connect(Fn.clearLogs)
 
 	if opts.AutoCapture ~= false then
 		local LogService = game:GetService("LogService")
-		jan:Add(LogService.MessageOut:Connect(addLog))
+		jan:Add(LogService.MessageOut:Connect(Fn.addLog))
 	end
 
 	return {
 		Instance = container,
 		Log = function(_, message, messageType)
-			addLog(message, messageType)
+			Fn.addLog(message, messageType)
 		end,
 		Clear = function()
-			clearLogs()
+			Fn.clearLogs()
 		end,
 		Destroy = function()
 			container:Destroy()
@@ -16192,6 +16295,7 @@ function Tab:AddConsole(opts)
 end
 
 function Tab:AddTable(opts)
+	local Fn = {}
 	opts = opts or {}
 	local jan = self._janitor
 	local title = opts.Title or "Table"
@@ -16211,7 +16315,7 @@ function Tab:AddTable(opts)
 		totalWeight = 1
 	end
 
-	local function colAlign(col)
+	function Fn.colAlign(col)
 		if col.Align == "Right" then
 			return Enum.TextXAlignment.Right
 		end
@@ -16221,7 +16325,7 @@ function Tab:AddTable(opts)
 		return Enum.TextXAlignment.Left
 	end
 
-	local function colX(index)
+	function Fn.colX(index)
 		local w = 0
 		for i = 1, index - 1 do
 			w = w + columns[i].Weight
@@ -16246,8 +16350,8 @@ function Tab:AddTable(opts)
 	container.Size = UDim2.new(1, 0, 0, totalHeight)
 	container.ZIndex = Z.Content
 	container.Parent = self._page
-	Corner(container, DexUI.Theme.CornerRadiusSm)
-	Stroke(container, Color3.new(1, 1, 1), 1, 0.92)
+	Core.Corner(container, DexUI.Theme.CornerRadiusSm)
+	Core.Stroke(container, Color3.new(1, 1, 1), 1, 0.92)
 	self._window:_RegisterSearchable(self, title, container)
 
 	local titleLabel = Instance.new("TextLabel")
@@ -16255,7 +16359,7 @@ function Tab:AddTable(opts)
 	titleLabel.FontFace = DexUI.Theme.Font
 	titleLabel.Text = title
 	titleLabel.TextColor3 = DexUI.Theme.Text
-	Role(titleLabel, "Text")
+	Core.Role(titleLabel, "Text")
 	titleLabel.TextSize = 14
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 	titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
@@ -16270,7 +16374,7 @@ function Tab:AddTable(opts)
 		descLabel.FontFace = DexUI.Theme.FontRegular
 		descLabel.Text = opts.Description
 		descLabel.TextColor3 = DexUI.Theme.TextDim
-		Role(descLabel, "TextDim")
+		Core.Role(descLabel, "TextDim")
 		descLabel.TextSize = 12
 		descLabel.TextWrapped = true
 		descLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -16293,7 +16397,7 @@ function Tab:AddTable(opts)
 	local headerLabels = {}
 
 	for ci, col in ipairs(columns) do
-		local x0 = colX(ci)
+		local x0 = Fn.colX(ci)
 		local wFrac = col.Weight / totalWeight
 
 		local cellBtn = Instance.new("TextButton")
@@ -16311,9 +16415,9 @@ function Tab:AddTable(opts)
 		lbl.FontFace = DexUI.Theme.Font
 		lbl.Text = tostring(col.Title or col.Label or col.Key or "")
 		lbl.TextColor3 = DexUI.Theme.TextDim
-		Role(lbl, "TextDim")
+		Core.Role(lbl, "TextDim")
 		lbl.TextSize = 12
-		lbl.TextXAlignment = colAlign(col)
+		lbl.TextXAlignment = Fn.colAlign(col)
 		lbl.TextTruncate = Enum.TextTruncate.AtEnd
 		lbl.Size = UDim2.new(1, 0, 1, 0)
 		lbl.ZIndex = Z.Content + 3
@@ -16324,12 +16428,12 @@ function Tab:AddTable(opts)
 		if sortable then
 			cellBtn.MouseEnter:Connect(function()
 				if sortState.Key ~= col.Key then
-					Tween(lbl, { TextColor3 = DexUI.Theme.Text }, 0.12)
+					Core.Tween(lbl, { TextColor3 = DexUI.Theme.Text }, 0.12)
 				end
 			end)
 			cellBtn.MouseLeave:Connect(function()
 				if sortState.Key ~= col.Key then
-					Tween(lbl, { TextColor3 = DexUI.Theme.TextDim }, 0.12)
+					Core.Tween(lbl, { TextColor3 = DexUI.Theme.TextDim }, 0.12)
 				end
 			end)
 		end
@@ -16366,15 +16470,15 @@ function Tab:AddTable(opts)
 	rowsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	rowsLayout.Parent = scroll
 
-	AddScrollbar(scroll)
-	AddContentScrollThumb(scroll, rowsLayout, container, jan)
+	Core.AddScrollbar(scroll)
+	Core.AddContentScrollThumb(scroll, rowsLayout, container, jan)
 
 	local emptyLabel = Instance.new("TextLabel")
 	emptyLabel.BackgroundTransparency = 1
 	emptyLabel.FontFace = DexUI.Theme.FontRegular
 	emptyLabel.Text = "No rows"
 	emptyLabel.TextColor3 = DexUI.Theme.TextDim
-	Role(emptyLabel, "TextDim")
+	Core.Role(emptyLabel, "TextDim")
 	emptyLabel.TextSize = 12
 	emptyLabel.Position = UDim2.fromOffset(PAD, scrollY + 10)
 	emptyLabel.Size = UDim2.new(1, -PAD * 2, 0, 16)
@@ -16385,15 +16489,15 @@ function Tab:AddTable(opts)
 	local currentRows = {}
 	local rowFrames = {}
 
-	local function clearRowFrames()
+	function Fn.clearRowFrames()
 		for _, f in ipairs(rowFrames) do
 			f:Destroy()
 		end
 		table.clear(rowFrames)
 	end
 
-	local function renderRows()
-		clearRowFrames()
+	function Fn.renderRows()
+		Fn.clearRowFrames()
 		emptyLabel.Visible = #currentRows == 0
 		for ri, row in ipairs(currentRows) do
 			local rowFrame = Instance.new("Frame")
@@ -16407,7 +16511,7 @@ function Tab:AddTable(opts)
 			rowFrame.Parent = scroll
 
 			for ci, col in ipairs(columns) do
-				local x0 = colX(ci)
+				local x0 = Fn.colX(ci)
 				local wFrac = col.Weight / totalWeight
 
 				local cell = Instance.new("TextLabel")
@@ -16416,9 +16520,9 @@ function Tab:AddTable(opts)
 				cell.FontFace = DexUI.Theme.FontRegular
 				cell.Text = tostring(row[col.Key] == nil and "" or row[col.Key])
 				cell.TextColor3 = DexUI.Theme.Text
-				Role(cell, "Text")
+				Core.Role(cell, "Text")
 				cell.TextSize = 12
-				cell.TextXAlignment = colAlign(col)
+				cell.TextXAlignment = Fn.colAlign(col)
 				cell.TextTruncate = Enum.TextTruncate.AtEnd
 				cell.Position = UDim2.new(x0, ci > 1 and 4 or 0, 0, 0)
 				cell.Size = UDim2.new(wFrac, ci > 1 and -4 or 0, 1, 0)
@@ -16430,7 +16534,7 @@ function Tab:AddTable(opts)
 		end
 	end
 
-	local function compareValues(av, bv)
+	function Fn.compareValues(av, bv)
 		local an, bn = tonumber(av), tonumber(bv)
 		if an and bn then
 			if an == bn then
@@ -16445,19 +16549,19 @@ function Tab:AddTable(opts)
 		return as < bs and -1 or 1
 	end
 
-	local function applySort()
+	function Fn.applySort()
 		if not sortState.Key then
 			return
 		end
 		table.sort(currentRows, function(a, b)
-			local c = compareValues(a[sortState.Key], b[sortState.Key])
+			local c = Fn.compareValues(a[sortState.Key], b[sortState.Key])
 			if sortState.Asc then
 				return c < 0
 			else
 				return c > 0
 			end
 		end)
-		renderRows()
+		Fn.renderRows()
 	end
 
 	if sortable then
@@ -16479,7 +16583,7 @@ function Tab:AddTable(opts)
 						info.Lbl.Text = info.Text .. arrow
 						info.Lbl.TextColor3 = (key == sortState.Key) and DexUI.Theme.Text or DexUI.Theme.TextDim
 					end
-					applySort()
+					Fn.applySort()
 				end)
 			end
 		end
@@ -16490,9 +16594,9 @@ function Tab:AddTable(opts)
 		SetRows = function(_, rows)
 			currentRows = rows or {}
 			if sortState.Key then
-				applySort()
+				Fn.applySort()
 			else
-				renderRows()
+				Fn.renderRows()
 			end
 		end,
 		GetRows = function()
@@ -16508,23 +16612,52 @@ function Tab:AddTable(opts)
 	return api
 end
 
-local function Serialize(value)
+function Core.Serialize(value)
 	local t = typeof(value)
 	if t == "Color3" then
 		return { __t = "Color3", r = value.R, g = value.G, b = value.B }
 	elseif t == "EnumItem" then
 		return { __t = "Enum", v = tostring(value) }
+	elseif t == "number" then
+		if value ~= value or value == math.huge or value == -math.huge then
+			return 0
+		end
+		return value
 	elseif t == "table" then
+		local isArr = true
+		local n = #value
+		local count = 0
+		for k in pairs(value) do
+			count = count + 1
+			if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then
+				isArr = false
+			end
+		end
+		if isArr and count == n then
+			local out = {}
+			for i = 1, n do
+				local sv = Core.Serialize(value[i])
+				if sv ~= nil then
+					out[i] = sv
+				end
+			end
+			return out
+		end
 		local out = {}
-		for i, v in ipairs(value) do
-			out[i] = Serialize(v)
+		for k, v in pairs(value) do
+			local sv = Core.Serialize(v)
+			if sv ~= nil then
+				out[tostring(k)] = sv
+			end
 		end
 		return out
+	elseif t == "boolean" or t == "string" then
+		return value
 	end
-	return value
+	return nil
 end
 
-local function Deserialize(value)
+function Core.Deserialize(value)
 	if type(value) ~= "table" then
 		return value
 	end
@@ -16538,13 +16671,14 @@ local function Deserialize(value)
 		return ok and result or nil
 	end
 	local out = {}
-	for i, v in ipairs(value) do
-		out[i] = Deserialize(v)
+	for k, v in pairs(value) do
+		out[k] = Core.Deserialize(v)
 	end
 	return out
 end
 
 function Tab:AddCardGrid(opts)
+	local Fn = {}
 	opts = opts or {}
 	local height = opts.Height or 380
 	local sorts = opts.Sorts or {}
@@ -16562,9 +16696,9 @@ function Tab:AddCardGrid(opts)
 	outer.Size = UDim2.new(1, 0, 0, height)
 	outer.ZIndex = Z.Content
 	outer.Parent = self._page
-	Role(outer, "Surface")
-	Corner(outer, DexUI.Theme.CornerRadiusSm)
-	Stroke(outer, DexUI.Theme.Accent, 1.1, 0.6)
+	Core.Role(outer, "Surface")
+	Core.Corner(outer, DexUI.Theme.CornerRadiusSm)
+	Core.Stroke(outer, DexUI.Theme.Accent, 1.1, 0.6)
 	self._window:_RegisterSearchable(self, opts.Title or "Cards", outer)
 
 	local content = Instance.new("Frame")
@@ -16606,14 +16740,14 @@ function Tab:AddCardGrid(opts)
 		searchPill.Size = UDim2.new(1, 0, 0, TOP_H)
 		searchPill.ZIndex = Z.Content + 1
 		searchPill.Parent = content
-		Corner(searchPill, 9)
-		local searchStroke = Stroke(searchPill, Color3.new(1, 1, 1), 1, 0.88)
+		Core.Corner(searchPill, 9)
+		local searchStroke = Core.Stroke(searchPill, Color3.new(1, 1, 1), 1, 0.88)
 
 		local searchIcon = Instance.new("ImageLabel")
 		searchIcon.BackgroundTransparency = 1
-		searchIcon.Image = ResolveIcon("search")
+		searchIcon.Image = Core.ResolveIcon("search")
 		searchIcon.ImageColor3 = DexUI.Theme.TextDim
-		Role(searchIcon, "TextDim")
+		Core.Role(searchIcon, "TextDim")
 		searchIcon.Size = UDim2.fromOffset(13, 13)
 		searchIcon.AnchorPoint = Vector2.new(0, 0.5)
 		searchIcon.Position = UDim2.new(0, 10, 0.5, 0)
@@ -16627,7 +16761,7 @@ function Tab:AddCardGrid(opts)
 		searchBox.PlaceholderColor3 = Color3.fromRGB(120, 120, 122)
 		searchBox.Text = ""
 		searchBox.TextColor3 = DexUI.Theme.Text
-		Role(searchBox, "Text")
+		Core.Role(searchBox, "Text")
 		searchBox.TextSize = 13
 		searchBox.TextXAlignment = Enum.TextXAlignment.Left
 		searchBox.TextYAlignment = Enum.TextYAlignment.Center
@@ -16639,10 +16773,10 @@ function Tab:AddCardGrid(opts)
 		searchBox.Parent = searchPill
 
 		searchBox.Focused:Connect(function()
-			Tween(searchStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
+			Core.Tween(searchStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
 		end)
 		searchBox.FocusLost:Connect(function()
-			Tween(searchStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
+			Core.Tween(searchStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
 		end)
 	end
 
@@ -16674,7 +16808,7 @@ function Tab:AddCardGrid(opts)
 			btn.LayoutOrder = i
 			btn.ZIndex = Z.Content + 1
 			btn.Parent = tabsRow
-			Corner(btn, 7)
+			Core.Corner(btn, 7)
 
 			local btnPad = Instance.new("UIPadding")
 			btnPad.PaddingLeft = UDim.new(0, 10)
@@ -16734,21 +16868,21 @@ function Tab:AddCardGrid(opts)
 	gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	gridLayout.Parent = gridScroll
 
-	local function updateGridCanvas()
+	function Fn.updateGridCanvas()
 		gridScroll.CanvasSize = UDim2.new(
 			0,
 			0,
 			0,
-			math.max(0, (gridLayout.AbsoluteContentSize.Y / GetUIScale()) + GRID_TOP_PAD + GRID_BOTTOM_PAD)
+			math.max(0, (gridLayout.AbsoluteContentSize.Y / Core.GetUIScale()) + GRID_TOP_PAD + GRID_BOTTOM_PAD)
 		)
 	end
-	gridLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateGridCanvas)
-	SafeDefer(updateGridCanvas)
+	gridLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(Fn.updateGridCanvas)
+	Core.SafeDefer(Fn.updateGridCanvas)
 
 	local SAFETY_MARGIN = 4
 	local currentColumns = 1
-	local function relayoutGridColumns()
-		local availableW = (gridScroll.AbsoluteSize.X / GetUIScale()) - GRID_RIGHT_PAD - SAFETY_MARGIN
+	function Fn.relayoutGridColumns()
+		local availableW = (gridScroll.AbsoluteSize.X / Core.GetUIScale()) - GRID_RIGHT_PAD - SAFETY_MARGIN
 		if availableW <= 0 then
 			return
 		end
@@ -16761,37 +16895,37 @@ function Tab:AddCardGrid(opts)
 		currentColumns = columns
 		gridLayout.CellSize = UDim2.fromOffset(math.max(1, cellW), CELL_H)
 	end
-	gridScroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayoutGridColumns)
-	SafeDefer(relayoutGridColumns)
+	gridScroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.relayoutGridColumns)
+	Core.SafeDefer(Fn.relayoutGridColumns)
 
 	if not showNativeScrollbar then
-		AddScrollbar(gridScroll)
-		AddContentScrollThumb(gridScroll, gridLayout, outer, self._janitor)
+		Core.AddScrollbar(gridScroll)
+		Core.AddContentScrollThumb(gridScroll, gridLayout, outer, self._janitor)
 	end
 
 	local MAX_OUTER_H = opts.Height or 300
 	local showingCards = false
 
-	local function applyOuterHeight(target)
-		Tween(outer, { Size = UDim2.new(1, 0, 0, target) }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	function Fn.applyOuterHeight(target)
+		Core.Tween(outer, { Size = UDim2.new(1, 0, 0, target) }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 	end
 
 	local EMPTY_STATE_H = 220
-	local function resizeOuterEmpty()
+	function Fn.resizeOuterEmpty()
 		showingCards = false
 		if opts.FixedHeight then
-			applyOuterHeight(MAX_OUTER_H)
+			Fn.applyOuterHeight(MAX_OUTER_H)
 			return
 		end
-		applyOuterHeight(math.min(headerH + OUTER_V_PAD + EMPTY_STATE_H + OUTER_V_PAD, MAX_OUTER_H))
+		Fn.applyOuterHeight(math.min(headerH + OUTER_V_PAD + EMPTY_STATE_H + OUTER_V_PAD, MAX_OUTER_H))
 	end
 
-	local function resizeOuterToGridContent()
+	function Fn.resizeOuterToGridContent()
 		if not showingCards then
 			return
 		end
 		if opts.FixedHeight then
-			applyOuterHeight(MAX_OUTER_H)
+			Fn.applyOuterHeight(MAX_OUTER_H)
 			return
 		end
 		local contentH = gridLayout.AbsoluteContentSize.Y
@@ -16799,9 +16933,9 @@ function Tab:AddCardGrid(opts)
 			return
 		end
 		local target = math.min(headerH + OUTER_V_PAD + contentH + OUTER_V_PAD, MAX_OUTER_H)
-		applyOuterHeight(target)
+		Fn.applyOuterHeight(target)
 	end
-	gridLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(resizeOuterToGridContent)
+	gridLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(Fn.resizeOuterToGridContent)
 
 	local statusHolder = Instance.new("Frame")
 	statusHolder.BackgroundTransparency = 1
@@ -16821,7 +16955,7 @@ function Tab:AddCardGrid(opts)
 	local statusIcon = Instance.new("ImageLabel")
 	statusIcon.BackgroundTransparency = 1
 	statusIcon.ImageColor3 = DexUI.Theme.TextDim
-	Role(statusIcon, "TextDim")
+	Core.Role(statusIcon, "TextDim")
 	statusIcon.Size = UDim2.fromOffset(24, 24)
 	statusIcon.LayoutOrder = 1
 	statusIcon.Visible = false
@@ -16832,7 +16966,7 @@ function Tab:AddCardGrid(opts)
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.FontFace = DexUI.Theme.FontRegular
 	statusLabel.TextColor3 = DexUI.Theme.TextDim
-	Role(statusLabel, "TextDim")
+	Core.Role(statusLabel, "TextDim")
 	statusLabel.TextSize = 12
 	statusLabel.TextWrapped = true
 	statusLabel.TextXAlignment = Enum.TextXAlignment.Center
@@ -16844,14 +16978,15 @@ function Tab:AddCardGrid(opts)
 
 	local STATUS_ICONS = { loading = "loader-circle", empty = "frown", error = "triangle-alert" }
 
-	local function openCardMenu(anchor, actions)
+	function Fn.openCardMenu(anchor, actions)
+		local SubFn = {}
 		if type(actions) ~= "table" or #actions == 0 then
 			return
 		end
 
 		local popup, backdrop
-		local function closeMenu()
-			RegisterPopupClose(closeMenu)
+		function SubFn.closeMenu()
+			Core.RegisterPopupClose(SubFn.closeMenu)
 			if backdrop then
 				backdrop:Destroy()
 				backdrop = nil
@@ -16862,19 +16997,19 @@ function Tab:AddCardGrid(opts)
 			end
 		end
 
-		RegisterPopupOpen(closeMenu)
-		backdrop = MakePopupBackdrop(closeMenu)
+		Core.RegisterPopupOpen(SubFn.closeMenu)
+		backdrop = Core.MakePopupBackdrop(SubFn.closeMenu)
 
 		local rowH, gap, pad = 32, 2, 8
 		local popupW = 190
 		local popupH = pad * 2 + #actions * rowH + math.max(0, #actions - 1) * gap
-		local scale = GetUIScale()
-		local view = ViewportSize()
+		local scale = Core.GetUIScale()
+		local view = Core.ViewportSize()
 		local anchorPos, anchorSize = anchor.AbsolutePosition, anchor.AbsoluteSize
 		local px = (anchorPos.X + anchorSize.X) / scale - popupW
 		local py = (anchorPos.Y + anchorSize.Y) / scale + 5
-		px = SafeClamp(px, 8, view.X / scale - popupW - 8)
-		py = SafeClamp(py, 8, view.Y / scale - popupH - 8)
+		px = Core.SafeClamp(px, 8, view.X / scale - popupW - 8)
+		py = Core.SafeClamp(py, 8, view.Y / scale - popupH - 8)
 
 		popup = Instance.new("CanvasGroup")
 		popup.Name = "CardActionsPopup"
@@ -16886,9 +17021,9 @@ function Tab:AddCardGrid(opts)
 		popup.Size = UDim2.fromOffset(popupW, popupH)
 		popup.ZIndex = Z.Popup
 		popup.Parent = DexUI._Root
-		Corner(popup, 10)
-		Stroke(popup, Color3.new(1, 1, 1), 1, 0.9)
-		GlassLayer(popup, 10, 0.985)
+		Core.Corner(popup, 10)
+		Core.Stroke(popup, Color3.new(1, 1, 1), 1, 0.9)
+		Core.GlassLayer(popup, 10, 0.985)
 
 		local actionsHolder = Instance.new("Frame")
 		actionsHolder.Name = "Actions"
@@ -16921,11 +17056,11 @@ function Tab:AddCardGrid(opts)
 			button.LayoutOrder = i
 			button.ZIndex = Z.Popup + 1
 			button.Parent = actionsHolder
-			Corner(button, 7)
+			Core.Corner(button, 7)
 
 			local icon = Instance.new("ImageLabel")
 			icon.BackgroundTransparency = 1
-			icon.Image = ResolveIcon(action.Icon or "circle")
+			icon.Image = Core.ResolveIcon(action.Icon or "circle")
 			icon.ImageColor3 = action.Danger and DexUI.Theme.Danger or DexUI.Theme.TextDim
 			icon.Size = UDim2.fromOffset(14, 14)
 			icon.AnchorPoint = Vector2.new(0, 0.5)
@@ -16946,21 +17081,21 @@ function Tab:AddCardGrid(opts)
 			label.Parent = button
 
 			button.MouseEnter:Connect(function()
-				Tween(button, { BackgroundTransparency = 0.9 }, 0.12)
+				Core.Tween(button, { BackgroundTransparency = 0.9 }, 0.12)
 			end)
 			button.MouseLeave:Connect(function()
-				Tween(button, { BackgroundTransparency = 1 }, 0.12)
+				Core.Tween(button, { BackgroundTransparency = 1 }, 0.12)
 			end)
 			button.MouseButton1Click:Connect(function()
-				closeMenu()
+				SubFn.closeMenu()
 				if action.Callback then
-					SafeSpawn(action.Callback)
+					Core.SafeSpawn(action.Callback)
 				end
 			end)
 		end
 	end
 
-	local function buildCard(item, animDelay)
+	function Fn.buildCard(item, animDelay)
 		local cell = Instance.new("Frame")
 		cell.Name = "GridCard"
 		cell.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -16969,20 +17104,20 @@ function Tab:AddCardGrid(opts)
 		cell.ClipsDescendants = true
 		cell.ZIndex = Z.Content + 2
 		cell.Parent = gridScroll
-		Corner(cell, DexUI.Theme.CornerRadiusSm)
-		local cellStroke = Stroke(cell, Color3.new(1, 1, 1), 1, 1)
+		Core.Corner(cell, DexUI.Theme.CornerRadiusSm)
+		local cellStroke = Core.Stroke(cell, Color3.new(1, 1, 1), 1, 1)
 
 		local cellScale = Instance.new("UIScale")
 		cellScale.Scale = 0.9
 		cellScale.Parent = cell
 
-		SafeDelay(animDelay or 0, function()
+		Core.SafeDelay(animDelay or 0, function()
 			if not cell.Parent then
 				return
 			end
-			Tween(cell, { BackgroundTransparency = 0.94 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-			Tween(cellStroke, { Transparency = 0.9 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-			Tween(cellScale, { Scale = 1 }, 0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+			Core.Tween(cell, { BackgroundTransparency = 0.94 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			Core.Tween(cellStroke, { Transparency = 0.9 }, 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			Core.Tween(cellScale, { Scale = 1 }, 0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 		end)
 
 		local cellPad = Instance.new("UIPadding")
@@ -17002,7 +17137,7 @@ function Tab:AddCardGrid(opts)
 			iconHolder.Size = UDim2.fromOffset(ICON_BOX, ICON_BOX)
 			iconHolder.ZIndex = Z.Content + 3
 			iconHolder.Parent = cell
-			Corner(iconHolder, 7)
+			Core.Corner(iconHolder, 7)
 
 			local iconImg = Instance.new("ImageLabel")
 			iconImg.BackgroundTransparency = 1
@@ -17016,7 +17151,7 @@ function Tab:AddCardGrid(opts)
 			if DexUI._ApplyIcon then
 				DexUI:_ApplyIcon(iconImg, item.Icon)
 			else
-				iconImg.Image = ResolveIcon(item.Icon)
+				iconImg.Image = Core.ResolveIcon(item.Icon)
 			end
 
 			textX = ICON_BOX + 8
@@ -17039,11 +17174,11 @@ function Tab:AddCardGrid(opts)
 			actionBadge.Size = UDim2.fromOffset(22, 22)
 			actionBadge.ZIndex = Z.Content + 6
 			actionBadge.Parent = cell
-			Corner(actionBadge, 7)
+			Core.Corner(actionBadge, 7)
 
 			local actionIcon = Instance.new("ImageLabel")
 			actionIcon.BackgroundTransparency = 1
-			actionIcon.Image = ResolveIcon(item.ActionIcon or "download")
+			actionIcon.Image = Core.ResolveIcon(item.ActionIcon or "download")
 			actionIcon.ImageColor3 = DexUI.Theme.Accent
 			actionIcon.Size = UDim2.fromOffset(12, 12)
 			actionIcon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -17075,11 +17210,11 @@ function Tab:AddCardGrid(opts)
 			secondaryBadge.Size = UDim2.fromOffset(22, 22)
 			secondaryBadge.ZIndex = Z.Content + 6
 			secondaryBadge.Parent = cell
-			Corner(secondaryBadge, 7)
+			Core.Corner(secondaryBadge, 7)
 
 			local secondaryIcon = Instance.new("ImageLabel")
 			secondaryIcon.BackgroundTransparency = 1
-			secondaryIcon.Image = ResolveIcon(item.SecondaryIcon or "trash-2")
+			secondaryIcon.Image = Core.ResolveIcon(item.SecondaryIcon or "trash-2")
 			secondaryIcon.ImageColor3 = item.SecondaryDanger and Color3.fromRGB(255, 125, 135) or DexUI.Theme.Accent
 			secondaryIcon.Size = UDim2.fromOffset(12, 12)
 			secondaryIcon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -17111,11 +17246,11 @@ function Tab:AddCardGrid(opts)
 			menuBadge.Size = UDim2.fromOffset(22, 22)
 			menuBadge.ZIndex = Z.Content + 6
 			menuBadge.Parent = cell
-			Corner(menuBadge, 7)
+			Core.Corner(menuBadge, 7)
 
 			local menuIcon = Instance.new("ImageLabel")
 			menuIcon.BackgroundTransparency = 1
-			menuIcon.Image = ResolveIcon("Lucide:settings")
+			menuIcon.Image = Core.ResolveIcon("Lucide:settings")
 			menuIcon.ImageColor3 = DexUI.Theme.Accent
 			menuIcon.Size = UDim2.fromOffset(12, 12)
 			menuIcon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -17131,7 +17266,7 @@ function Tab:AddCardGrid(opts)
 			menuClick.ZIndex = Z.Content + 8
 			menuClick.Parent = menuBadge
 			menuClick.MouseButton1Click:Connect(function()
-				openCardMenu(menuBadge, item.Menu)
+				Fn.openCardMenu(menuBadge, item.Menu)
 			end)
 		end
 
@@ -17142,7 +17277,7 @@ function Tab:AddCardGrid(opts)
 		titleLbl.FontFace = DexUI.Theme.Font
 		titleLbl.Text = item.Title or "Untitled"
 		titleLbl.TextColor3 = DexUI.Theme.Text
-		Role(titleLbl, "Text")
+		Core.Role(titleLbl, "Text")
 		titleLbl.TextSize = 13
 		titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 		titleLbl.TextYAlignment = Enum.TextYAlignment.Center
@@ -17159,7 +17294,7 @@ function Tab:AddCardGrid(opts)
 			descLbl.FontFace = DexUI.Theme.FontRegular
 			descLbl.Text = item.Description
 			descLbl.TextColor3 = DexUI.Theme.TextDim
-			Role(descLbl, "TextDim")
+			Core.Role(descLbl, "TextDim")
 			descLbl.TextSize = 11
 			descLbl.TextWrapped = true
 			descLbl.TextTruncate = Enum.TextTruncate.None
@@ -17178,7 +17313,7 @@ function Tab:AddCardGrid(opts)
 			bylineLbl.FontFace = DexUI.Theme.FontRegular
 			bylineLbl.Text = item.Byline
 			bylineLbl.TextColor3 = DexUI.Theme.TextDim
-			Role(bylineLbl, "TextDim")
+			Core.Role(bylineLbl, "TextDim")
 			bylineLbl.TextTransparency = 0.25
 			bylineLbl.TextSize = 10
 			bylineLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -17225,9 +17360,9 @@ function Tab:AddCardGrid(opts)
 
 				local statIcon = Instance.new("ImageLabel")
 				statIcon.BackgroundTransparency = 1
-				statIcon.Image = ResolveIcon(stat.Icon or "circle")
+				statIcon.Image = Core.ResolveIcon(stat.Icon or "circle")
 				statIcon.ImageColor3 = DexUI.Theme.TextDim
-				Role(statIcon, "TextDim")
+				Core.Role(statIcon, "TextDim")
 				statIcon.Size = UDim2.fromOffset(11, 11)
 				statIcon.LayoutOrder = 1
 				statIcon.ZIndex = Z.Content + 4
@@ -17238,7 +17373,7 @@ function Tab:AddCardGrid(opts)
 				statLbl.FontFace = DexUI.Theme.FontRegular
 				statLbl.Text = tostring(stat.Text or "")
 				statLbl.TextColor3 = DexUI.Theme.TextDim
-				Role(statLbl, "TextDim")
+				Core.Role(statLbl, "TextDim")
 				statLbl.TextSize = 10
 				statLbl.AutomaticSize = Enum.AutomaticSize.X
 				statLbl.Size = UDim2.fromOffset(0, 12)
@@ -17248,15 +17383,15 @@ function Tab:AddCardGrid(opts)
 
 				if stat.Callback then
 					statFrame.MouseEnter:Connect(function()
-						Tween(statIcon, { ImageColor3 = DexUI.Theme.Accent }, 0.12)
-						Tween(statLbl, { TextColor3 = DexUI.Theme.Accent }, 0.12)
+						Core.Tween(statIcon, { ImageColor3 = DexUI.Theme.Accent }, 0.12)
+						Core.Tween(statLbl, { TextColor3 = DexUI.Theme.Accent }, 0.12)
 					end)
 					statFrame.MouseLeave:Connect(function()
-						Tween(statIcon, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
-						Tween(statLbl, { TextColor3 = DexUI.Theme.TextDim }, 0.12)
+						Core.Tween(statIcon, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
+						Core.Tween(statLbl, { TextColor3 = DexUI.Theme.TextDim }, 0.12)
 					end)
 					statFrame.MouseButton1Click:Connect(function()
-						SafeSpawn(stat.Callback)
+						Core.SafeSpawn(stat.Callback)
 					end)
 				end
 			end
@@ -17281,15 +17416,15 @@ function Tab:AddCardGrid(opts)
 			click.Parent = cell
 
 			click.MouseEnter:Connect(function()
-				Tween(cell, { BackgroundTransparency = 0.88 }, 0.12)
-				Tween(cellStroke, { Transparency = 0.8 }, 0.12)
+				Core.Tween(cell, { BackgroundTransparency = 0.88 }, 0.12)
+				Core.Tween(cellStroke, { Transparency = 0.8 }, 0.12)
 			end)
 			click.MouseLeave:Connect(function()
-				Tween(cell, { BackgroundTransparency = 0.94 }, 0.12)
-				Tween(cellStroke, { Transparency = 0.9 }, 0.12)
+				Core.Tween(cell, { BackgroundTransparency = 0.94 }, 0.12)
+				Core.Tween(cellStroke, { Transparency = 0.9 }, 0.12)
 			end)
 			click.MouseButton1Click:Connect(function()
-				SafeSpawn(item.Callback)
+				Core.SafeSpawn(item.Callback)
 			end)
 		end
 
@@ -17299,7 +17434,7 @@ function Tab:AddCardGrid(opts)
 	local currentQuery = ""
 	local loadToken = 0
 
-	local function clearGrid()
+	function Fn.clearGrid()
 		for _, child in ipairs(gridScroll:GetChildren()) do
 			if child.Name == "GridCard" then
 				child:Destroy()
@@ -17307,18 +17442,18 @@ function Tab:AddCardGrid(opts)
 		end
 	end
 
-	local function setStatus(msg, kind)
+	function Fn.setStatus(msg, kind)
 		local visible = msg ~= nil and msg ~= ""
 		statusLabel.Text = msg or ""
 		statusHolder.Visible = visible
 		local iconName = visible and STATUS_ICONS[kind]
 		statusIcon.Visible = iconName ~= nil
 		if iconName then
-			statusIcon.Image = ResolveIcon(iconName)
+			statusIcon.Image = Core.ResolveIcon(iconName)
 		end
 	end
 
-	local function computeCellHeight(items)
+	function Fn.computeCellHeight(items)
 		local hasIcon, hasDesc, hasByline, hasStats = false, false, false, false
 		for _, item in ipairs(items) do
 			if item.Icon then
@@ -17348,16 +17483,16 @@ function Tab:AddCardGrid(opts)
 		return h
 	end
 
-	local function refresh()
+	function Fn.refresh()
 		if not opts.Fetch then
 			return
 		end
 		loadToken = loadToken + 1
 		local myToken = loadToken
-		clearGrid()
-		setStatus(opts.LoadingText or "Loading...", "loading")
-		resizeOuterEmpty()
-		SafeSpawn(function()
+		Fn.clearGrid()
+		Fn.setStatus(opts.LoadingText or "Loading...", "loading")
+		Fn.resizeOuterEmpty()
+		Core.SafeSpawn(function()
 			local ok, items, fetchErr = pcall(opts.Fetch, {
 				Query = currentQuery,
 				Sort = currentSort,
@@ -17367,36 +17502,36 @@ function Tab:AddCardGrid(opts)
 				return
 			end
 			if not ok then
-				setStatus(opts.ErrorText or tostring(items), "error")
-				resizeOuterEmpty()
+				Fn.setStatus(opts.ErrorText or tostring(items), "error")
+				Fn.resizeOuterEmpty()
 				return
 			end
 			if fetchErr then
-				setStatus(opts.ErrorText or tostring(fetchErr), "error")
-				resizeOuterEmpty()
+				Fn.setStatus(opts.ErrorText or tostring(fetchErr), "error")
+				Fn.resizeOuterEmpty()
 				return
 			end
 			items = items or {}
 			if #items == 0 then
-				setStatus(opts.EmptyText or "Nothing here yet.", "empty")
-				resizeOuterEmpty()
+				Fn.setStatus(opts.EmptyText or "Nothing here yet.", "empty")
+				Fn.resizeOuterEmpty()
 				return
 			end
-			setStatus(nil)
+			Fn.setStatus(nil)
 			if opts.AutoCardHeight ~= false then
-				CELL_H = math.max(computeCellHeight(items), opts.MinCardHeight or 0)
+				CELL_H = math.max(Fn.computeCellHeight(items), opts.MinCardHeight or 0)
 				gridLayout.CellSize = UDim2.new(gridLayout.CellSize.X.Scale, gridLayout.CellSize.X.Offset, 0, CELL_H)
 			end
 			showingCards = true
 			for i, item in ipairs(items) do
-				buildCard(item, math.min(i - 1, 8) * 0.035)
+				Fn.buildCard(item, math.min(i - 1, 8) * 0.035)
 			end
 
-			SafeSpawn(function()
+			Core.SafeSpawn(function()
 				RunService.Heartbeat:Wait()
 				RunService.Heartbeat:Wait()
 				if myToken == loadToken then
-					resizeOuterToGridContent()
+					Fn.resizeOuterToGridContent()
 				end
 			end)
 		end)
@@ -17408,9 +17543,9 @@ function Tab:AddCardGrid(opts)
 			currentQuery = searchBox.Text
 			debounceToken = debounceToken + 1
 			local myDebounce = debounceToken
-			SafeDelay(0.35, function()
+			Core.SafeDelay(0.35, function()
 				if myDebounce == debounceToken then
-					refresh()
+					Fn.refresh()
 				end
 			end)
 		end)
@@ -17424,30 +17559,30 @@ function Tab:AddCardGrid(opts)
 			currentSort = sortName
 			for otherName, otherEntry in pairs(sortButtons) do
 				local active = otherName == currentSort
-				Tween(otherEntry.Button, { BackgroundTransparency = active and 0.85 or 1 }, 0.12)
-				Tween(otherEntry.Label, { TextColor3 = active and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.12)
+				Core.Tween(otherEntry.Button, { BackgroundTransparency = active and 0.85 or 1 }, 0.12)
+				Core.Tween(otherEntry.Label, { TextColor3 = active and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.12)
 			end
-			refresh()
+			Fn.refresh()
 		end)
 	end
 
 	if opts.AutoLoad ~= false and opts.Fetch then
-		SafeDefer(refresh)
+		Core.SafeDefer(Fn.refresh)
 	end
 
 	return {
 		Instance = outer,
-		Refresh = refresh,
+		Refresh = Fn.refresh,
 		SetQuery = function(_, q)
 			currentQuery = q or ""
 			if searchBox then
 				searchBox.Text = currentQuery
 			end
-			refresh()
+			Fn.refresh()
 		end,
 		SetSort = function(_, s)
 			currentSort = s
-			refresh()
+			Fn.refresh()
 		end,
 		Destroy = function()
 			outer:Destroy()
@@ -17459,10 +17594,13 @@ function DexUI:GetConfig()
 	local data = {}
 	local ignored = DexUI._ConfigPaths and DexUI._ConfigPaths.Ignore or {}
 	for flag, api in pairs(DexUI.Flags) do
-		if not ignored[flag] and api.Get then
-			local ok, value = pcall(api.Get)
+		if not ignored[flag] and api and api.Get then
+			local ok, value = pcall(api.Get, api)
 			if ok then
-				data[flag] = Serialize(value)
+				local sv = Core.Serialize(value)
+				if sv ~= nil then
+					data[flag] = sv
+				end
 			end
 		end
 	end
@@ -17476,7 +17614,7 @@ function DexUI:SetConfig(data, silent)
 	for flag, raw in pairs(data) do
 		local api = DexUI.Flags[flag]
 		if api and api.Set then
-			pcall(api.Set, api, Deserialize(raw), silent ~= false)
+			pcall(api.Set, api, Core.Deserialize(raw), silent ~= false)
 		end
 	end
 	return true
@@ -17513,6 +17651,22 @@ end
 
 DexUI._ConfigPaths = DexUI._ConfigPaths or { Root = "DexUI", Ignore = {}, Autoload = "autoload.txt" }
 local CONFIGS_FOLDER = "DexUI/Configs"
+
+function Core.EnsureConfigsFolder()
+	if not (fn_isfolder and fn_makefolder) then
+		return false
+	end
+	local ok = pcall(function()
+		local acc = ""
+		for seg in CONFIGS_FOLDER:gmatch("[^/]+") do
+			acc = acc == "" and seg or (acc .. "/" .. seg)
+			if not fn_isfolder(acc) then
+				fn_makefolder(acc)
+			end
+		end
+	end)
+	return ok
+end
 
 function DexUI:SetFolder(folder)
 	local clean = tostring(folder or "DexUI"):gsub("\\", "/"):gsub("/+$", "")
@@ -17584,7 +17738,7 @@ function DexUI:SetAutoloadConfig(name)
 	if not fn_writefile then
 		return false
 	end
-	EnsureConfigsFolder()
+	Core.EnsureConfigsFolder()
 	local path = CONFIGS_FOLDER .. "/" .. DexUI._ConfigPaths.Autoload
 	return pcall(fn_writefile, path, tostring(name or ""))
 end
@@ -17608,23 +17762,7 @@ function DexUI:LoadAutoloadConfig()
 	return false
 end
 
-local function EnsureConfigsFolder()
-	if not (fn_isfolder and fn_makefolder) then
-		return false
-	end
-	local ok = pcall(function()
-		local acc = ""
-		for seg in CONFIGS_FOLDER:gmatch("[^/]+") do
-			acc = acc == "" and seg or (acc .. "/" .. seg)
-			if not fn_isfolder(acc) then
-				fn_makefolder(acc)
-			end
-		end
-	end)
-	return ok
-end
-
-local function SafeConfigName(name)
+function Core.SafeConfigName(name)
 	name = tostring(name or "config"):gsub("[^%w_%- ]", "_"):gsub("^%s+", ""):gsub("%s+$", "")
 	if name == "" then
 		name = "config"
@@ -17632,15 +17770,15 @@ local function SafeConfigName(name)
 	return name
 end
 
-local function ConfigPath(name)
-	return CONFIGS_FOLDER .. "/" .. SafeConfigName(name) .. ".json"
+function Core.ConfigPath(name)
+	return CONFIGS_FOLDER .. "/" .. Core.SafeConfigName(name) .. ".json"
 end
 
-local function LegacyConfigPath(name)
-	return "DexUI/" .. SafeConfigName(name) .. ".json"
+function Core.LegacyConfigPath(name)
+	return "DexUI/" .. Core.SafeConfigName(name) .. ".json"
 end
 
-local function BuildConfigEnvelope(name, data, meta)
+function Core.BuildConfigEnvelope(name, data, meta)
 	meta = meta or {}
 	return {
 		Schema = 1,
@@ -17652,7 +17790,7 @@ local function BuildConfigEnvelope(name, data, meta)
 	}
 end
 
-local function ReadConfigFile(path)
+function Core.ReadConfigFile(path)
 	if not (fn_isfile and fn_readfile) then
 		return nil, "readfile unavailable"
 	end
@@ -17675,7 +17813,7 @@ local function ReadConfigFile(path)
 	end
 
 	if decoded.Data == nil then
-		return BuildConfigEnvelope(nil, decoded, {}), nil
+		return Core.BuildConfigEnvelope(nil, decoded, {}), nil
 	end
 	return decoded, nil
 end
@@ -17685,20 +17823,20 @@ function DexUI:SaveConfig(name, opts)
 		return false, "writefile unavailable"
 	end
 	opts = opts or {}
-	EnsureConfigsFolder()
+	Core.EnsureConfigsFolder()
 	name = name or "config"
-	local envelope = BuildConfigEnvelope(name, DexUI:GetConfig(), opts)
+	local envelope = Core.BuildConfigEnvelope(name, DexUI:GetConfig(), opts)
 	local ok, err = pcall(function()
-		fn_writefile(ConfigPath(name), HttpService:JSONEncode(envelope))
+		fn_writefile(Core.ConfigPath(name), HttpService:JSONEncode(envelope))
 	end)
 	return ok, err
 end
 
 function DexUI:LoadConfig(name, silent)
 	name = name or "config"
-	local envelope, err = ReadConfigFile(ConfigPath(name))
+	local envelope, err = Core.ReadConfigFile(Core.ConfigPath(name))
 	if not envelope then
-		envelope, err = ReadConfigFile(LegacyConfigPath(name))
+		envelope, err = Core.ReadConfigFile(Core.LegacyConfigPath(name))
 	end
 	if not envelope then
 		return false, err
@@ -17707,7 +17845,7 @@ function DexUI:LoadConfig(name, silent)
 end
 
 function DexUI:GetConfigMeta(name)
-	local envelope, err = ReadConfigFile(ConfigPath(name))
+	local envelope, err = Core.ReadConfigFile(Core.ConfigPath(name))
 	if not envelope then
 		return nil, err
 	end
@@ -17720,7 +17858,7 @@ function DexUI:GetConfigMeta(name)
 end
 
 function DexUI:GetSavedConfig(name)
-	local envelope, err = ReadConfigFile(ConfigPath(name))
+	local envelope, err = Core.ReadConfigFile(Core.ConfigPath(name))
 	if not envelope then
 		return nil, err
 	end
@@ -17731,7 +17869,7 @@ function DexUI:ListConfigs()
 	if not fn_listfiles then
 		return {}, "listfiles unavailable"
 	end
-	EnsureConfigsFolder()
+	Core.EnsureConfigsFolder()
 	local ok, files = pcall(fn_listfiles, CONFIGS_FOLDER)
 	if not ok or type(files) ~= "table" then
 		return {}, "failed to list configs"
@@ -17740,7 +17878,7 @@ function DexUI:ListConfigs()
 	local out = {}
 	for _, path in ipairs(files) do
 		if tostring(path):match("%.json$") then
-			local envelope = ReadConfigFile(path)
+			local envelope = Core.ReadConfigFile(path)
 			if envelope then
 				local fileName = tostring(path):match("([^/\\]+)%.json$") or envelope.Name
 				table.insert(out, {
@@ -17764,7 +17902,7 @@ function DexUI:DeleteConfig(name)
 	if not (fn_isfile and fn_delfile) then
 		return false, "delfile unavailable"
 	end
-	local path = ConfigPath(name)
+	local path = Core.ConfigPath(name)
 	local ok, exists = pcall(fn_isfile, path)
 	if not ok or not exists then
 		return false, "config does not exist"
@@ -17774,20 +17912,20 @@ function DexUI:DeleteConfig(name)
 end
 
 function DexUI:RenameConfig(oldName, newName)
-	local envelope, err = ReadConfigFile(ConfigPath(oldName))
+	local envelope, err = Core.ReadConfigFile(Core.ConfigPath(oldName))
 	if not envelope then
 		return false, err
 	end
 	envelope.Name = newName
 	local ok, writeErr = pcall(function()
-		EnsureConfigsFolder()
-		fn_writefile(ConfigPath(newName), HttpService:JSONEncode(envelope))
+		Core.EnsureConfigsFolder()
+		fn_writefile(Core.ConfigPath(newName), HttpService:JSONEncode(envelope))
 	end)
 	if not ok then
 		return false, writeErr
 	end
-	if ConfigPath(oldName) ~= ConfigPath(newName) then
-		pcall(fn_delfile, ConfigPath(oldName))
+	if Core.ConfigPath(oldName) ~= Core.ConfigPath(newName) then
+		pcall(fn_delfile, Core.ConfigPath(oldName))
 	end
 	return true
 end
@@ -17803,7 +17941,7 @@ function DexUI:RestoreSnapshot(snapshot, silent)
 	return DexUI:SetConfig(snapshot.Data, silent)
 end
 
-local function DestroyAllWindowJanitors()
+function Core.DestroyAllWindowJanitors()
 	for _, win in ipairs(DexUI._Windows) do
 		win._destroyed = true
 		if win._janitor then
@@ -17815,8 +17953,8 @@ end
 
 DexUI._Root.Destroying:Connect(function()
 	AcrylicShuttingDown = true
-	DestroyAllWindowJanitors()
-	DestroyAllAcrylicControllers()
+	Core.DestroyAllWindowJanitors()
+	Core.DestroyAllAcrylicControllers()
 	LibJanitor:Destroy()
 end)
 
@@ -17829,13 +17967,13 @@ function DexUI:Unload()
 	pcall(function()
 		DexUI.OnUnload.Fire()
 	end)
-	pcall(CloseAnyOpenPopup)
+	pcall(Core.CloseAnyOpenPopup)
 	AcrylicShuttingDown = true
 	if DexUI._Vfx and DexUI._Vfx.Destroy then
 		pcall(DexUI._Vfx.Destroy)
 	end
-	pcall(DestroyAllWindowJanitors)
-	pcall(DestroyAllAcrylicControllers)
+	pcall(Core.DestroyAllWindowJanitors)
+	pcall(Core.DestroyAllAcrylicControllers)
 	pcall(function()
 		LibJanitor:Destroy()
 	end)
@@ -17848,18 +17986,549 @@ function DexUI:Unload()
 	DexUI._Windows = {}
 	DexUI.Flags = {}
 	DexUI.Options = DexUI.Flags
-	local globalTable = GetGlobalTable()
+	local globalTable = Core.GetGlobalTable()
 	if globalTable.__DexUI_Unload then
 		globalTable.__DexUI_Unload = nil
 	end
 end
 
-function DexUI:GetLanguage()
-	return "en"
-end
+
+DexUI.Config.LanguageMode = DexUI.Config.LanguageMode or "Auto"
 
 do
-	local globalTable = GetGlobalTable()
+	local I18n = {
+		Mode = "Auto",
+		Active = "en",
+		Detected = "en",
+		Tracked = setmetatable({}, { __mode = "k" }),
+		LastApplied = setmetatable({}, { __mode = "k" }),
+		Listeners = {},
+		Dict = {
+			vi = {
+				["Search"] = "Tìm kiếm",
+				["There's nothing here yet"] = "Chưa có nội dung nào",
+				["No matching options"] = "Không có lựa chọn phù hợp",
+				["Confirm"] = "Xác nhận",
+				["Cancel"] = "Hủy",
+				["Remove"] = "Xóa",
+				["Close"] = "Đóng",
+				["Close Window"] = "Đóng cửa sổ",
+				["Close & Unload"] = "Đóng & Gỡ script",
+				["Credits"] = "Thông tin",
+				["Founder"] = "Nhà sáng lập",
+				["Founder of Vxeze Hub"] = "Nhà sáng lập Vxeze Hub",
+				["None"] = "Không có",
+				["Copy"] = "Sao chép",
+				["Action"] = "Thao tác",
+				["Notification"] = "Thông báo",
+				["Dialog"] = "Hộp thoại",
+				["Input"] = "Nhập liệu",
+				["Toggle"] = "Công tắc",
+				["Slider"] = "Thanh trượt",
+				["Dropdown"] = "Danh sách",
+				["Button"] = "Nút bấm",
+				["Paragraph"] = "Đoạn văn",
+				["Section"] = "Mục",
+				["Interface"] = "Giao diện",
+				["Appearance"] = "Hiển thị",
+				["Button Hub"] = "Nút nổi",
+				["Effects"] = "Hiệu ứng",
+				["Layout"] = "Bố cục",
+				["Configs"] = "Cấu hình",
+				["Bug Report"] = "Báo lỗi",
+				["System"] = "Hệ thống",
+				["Setting"] = "Cài đặt",
+				["Settings"] = "Cài đặt",
+				["Home"] = "Trang chủ",
+				["Overview"] = "Tổng quan",
+				["Network"] = "Mạng & Server",
+				["Live Finder"] = "Tìm trực tiếp",
+				["Actor"] = "Nhân vật",
+				["Grind"] = "Cày cấp",
+				["Controls"] = "Điều khiển",
+				["Macros"] = "Macro",
+				["Routine"] = "Lịch trình",
+				["Apex"] = "Mục tiêu lớn",
+				["Angling"] = "Câu cá",
+				["Progress"] = "Tiến trình",
+				["Harvest"] = "Thu thập",
+				["Milestones"] = "Cột mốc",
+				["Gauntlet"] = "Thử thách",
+				["Sanctum"] = "Thánh địa",
+				["Origin"] = "Khởi nguồn",
+				["Relics"] = "Cổ vật",
+				["Voyage"] = "Thám hiểm",
+				["Merchant"] = "Thương nhân",
+				["Styles"] = "Võ thuật",
+				["Arsenal"] = "Kho vũ khí",
+				["Passives"] = "Nội tại",
+				["Services"] = "Dịch vụ",
+				["Overlay"] = "Hiển thị",
+				["Tracers"] = "Định vị ESP",
+				["Duel"] = "Đấu PvP",
+				["Graphics"] = "Đồ họa",
+				["Alerts"] = "Cảnh báo",
+				["Webhook"] = "Webhook",
+				["Key & Access"] = "Key & Truy cập",
+				["Key Status"] = "Trạng thái Key",
+				["Custom Key"] = "Key tùy chỉnh",
+				["Optional. Enter another key to save instead of your current key."] = "Tùy chọn. Nhập key khác để lưu thay cho key hiện tại.",
+				["Enter key (optional)"] = "Nhập key (tùy chọn)",
+				["Save Key"] = "Lưu Key",
+				["Remember your key for automatic login next time."] = "Ghi nhớ key để tự động đăng nhập ở lần chạy tiếp theo.",
+				["Clear Saved Key"] = "Xóa Key đã lưu",
+				["Remove your saved key from this device."] = "Xóa key đã lưu khỏi thiết bị này.",
+				["Remove your saved key from this device? You will need to enter a key next time."] = "Xóa key đã lưu khỏi thiết bị này? Bạn sẽ cần nhập lại key ở lần sau.",
+				["Script"] = "Script",
+				["Unload Script"] = "Gỡ Script",
+				["Close the menu and stop all active features."] = "Đóng menu và dừng toàn bộ tính năng đang chạy.",
+				["Close the menu and stop all running script features?"] = "Đóng menu và dừng mọi tính năng đang chạy của script?",
+				["Unload"] = "Gỡ bỏ",
+				["Color & Palette"] = "Màu sắc & Bảng màu",
+				["Theme"] = "Chủ đề màu",
+				["Curated multi-color palette with matched primary and secondary tones"] = "Bảng phối đa sắc hài hòa giữa màu chính và màu phụ",
+				["Primary Accent"] = "Màu nhấn chính",
+				["Primary highlight color used across borders, tabs, and fills"] = "Màu nổi bật chính cho viền, tab và thanh chọn",
+				["Secondary Accent"] = "Màu nhấn phụ",
+				["Companion gradient tone paired with the primary accent"] = "Tông chuyển sắc đi kèm với màu nhấn chính",
+				["Dual-Tone Gradients"] = "Chuyển sắc hai tông",
+				["Blends Primary and Secondary tones across sliders, toggles, borders, and patterns"] = "Hòa trộn màu chính và phụ trên thanh trượt, nút bật, viền và nền",
+				["Reset Theme Colors"] = "Khôi phục màu mặc định",
+				["Restores the current theme's default primary and secondary colors"] = "Đưa màu chính và màu phụ về mặc định của chủ đề",
+				["Backdrop & Surface"] = "Nền & Bề mặt",
+				["Background Theme"] = "Họa tiết nền",
+				["Seamless Roblox texture overlays and ambient gradients"] = "Lớp họa tiết nền Roblox mượt và dải màu chuyển nhẹ",
+				["Pattern Opacity"] = "Độ rõ họa tiết",
+				["Visibility of the background pattern texture layer"] = "Điều chỉnh độ đậm của lớp họa tiết nền",
+				["Pattern Tile Scale"] = "Tỉ lệ lặp họa tiết",
+				["Adjusts repeat density for tiled Creator Store textures"] = "Điều chỉnh độ dày của họa tiết nền lặp",
+				["Custom Background Image"] = "Ảnh nền tùy chỉnh",
+				["Custom rbxassetid:// image or blank to use preset pattern"] = "Dán rbxassetid:// để dùng ảnh riêng hoặc bỏ trống",
+				["Custom Image Opacity"] = "Độ rõ ảnh nền",
+				["Opacity level when using a custom background image"] = "Độ đậm khi hiển thị ảnh nền tùy chỉnh",
+				["Window Transparency"] = "Độ trong suốt cửa sổ",
+				["Controls canvas depth and card translucency"] = "Điều chỉnh độ mờ xuyên thấu của khung chính và thẻ",
+				["Corner Style"] = "Kiểu bo góc",
+				["Window border roundness preset"] = "Mức độ bo tròn của khung cửa sổ",
+				["Acrylic Blur"] = "Làm mờ Acrylic",
+				["Applies semi-transparent backdrop depth behind the window"] = "Tạo hiệu ứng làm mờ chiều sâu phía sau cửa sổ",
+				["Liquid Glass"] = "Hiệu ứng Kính lỏng",
+				["Enables frosted glass specular highlights on surfaces"] = "Bật độ bóng kính mờ nhẹ trên các bề mặt",
+				["Card Style"] = "Kiểu thẻ nội dung",
+				["Surface finish for cards, sections, and containers"] = "Phong cách hiển thị của các thẻ và khung chứa",
+				["Tab Indicator Style"] = "Kiểu đánh dấu Tab",
+				["Visual highlight style for the active navigation tab"] = "Kiểu thanh sáng hiển thị tab đang chọn",
+				["Shape & Appearance"] = "Hình dạng & Giao diện",
+				["Show Button Hub"] = "Hiện nút nổi",
+				["Displays the draggable quick-toggle launcher button"] = "Hiển thị nút tròn kéo thả để bật tắt nhanh menu",
+				["Button Shape"] = "Hình dáng nút",
+				["Changes launcher geometry between circle, squircle, square, diamond, and capsule"] = "Đổi hình dáng nút giữa tròn, bo vuông, kim cương và viên thuốc",
+				["Button Style"] = "Kiểu nền nút",
+				["Surface finish using glass, dual neon gradient, solid fill, or outline"] = "Kiểu bề mặt kính, viền phát sáng, đặc hoặc viền mảnh",
+				["Button Badge Text"] = "Chữ trên nút nổi",
+				["Optional short label displayed beside the launcher icon"] = "Chữ ngắn tùy chọn hiện cạnh logo nút nổi",
+				["Button Icon Preset"] = "Biểu tượng mẫu",
+				["Select a built-in Lucide or Phosphor vector symbol"] = "Chọn biểu tượng có sẵn từ bộ Lucide hoặc Phosphor",
+				["Custom Button Icon ID"] = "ID ảnh nút tùy chỉnh",
+				["Optional rbxassetid:// image or icon name (overrides preset)"] = "Dán rbxassetid:// hoặc tên icon để thay mẫu mặc định",
+				["Button Size"] = "Kích thước nút",
+				["Base diameter or height of the floating launcher"] = "Độ lớn cơ bản của nút bật tắt nổi",
+				["Background Opacity"] = "Độ mờ nền nút",
+				["Translucency of the button body inside the ring"] = "Độ trong suốt phần nền bên trong vòng viền",
+				["Border Thickness"] = "Độ dày viền",
+				["Stroke width around the floating launcher edge"] = "Độ rộng đường viền quanh nút nổi",
+				["Motion & Placement"] = "Chuyển động & Vị trí",
+				["Button VFX Layers"] = "Hiệu ứng nút nổi",
+				["Ring spin, halo pulse, idle float, click ripple, and hover bounce"] = "Xoay viền, hào quang nhịp thở, trôi nổi và gợn sóng bấm",
+				["Quick Anchor Position"] = "Gắn nhanh góc màn hình",
+				["Snaps the launcher smoothly to a screen corner or edge"] = "Đưa nút nổi về nhanh các góc hoặc cạnh màn hình",
+				["Lock Drag Position"] = "Khóa kéo vị trí",
+				["Prevents accidental dragging while clicking in gameplay"] = "Tránh kéo nhầm nút khi đang thao tác trong game",
+				["Reset Button Position"] = "Đặt lại vị trí nút",
+				["Returns the floating button back to its default top-left slot"] = "Đưa nút nổi về lại vị trí góc trên bên trái",
+				["Interface Motion & VFX"] = "Chuyển động & Hiệu ứng UI",
+				["UI VFX Preset"] = "Cấu hình hiệu ứng UI",
+				["Switch visual fidelity vs performance across all window layers"] = "Cân bằng giữa độ đẹp hiệu ứng và độ mượt FPS",
+				["UI VFX Layers"] = "Các lớp hiệu ứng UI",
+				["Choose which animated effects render inside the window"] = "Chọn các hiệu ứng chuyển động hiển thị trong cửa sổ",
+				["Animation Speed"] = "Tốc độ chuyển động",
+				["Controls transition pacing across tabs, dropdowns, and cards"] = "Điều chỉnh tốc độ chuyển cảnh của tab, danh sách và thẻ",
+				["Window Drop Shadow"] = "Đổ bóng cửa sổ",
+				["Soft ambient elevation shadow around the main frame"] = "Bóng đổ nhẹ giúp nổi khối khung giao diện",
+				["Roblox Lighting & Shaders"] = "Ánh sáng & Bộ lọc game",
+				["Shader Mood"] = "Tông ánh sáng",
+				["Roblox Lighting color grading, tint, and bloom atmosphere presets"] = "Bộ lọc màu, ánh sáng và độ rực cho không gian game",
+				["World Lighting Layers"] = "Lớp ánh sáng thế giới",
+				["Combine Bloom, Blur, SunRays, ColorCorrection, DOF, and Atmosphere"] = "Kết hợp Bloom, Blur, SunRays, ColorCorrection, DOF và Khí quyển",
+				["World Effect Strength"] = "Cường độ hiệu ứng game",
+				["Master blend strength for active Roblox Lighting passes"] = "Mức độ tác động tổng thể của các bộ lọc ánh sáng",
+				["Icons & Typography"] = "Biểu tượng, Ngôn ngữ & Chữ",
+				["Language"] = "Ngôn ngữ",
+				["Select interface language or auto-detect from Roblox and device locale"] = "Chọn ngôn ngữ hiển thị hoặc tự động nhận diện theo thiết bị",
+				["Auto"] = "Tự động",
+				["Icon Pack"] = "Bộ biểu tượng",
+				["Default vector icon source for unprefixed icon names"] = "Nguồn biểu tượng mặc định cho các mục không ghi tiền tố",
+				["Font Family"] = "Phông chữ",
+				["Typography applied across titles and interactive controls"] = "Phông chữ áp dụng cho toàn bộ tiêu đề và nút điều khiển",
+				["Text Size Boost"] = "Tăng cỡ chữ",
+				["Adjust global label font size offset"] = "Điều chỉnh tăng giảm kích thước chữ toàn giao diện",
+				["Window Layout & Chrome"] = "Bố cục & Thanh tiêu đề",
+				["Window Size"] = "Kích thước cửa sổ",
+				["Snap the main window to a layout dimension preset"] = "Đặt kích thước cửa sổ theo mẫu tiêu chuẩn",
+				["Auto Scale"] = "Tự động co giãn",
+				["Automatically fit window scaling to screen resolution"] = "Tự căn tỉ lệ giao diện theo độ phân giải màn hình",
+				["Interface Scale"] = "Tỉ lệ giao diện",
+				["Manual multiplier for overall UI scale"] = "Hệ số phóng to thu nhỏ giao diện thủ công",
+				["Show Scrollbars"] = "Hiện thanh cuộn",
+				["Keep disabled for a clean edge while wheel/touch scrolling stays active"] = "Tắt để giao diện gọn sạch nhưng vẫn cuộn bình thường",
+				["Header Place Badge"] = "Thẻ tên game ở tiêu đề",
+				["Shows current Roblox experience pill in the window top bar"] = "Hiển thị thẻ tên game hiện tại trên thanh tiêu đề",
+				["Header Search Button"] = "Nút tìm kiếm ở tiêu đề",
+				["Shows quick element search trigger in window controls"] = "Hiển thị kính lúp tìm nhanh mục trong thanh tiêu đề",
+				["Notifications & Hotkey"] = "Thông báo & Phím tắt",
+				["Notification Style"] = "Kiểu thông báo",
+				["Toast visual styling across glass, dual gradient, pill, and neon border"] = "Phong cách hiển thị thẻ thông báo",
+				["Notification Position"] = "Vị trí thông báo",
+				["Screen corner where alerts stack and animate"] = "Góc màn hình nơi thông báo xuất hiện",
+				["Notification Duration"] = "Thời gian hiển thị",
+				["Default display timeout when alerts omit a custom duration"] = "Thời gian tự ẩn thông báo mặc định",
+				["Notification Width"] = "Chiều rộng thông báo",
+				["Horizontal width of active notification cards"] = "Độ rộng ngang của thẻ thông báo",
+				["Max Notifications"] = "Số thông báo tối đa",
+				["Maximum simultaneous stacked alerts visible on screen"] = "Số lượng thông báo hiện cùng lúc tối đa",
+				["Show Progress Bar"] = "Hiện thanh đếm thời gian",
+				["Displays the animated countdown bar inside toast alerts"] = "Hiển thị thanh chạy đếm ngược ở đáy thông báo",
+				["Pause On Hover"] = "Tạm dừng khi di chuột",
+				["Freezes countdown progress while your cursor hovers over a toast"] = "Dừng đếm ngược khi con trỏ chuột đặt lên thông báo",
+				["Test Notification"] = "Thử thông báo",
+				["Sends a sample notification using the current anchor position"] = "Gửi một thông báo mẫu tại vị trí đã chọn",
+				["Minimize Bind"] = "Phím ẩn/hiện menu",
+				["Hotkey to hide or restore the main window"] = "Phím tắt để ẩn hoặc mở lại cửa sổ chính",
+				["Configuration"] = "Quản lý cấu hình",
+				["Config Name"] = "Tên cấu hình",
+				["Profile name to save, overwrite, or delete"] = "Tên cấu hình dùng để lưu, ghi đè hoặc xóa",
+				["Saved Configs"] = "Cấu hình đã lưu",
+				["Select an existing profile on disk"] = "Chọn một file cấu hình đã lưu sẵn",
+				["Save Config"] = "Lưu cấu hình",
+				["Writes all flags and settings to file"] = "Lưu toàn bộ thiết lập hiện tại thành file",
+				["Load Config"] = "Tải cấu hình",
+				["Loads settings from the selected profile"] = "Áp dụng thiết lập từ file cấu hình đã chọn",
+				["Overwrite Config"] = "Ghi đè cấu hình",
+				["Replaces the selected saved profile with current values"] = "Cập nhật cấu hình đã chọn bằng các thiết lập mới",
+				["Set as Autoload"] = "Tự tải khi mở",
+				["Automatically loads this profile next time the script runs"] = "Tự động nạp cấu hình này ở những lần chạy sau",
+				["Delete Config"] = "Xóa cấu hình",
+				["Removes the selected profile from disk"] = "Xóa vĩnh viễn file cấu hình đang chọn",
+				["Reset Defaults"] = "Khôi phục mặc định",
+				["Restores theme, button hub, effects, and layout to defaults"] = "Đặt lại màu sắc, nút nổi, hiệu ứng và bố cục về mặc định",
+				["Activity Log"] = "Nhật ký hoạt động",
+				["Session Log"] = "Nhật ký phiên chạy",
+				["Copy Log"] = "Sao chép nhật ký",
+				["Copy recent session log lines to clipboard"] = "Sao chép các dòng nhật ký gần đây",
+				["Clear Log"] = "Xóa nhật ký",
+				["Clear entries shown in the activity console"] = "Xóa các dòng hiển thị trong bảng nhật ký",
+				["Report Diagnostics"] = "Thông tin chuẩn đoán",
+				["Collecting diagnostics..."] = "Đang thu thập thông tin...",
+				["Category"] = "Phân loại",
+				["Module or system where the issue happened"] = "Mục hoặc tính năng xảy ra lỗi",
+				["Severity"] = "Mức độ",
+				["Minor glitch, broken feature, or crash/freeze"] = "Lỗi nhẹ, hỏng tính năng hoặc văng/đơ game",
+				["Attach Game Log"] = "Đính kèm log game",
+				["Includes cleaned Developer Console warnings and errors"] = "Đưa thêm cảnh báo và lỗi từ Console F9",
+				["Attach Enabled Flags"] = "Đính kèm mục đang bật",
+				["Lists toggles currently turned on in the interface"] = "Liệt kê các tính năng đang được bật",
+				["Copy Bug Report"] = "Sao chép báo lỗi",
+				["Copies formatted diagnostics and logs to clipboard"] = "Sao chép bản báo lỗi đầy đủ vào bộ nhớ tạm",
+				["Save Report to File"] = "Lưu báo lỗi thành file",
+				["Copy Game Log Only"] = "Chỉ sao chép log game",
+				["Copies filtered console entries without config state"] = "Sao chép log lỗi game không kèm cấu hình",
+				["Open Developer Console"] = "Mở bảng F9",
+				["Opens the built-in F9 console overlay"] = "Mở cửa sổ Console mặc định của Roblox",
+				["Error History"] = "Lịch sử lỗi",
+				["Recent Errors"] = "Lỗi gần đây",
+				["Captured script errors sorted newest first"] = "Các lỗi script ghi nhận được mới nhất lên trước",
+				["Refresh Error List"] = "Làm mới danh sách lỗi",
+				["Reloads captured error entries above"] = "Cập nhật lại bảng lỗi phía trên",
+				["Clear Error List"] = "Xóa danh sách lỗi",
+				["Empties captured session errors"] = "Làm sạch danh sách lỗi đã ghi nhận",
+				["Executor Check"] = "Kiểm tra Executor",
+				["Executor Capabilities"] = "Hàm Executor hỗ trợ",
+				["Environment functions checked at startup"] = "Các hàm môi trường đã kiểm tra lúc khởi động",
+				["Time"] = "Thời gian",
+				["Error"] = "Lỗi",
+				["Function"] = "Hàm",
+				["State"] = "Trạng thái",
+			},
+		},
+	}
+
+	function I18n.DetectSystemLang()
+		local ls = game:GetService("LocalizationService")
+		local okR, rLoc = pcall(function()
+			return string.lower(tostring(ls.RobloxLocaleId or ""))
+		end)
+		if okR and rLoc:sub(1, 2) == "vi" then
+			return "vi"
+		end
+		local okS, sLoc = pcall(function()
+			return string.lower(tostring(ls.SystemLocaleId or ""))
+		end)
+		if okS and sLoc:sub(1, 2) == "vi" then
+			return "vi"
+		end
+		return "en"
+	end
+
+	I18n.Detected = I18n.DetectSystemLang()
+	I18n.Active = I18n.Detected
+
+	Core.SafeSpawn(function()
+		local ls = game:GetService("LocalizationService")
+		local okC, reg = pcall(function()
+			return ls:GetCountryRegionForPlayerAsync(LocalPlayer)
+		end)
+		if okC and tostring(reg or ""):upper() == "VN" then
+			I18n.Detected = "vi"
+			if I18n.Mode == "Auto" and I18n.Active ~= "vi" then
+				I18n.Active = "vi"
+				if I18n.RefreshAll then
+					I18n.RefreshAll()
+				end
+			end
+		end
+	end)
+
+	function I18n.ResolveMode(mode)
+		local m = tostring(mode or "Auto")
+		if m == "Tiếng Việt" or m:lower() == "vi" or m:lower() == "vietnamese" then
+			return "Tiếng Việt", "vi"
+		elseif m == "English" or m:lower() == "en" then
+			return "English", "en"
+		end
+		return "Auto", I18n.Detected
+	end
+
+	function I18n.Translate(raw, forceLang)
+		if type(raw) ~= "string" or raw == "" then
+			return raw
+		end
+		local lang = forceLang or I18n.Active
+		if lang == "en" then
+			return raw
+		end
+		local dict = I18n.Dict[lang]
+		if dict and dict[raw] then
+			return dict[raw]
+		end
+		if lang == "vi" then
+			local n1 = raw:match("^Search (%d+) options%.%.%.$")
+			if n1 then
+				return "Tìm trong " .. n1 .. " lựa chọn..."
+			end
+			local n2 = raw:match("^(%d+) selected$")
+			if n2 then
+				return "Đã chọn " .. n2
+			end
+			local a, b = raw:match("^Showing (%d+) of (%d+) — use search to filter$")
+			if a and b then
+				return string.format("Hiển thị %s/%s — nhập để lọc", a, b)
+			end
+			local k = raw:match("^Press (.+) to toggle the interface%.$")
+			if k then
+				return "Nhấn " .. k .. " để ẩn/hiện giao diện."
+			end
+			local sty = raw:match("^Switched style to (.+)$")
+			if sty then
+				return "Đã đổi sang kiểu " .. sty
+			end
+			local anc = raw:match("^Notifications anchored to (.+)$")
+			if anc then
+				return "Vị trí thông báo: " .. anc
+			end
+			local ancp = raw:match("^Anchored at (.+)$")
+			if ancp then
+				return "Đang neo tại " .. ancp
+			end
+			local plan, dur, sav, exc, acc = raw:match("^Plan: (.-)  •  Duration: (.-)  •  Saved Key: (.-)\nExecutor: (.-)  •  Account: (.+)$")
+			if plan then
+				local sv = sav == "Yes" and "Đã lưu" or (sav == "No" and "Chưa lưu" or sav)
+				return string.format("Gói: %s  •  Thời hạn: %s  •  Lưu Key: %s\nExecutor: %s  •  Tài khoản: %s", plan, dur, sv, exc, acc)
+			end
+			local wrd, pid, oPlan, oExc = raw:match("^World: (.-)  •  Place ID: (.-)\nPlan: (.-)  •  Executor: (.+)$")
+			if wrd then
+				return string.format("Thế giới: %s  •  Place ID: %s\nGói: %s  •  Executor: %s", wrd, pid, oPlan, oExc)
+			end
+		end
+		return raw
+	end
+
+	function I18n.ApplyObj(obj)
+		if not obj or not obj.Parent then
+			return
+		end
+		if obj:IsA("TextBox") then
+			if obj:GetAttribute("DexUINoTranslate") then
+				return
+			end
+			local ph = obj.PlaceholderText
+			if type(ph) == "string" and ph ~= "" then
+				local last = I18n.LastApplied[obj]
+				local lastPh = type(last) == "table" and last.ph or nil
+				local meta = I18n.Tracked[obj] or {}
+				if ph ~= lastPh then
+					meta.ph = ph
+					I18n.Tracked[obj] = meta
+				end
+				if meta.ph then
+					local out = I18n.Translate(meta.ph)
+					if out ~= ph then
+						last = type(last) == "table" and last or {}
+						last.ph = out
+						I18n.LastApplied[obj] = last
+						obj.PlaceholderText = out
+					end
+				end
+			end
+			return
+		end
+		if not (obj:IsA("TextLabel") or obj:IsA("TextButton")) then
+			return
+		end
+		if obj.Name == "LogLine" or obj:GetAttribute("DexUINoTranslate") then
+			return
+		end
+		local txt = obj.Text
+		if type(txt) ~= "string" or txt == "" then
+			return
+		end
+		local last = I18n.LastApplied[obj]
+		local lastTxt = type(last) == "table" and last.txt or nil
+		local meta = I18n.Tracked[obj] or {}
+		if txt ~= lastTxt then
+			meta.txt = txt
+			I18n.Tracked[obj] = meta
+		end
+		if meta.txt then
+			local out = I18n.Translate(meta.txt)
+			if out ~= txt then
+				last = type(last) == "table" and last or {}
+				last.txt = out
+				I18n.LastApplied[obj] = last
+				obj.Text = out
+			end
+		end
+	end
+
+	function I18n.BindObj(obj)
+		if not obj then
+			return
+		end
+		if obj:IsA("TextBox") then
+			if obj:GetAttribute("DexUII18nBound") then
+				return
+			end
+			obj:SetAttribute("DexUII18nBound", true)
+			I18n.ApplyObj(obj)
+			obj:GetPropertyChangedSignal("PlaceholderText"):Connect(function()
+				I18n.ApplyObj(obj)
+			end)
+		elseif obj:IsA("TextLabel") or obj:IsA("TextButton") then
+			if obj.Name == "LogLine" or obj:GetAttribute("DexUINoTranslate") or obj:GetAttribute("DexUII18nBound") then
+				return
+			end
+			obj:SetAttribute("DexUII18nBound", true)
+			I18n.ApplyObj(obj)
+			obj:GetPropertyChangedSignal("Text"):Connect(function()
+				I18n.ApplyObj(obj)
+			end)
+		end
+	end
+
+	function I18n.RefreshAll()
+		for obj in pairs(I18n.Tracked) do
+			if obj and obj.Parent then
+				I18n.ApplyObj(obj)
+			else
+				I18n.Tracked[obj] = nil
+			end
+		end
+	end
+
+	function I18n.AttachRoot(rootGui)
+		if not rootGui then
+			return
+		end
+		rootGui.DescendantAdded:Connect(function(inst)
+			I18n.BindObj(inst)
+		end)
+		for _, inst in ipairs(rootGui:GetDescendants()) do
+			I18n.BindObj(inst)
+		end
+	end
+
+	function DexUI:T(text)
+		return I18n.Translate(text)
+	end
+
+	function DexUI:GetLanguages()
+		return { "Auto", "English", "Tiếng Việt" }
+	end
+
+	function DexUI:GetLanguageMode()
+		return I18n.Mode
+	end
+
+	function DexUI:GetLanguage()
+		return I18n.Active
+	end
+
+	function DexUI:SetLanguage(mode)
+		local normMode, code = I18n.ResolveMode(mode)
+		I18n.Mode = normMode
+		DexUI.Config.LanguageMode = normMode
+		if I18n.Active ~= code then
+			I18n.Active = code
+			I18n.RefreshAll()
+			for _, fn in ipairs(I18n.Listeners) do
+				Core.SafeSpawn(fn, code, normMode)
+			end
+		end
+		return I18n.Active
+	end
+
+	function DexUI:RegisterTranslations(langCode, dict)
+		local code = tostring(langCode or ""):lower()
+		if code == "" or type(dict) ~= "table" then
+			return false
+		end
+		local dst = I18n.Dict[code]
+		if not dst then
+			dst = {}
+			I18n.Dict[code] = dst
+		end
+		for k, v in pairs(dict) do
+			if type(k) == "string" and type(v) == "string" then
+				dst[k] = v
+			end
+		end
+		I18n.RefreshAll()
+		return true
+	end
+
+	function DexUI:OnLanguageChanged(fn)
+		if type(fn) == "function" then
+			table.insert(I18n.Listeners, fn)
+		end
+	end
+
+	if DexUI._Root then
+		I18n.AttachRoot(DexUI._Root)
+	end
+end
+
+
+do
+	local globalTable = Core.GetGlobalTable()
 	globalTable.__DexUI_Unload = function()
 		pcall(function()
 			DexUI:Unload()

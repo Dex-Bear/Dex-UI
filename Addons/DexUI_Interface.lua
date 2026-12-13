@@ -1,3 +1,4 @@
+local Core = {}
 local InterfaceManager = {}
 
 InterfaceManager.Folder = "DexUI"
@@ -64,7 +65,7 @@ end
 function InterfaceManager:PreloadIconPacks(packs)
 	local lib = self.Library or DexUI
 	if type(lib) == "table" and type(lib.PreloadIcons) == "function" then
-		lib:PreloadIcons(packs or { "Lucide", "Phosphor" })
+		lib:PreloadIcons(packs or { "Lucide" })
 	end
 	return self
 end
@@ -85,11 +86,11 @@ function InterfaceManager:GetSubTab(tab, name)
 	return nil
 end
 
-local function Trim(s)
+function Core.Trim(s)
 	return tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")
 end
 
-local function GetConfigNames(lib)
+function Core.GetConfigNames(lib)
 	local names = {}
 	if type(lib.ListConfigs) == "function" then
 		local list = lib:ListConfigs()
@@ -105,7 +106,7 @@ local function GetConfigNames(lib)
 	return names
 end
 
-local function CurrentUiVfxList(lib)
+function Core.CurrentUiVfxList(lib)
 	if type(lib.GetUiVfxOptions) ~= "function" then
 		return {}
 	end
@@ -129,7 +130,7 @@ local function CurrentUiVfxList(lib)
 	return selected
 end
 
-local function CurrentFloatingVfxList(lib)
+function Core.CurrentFloatingVfxList(lib)
 	if type(lib.GetFloatingVfxOptions) ~= "function" then
 		return {}
 	end
@@ -153,6 +154,7 @@ local function CurrentFloatingVfxList(lib)
 end
 
 function InterfaceManager:BuildInterfaceSection(tab, opts)
+	local Fn = {}
 	opts = type(opts) == "table" and opts or {}
 	local lib = opts.Library or self.Library or DexUI
 	local window = opts.Window or self.Window or (lib and lib._Windows and lib._Windows[1])
@@ -163,7 +165,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		return
 	end
 
-	local function Notify(title, content, kind, key, duration)
+	function Fn.Notify(title, content, kind, key, duration)
 		if type(opts.Notify) == "function" then
 			pcall(opts.Notify, title, content, kind or "info", { Key = key, Duration = duration })
 			return
@@ -181,7 +183,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		end
 	end
 
-	local function SetFloatingVisible(visible)
+	function Fn.SetFloatingVisible(visible)
 		local targetVis = visible == true
 		local btn = opts.FloatingButton or floatingRef
 		if type(btn) == "table" and type(btn.SetVisible) == "function" then
@@ -198,13 +200,13 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		end
 	end
 
-	local function SetFloatingSize(px)
+	function Fn.SetFloatingSize(px)
 		if type(lib.SetFloatingButtonSize) == "function" then
 			lib:SetFloatingButtonSize(px)
 		end
 	end
 
-	local function SetFloatingIcon(iconSpec)
+	function Fn.SetFloatingIcon(iconSpec)
 		if type(lib.SetFloatingButtonIcon) == "function" then
 			lib:SetFloatingButtonIcon(iconSpec)
 		end
@@ -385,7 +387,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 				secondaryPicker:Set(lib:GetThemeSecondary(), true)
 			end
 			syncingTheme = false
-			Notify("Theme Colors", "Restored active theme dual-tone colors", "info", "dex_theme_reset", 2.5)
+			Fn.Notify("Theme Colors", "Restored active theme dual-tone colors", "info", "dex_theme_reset", 2.5)
 		end,
 	})
 
@@ -451,7 +453,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		Placeholder = "rbxassetid:// or blank",
 		Default = type(lib.GetBackgroundImage) == "function" and lib:GetBackgroundImage() or "",
 		Callback = function(val)
-			local clean = Trim(val)
+			local clean = Core.Trim(val)
 			if type(lib.SetBackgroundImage) == "function" then
 				lib:SetBackgroundImage(clean)
 			end
@@ -582,7 +584,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		Icon = "circle-dot",
 		Default = settings["Interface Floating Button"] ~= false,
 		Callback = function(val)
-			SetFloatingVisible(val == true)
+			Fn.SetFloatingVisible(val == true)
 			saveSettings("Interface Floating Button", val == true)
 		end,
 	})
@@ -641,12 +643,12 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 			if syncingBtn or not val then
 				return
 			end
-			if floatingCustomIconBox and Trim(floatingCustomIconBox:Get()) ~= "" then
+			if floatingCustomIconBox and Core.Trim(floatingCustomIconBox:Get()) ~= "" then
 				syncingBtn = true
 				floatingCustomIconBox:Set("")
 				syncingBtn = false
 			end
-			SetFloatingIcon(val)
+			Fn.SetFloatingIcon(val)
 		end,
 	})
 
@@ -661,11 +663,11 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 			if syncingBtn then
 				return
 			end
-			local clean = Trim(val)
+			local clean = Core.Trim(val)
 			if clean ~= "" then
-				SetFloatingIcon(clean)
+				Fn.SetFloatingIcon(clean)
 			else
-				SetFloatingIcon(floatingIconDrop:Get() or floatingIconOptions[1])
+				Fn.SetFloatingIcon(floatingIconDrop:Get() or floatingIconOptions[1])
 			end
 		end,
 	})
@@ -681,7 +683,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		Default = (lib.Config and lib.Config.FloatingButtonSize) or 46,
 		Suffix = "px",
 		Callback = function(val)
-			SetFloatingSize(val)
+			Fn.SetFloatingSize(val)
 		end,
 	})
 
@@ -728,7 +730,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		Icon = "sparkles",
 		MultiSelect = true,
 		Options = floatingVfxOptions,
-		Default = CurrentFloatingVfxList(lib),
+		Default = Core.CurrentFloatingVfxList(lib),
 		Callback = function(list)
 			if type(lib.SetFloatingVfxList) == "function" then
 				lib:SetFloatingVfxList(list)
@@ -800,7 +802,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 			end
 			if vfxLayersDrop then
 				syncingVfx = true
-				vfxLayersDrop:Set(CurrentUiVfxList(lib), true)
+				vfxLayersDrop:Set(Core.CurrentUiVfxList(lib), true)
 				syncingVfx = false
 			end
 		end,
@@ -813,7 +815,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		Icon = "sparkles",
 		MultiSelect = true,
 		Options = uiVfxOptions,
-		Default = CurrentUiVfxList(lib),
+		Default = Core.CurrentUiVfxList(lib),
 		Callback = function(list)
 			if syncingVfx then
 				return
@@ -900,6 +902,20 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 	})
 
 	layoutTab:AddSection({ Text = "Icons & Typography", Icon = "type" })
+
+	local langDrop = layoutTab:AddDropdown({
+		Flag = "InterfaceLanguage",
+		Text = "Language",
+		Description = "Select interface language or auto-detect from Roblox and device locale",
+		Icon = "globe",
+		Options = type(lib.GetLanguages) == "function" and lib:GetLanguages() or { "Auto", "English", "Tiếng Việt" },
+		Default = type(lib.GetLanguageMode) == "function" and lib:GetLanguageMode() or "Auto",
+		Callback = function(val)
+			if val and type(lib.SetLanguage) == "function" then
+				lib:SetLanguage(val)
+			end
+		end,
+	})
 
 	local iconPackDrop = layoutTab:AddDropdown({
 		Flag = "InterfaceIconPack",
@@ -1054,7 +1070,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 				lib:SetNotifyStyle(val)
 			end
 			if not syncingNotify then
-				Notify("Notification Style", "Switched style to " .. val, "info", "dex_notify_style", 2.5)
+				Fn.Notify("Notification Style", "Switched style to " .. val, "info", "dex_notify_style", 2.5)
 			end
 		end,
 	})
@@ -1074,7 +1090,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 				lib:SetNotifyPosition(val)
 			end
 			if not syncingNotify then
-				Notify("Notification Position", "Notifications anchored to " .. val, "info", "dex_notify_pos", 2.5)
+				Fn.Notify("Notification Position", "Notifications anchored to " .. val, "info", "dex_notify_pos", 2.5)
 			end
 		end,
 	})
@@ -1160,7 +1176,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		Description = "Sends a sample notification using the current anchor position",
 		Icon = "bell",
 		Callback = function()
-			Notify("Notification Preview", "Anchored at " .. tostring((lib.Config and lib.Config.NotifyPosition) or "Bottom Right"), "success", "dex_notify_preview", 3)
+			Fn.Notify("Notification Preview", "Anchored at " .. tostring((lib.Config and lib.Config.NotifyPosition) or "Bottom Right"), "success", "dex_notify_preview", 3)
 		end,
 	})
 
@@ -1182,7 +1198,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		end,
 	})
 
-	local function ResetDefaults()
+	function Fn.ResetDefaults()
 		syncingTheme = true
 		themeDrop:Set("Dark")
 		if type(lib.SetTheme) == "function" then
@@ -1245,7 +1261,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		if type(lib.SetFloatingButtonStyle) == "function" then
 			lib:SetFloatingButtonStyle("Glass Gradient")
 		end
-		SetFloatingIcon(floatingIconOptions[1])
+		Fn.SetFloatingIcon(floatingIconOptions[1])
 		floatingSizeSlider:Set(46)
 		floatingOpacitySlider:Set(8)
 		floatingStrokeSlider:Set(2.2)
@@ -1260,7 +1276,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		if type(lib.ApplyVfxPreset) == "function" then
 			lib:ApplyVfxPreset("Fluent Clean")
 		end
-		vfxLayersDrop:Set(CurrentUiVfxList(lib), true)
+		vfxLayersDrop:Set(Core.CurrentUiVfxList(lib), true)
 		syncingVfx = false
 		motionSpeedDrop:Set("Smooth")
 		shadowToggle:Set(true)
@@ -1271,6 +1287,10 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		worldVfxDrop:Set({ "Bloom Glow" })
 		worldStrengthSlider:Set(0)
 
+		langDrop:Set("Auto")
+		if type(lib.SetLanguage) == "function" then
+			lib:SetLanguage("Auto")
+		end
 		iconPackDrop:Set("Lucide")
 		if type(lib.SetDefaultIconPack) == "function" then
 			lib:SetDefaultIconPack("Lucide")
@@ -1323,11 +1343,12 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		ButtonHubTab = buttonHubTab,
 		EffectsTab = effectsTab,
 		LayoutTab = layoutTab,
-		ResetDefaults = ResetDefaults,
+		ResetDefaults = Fn.ResetDefaults,
 	}
 end
 
 function InterfaceManager:BuildConfigSection(tab, opts)
+	local Fn = {}
 	opts = type(opts) == "table" and opts or {}
 	local lib = opts.Library or self.Library or DexUI
 	local window = opts.Window or self.Window or (lib and lib._Windows and lib._Windows[1])
@@ -1347,7 +1368,7 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 		end
 	end
 
-	local function Notify(title, content, kind, key, duration)
+	function Fn.Notify(title, content, kind, key, duration)
 		if type(opts.Notify) == "function" then
 			pcall(opts.Notify, title, content, kind or "info", { Key = key, Duration = duration })
 			return
@@ -1376,7 +1397,7 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 		Default = "default",
 	})
 
-	local initialConfigs = GetConfigNames(lib)
+	local initialConfigs = Core.GetConfigNames(lib)
 	local cfgListDrop = targetTab:AddDropdown({
 		Flag = "InterfaceSavedConfigs",
 		Text = "Saved Configs",
@@ -1391,12 +1412,12 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 		end,
 	})
 
-	local function ResolveTargetConfigName()
-		local typed = Trim(cfgNameBox:Get())
+	function Fn.ResolveTargetConfigName()
+		local typed = Core.Trim(cfgNameBox:Get())
 		if typed ~= "" then
 			return typed
 		end
-		local picked = Trim(cfgListDrop:Get())
+		local picked = Core.Trim(cfgListDrop:Get())
 		if picked ~= "" then
 			return picked
 		end
@@ -1408,14 +1429,14 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 		Description = "Writes all flags and settings to file",
 		Icon = "save",
 		Callback = function()
-			local name = ResolveTargetConfigName()
+			local name = Fn.ResolveTargetConfigName()
 			local ok, err = lib:SaveConfig(name)
 			if ok then
-				cfgListDrop:SetOptions(GetConfigNames(lib))
+				cfgListDrop:SetOptions(Core.GetConfigNames(lib))
 				cfgListDrop:Set(name, true)
-				Notify("Configuration", 'Saved profile "' .. name .. '"', "success", "dex_cfg")
+				Fn.Notify("Configuration", 'Saved profile "' .. name .. '"', "success", "dex_cfg")
 			else
-				Notify("Configuration", tostring(err or "Failed to save config"), "error", "dex_cfg")
+				Fn.Notify("Configuration", tostring(err or "Failed to save config"), "error", "dex_cfg")
 			end
 		end,
 	})
@@ -1425,14 +1446,14 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 		Description = "Applies values from the selected profile",
 		Icon = "download",
 		Callback = function()
-			local picked = Trim(cfgListDrop:Get())
-			local name = picked ~= "" and picked or ResolveTargetConfigName()
+			local picked = Core.Trim(cfgListDrop:Get())
+			local name = picked ~= "" and picked or Fn.ResolveTargetConfigName()
 			local ok, err = lib:LoadConfig(name)
 			if ok then
 				cfgNameBox:Set(name)
-				Notify("Configuration", 'Loaded profile "' .. name .. '"', "success", "dex_cfg")
+				Fn.Notify("Configuration", 'Loaded profile "' .. name .. '"', "success", "dex_cfg")
 			else
-				Notify("Configuration", tostring(err or "Config not found"), "warning", "dex_cfg")
+				Fn.Notify("Configuration", tostring(err or "Config not found"), "warning", "dex_cfg")
 			end
 		end,
 	})
@@ -1442,12 +1463,12 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 		Description = "Automatically loads the selected profile next launch",
 		Icon = "bookmark-check",
 		Callback = function()
-			local picked = Trim(cfgListDrop:Get())
-			local name = picked ~= "" and picked or ResolveTargetConfigName()
+			local picked = Core.Trim(cfgListDrop:Get())
+			local name = picked ~= "" and picked or Fn.ResolveTargetConfigName()
 			if type(lib.SetAutoloadConfig) == "function" and lib:SetAutoloadConfig(name) then
-				Notify("Configuration", 'Set "' .. name .. '" as autoload config', "success", "dex_cfg")
+				Fn.Notify("Configuration", 'Set "' .. name .. '" as autoload config', "success", "dex_cfg")
 			else
-				Notify("Configuration", "Autoload file write unavailable", "warning", "dex_cfg")
+				Fn.Notify("Configuration", "Autoload file write unavailable", "warning", "dex_cfg")
 			end
 		end,
 	})
@@ -1457,8 +1478,8 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 		Description = "Removes the selected profile from disk",
 		Icon = "trash-2",
 		Callback = function()
-			local picked = Trim(cfgListDrop:Get())
-			local name = picked ~= "" and picked or ResolveTargetConfigName()
+			local picked = Core.Trim(cfgListDrop:Get())
+			local name = picked ~= "" and picked or Fn.ResolveTargetConfigName()
 			lib:Confirm({
 				Title = "Delete Config",
 				Text = 'Delete saved profile "' .. name .. '"? This cannot be undone.',
@@ -1472,12 +1493,12 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 					end
 					local ok, err = lib:DeleteConfig(name)
 					if ok then
-						local nextList = GetConfigNames(lib)
+						local nextList = Core.GetConfigNames(lib)
 						cfgListDrop:SetOptions(nextList)
 						cfgListDrop:Set(nextList[1], true)
-						Notify("Configuration", 'Deleted profile "' .. name .. '"', "info", "dex_cfg")
+						Fn.Notify("Configuration", 'Deleted profile "' .. name .. '"', "info", "dex_cfg")
 					else
-						Notify("Configuration", tostring(err or "Could not delete config"), "warning", "dex_cfg")
+						Fn.Notify("Configuration", tostring(err or "Could not delete config"), "warning", "dex_cfg")
 					end
 				end,
 			})
@@ -1502,7 +1523,7 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 							return
 						end
 						opts.OnResetDefaults()
-						Notify("Interface", "Restored default visual settings", "success", "dex_cfg_reset")
+						Fn.Notify("Interface", "Restored default visual settings", "success", "dex_cfg_reset")
 					end,
 				})
 			end,
@@ -1541,9 +1562,9 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 				end
 				if type(setclipboard) == "function" and text ~= "" then
 					pcall(setclipboard, text)
-					Notify("Activity Log", "Copied log output to clipboard", "success", "dex_log")
+					Fn.Notify("Activity Log", "Copied log output to clipboard", "success", "dex_log")
 				else
-					Notify("Activity Log", "No extra log buffer to copy", "info", "dex_log")
+					Fn.Notify("Activity Log", "No extra log buffer to copy", "info", "dex_log")
 				end
 			end,
 		})
@@ -1554,7 +1575,7 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 			Icon = "eraser",
 			Callback = function()
 				logConsole:Clear()
-				Notify("Activity Log", "Cleared console buffer", "info", "dex_log")
+				Fn.Notify("Activity Log", "Cleared console buffer", "info", "dex_log")
 			end,
 		})
 	end
