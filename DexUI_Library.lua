@@ -17979,6 +17979,7 @@ end
 DexUI.Config.LanguageMode = DexUI.Config.LanguageMode or "Auto"
 
 do
+	local LOCALES_CDN = "https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/assets/locales/"
 	local I18n = {
 		Mode = "Auto",
 		Active = "en",
@@ -17986,6 +17987,41 @@ do
 		Tracked = setmetatable({}, { __mode = "k" }),
 		LastApplied = setmetatable({}, { __mode = "k" }),
 		Listeners = {},
+		Loading = {},
+		Failed = {},
+		Languages = { "Auto", "English", "Tiếng Việt" },
+		LangLabelSet = { ["Auto"] = true, ["English"] = true, ["Tiếng Việt"] = true },
+		CodeToLabel = { en = "English", vi = "Tiếng Việt" },
+		Lookup = {
+			en = { Code = "en", Label = "English" },
+			english = { Code = "en", Label = "English" },
+			vi = { Code = "vi", Label = "Tiếng Việt" },
+			vietnamese = { Code = "vi", Label = "Tiếng Việt" },
+			["tiếng việt"] = { Code = "vi", Label = "Tiếng Việt" },
+		},
+		Specs = {
+			{ Code = "pl", Label = "Polish (Polski)", Aliases = { "pl", "pl-pl", "polski", "polish" } },
+			{ Code = "pt", Label = "Portuguese - Brazil (Português)", Aliases = { "pt-br", "pt", "portuguese - brazil", "português (brasil)", "portuguese" } },
+			{ Code = "pt", Label = "Portuguese - Portugal (Português)", Aliases = { "pt-pt", "portuguese - portugal", "português (portugal)" } },
+			{ Code = "hi", Label = "Hindi (हिन्दी)", Aliases = { "hi", "hi-in", "hindi", "हिन्दी" } },
+			{ Code = "nl", Label = "Dutch (Nederlands)", Aliases = { "nl", "nl-nl", "dutch", "nederlands" } },
+			{ Code = "ko", Label = "Korean (한국어)", Aliases = { "ko", "ko-kr", "korean", "한국어" } },
+			{ Code = "id", Label = "Indonesian (Bahasa Indonesia)", Aliases = { "id", "in", "id-id", "indonesian", "bahasa indonesia" } },
+			{ Code = "ru", Label = "Russian (Русский)", Aliases = { "ru", "ru-ru", "russian", "русский" } },
+			{ Code = "ja", Label = "Japanese (日本語)", Aliases = { "ja", "ja-jp", "japanese", "日本語" } },
+			{ Code = "tl", Label = "Filipino (Tagalog)", Aliases = { "tl", "fil", "tl-ph", "fil-ph", "filipino", "tagalog" } },
+			{ Code = "fr", Label = "French - Canada (Français)", Aliases = { "fr-ca", "french - canada", "français (canada)" } },
+			{ Code = "fr", Label = "French - France (Français)", Aliases = { "fr", "fr-fr", "french - france", "french", "français" } },
+			{ Code = "th", Label = "Thai (ไทย)", Aliases = { "th", "th-th", "thai", "ไทย" } },
+			{ Code = "tr", Label = "Turkish (Türkçe)", Aliases = { "tr", "tr-tr", "turkish", "türkçe" } },
+			{ Code = "zh-cn", Label = "Chinese Simplified (简体中文)", Aliases = { "zh", "zh-cn", "zh-hans", "zh-sg", "chinese simplified", "简体中文" } },
+			{ Code = "zh-tw", Label = "Chinese Traditional (繁體中文)", Aliases = { "zh-tw", "zh-hant", "zh-hk", "zh-mo", "chinese traditional", "繁體中文" } },
+			{ Code = "es", Label = "Spanish - Mexico (Español)", Aliases = { "es-mx", "es-419", "spanish - mexico", "español (méxico)" } },
+			{ Code = "es", Label = "Spanish - Spain (Español)", Aliases = { "es", "es-es", "spanish - spain", "spanish", "español" } },
+			{ Code = "it", Label = "Italian (Italiano)", Aliases = { "it", "it-it", "italiano", "italian" } },
+			{ Code = "de", Label = "German (Deutsch)", Aliases = { "de", "de-de", "deutsch", "german" } },
+			{ Code = "ar", Label = "Arabic (العربية)", Aliases = { "ar", "ar-001", "ar-sa", "arabic", "العربية" } },
+		},
 		Dict = {
 			vi = {
 				["Search"] = "Tìm kiếm",
@@ -18012,61 +18048,61 @@ do
 				["Button"] = "Nút bấm",
 				["Paragraph"] = "Đoạn văn",
 				["Section"] = "Mục",
-				["Interface"] = "Giao diện",
+				["Interface"] = "Giao Diện",
 				["Appearance"] = "Hiển thị",
 				["Button Hub"] = "Nút nổi",
 				["Effects"] = "Hiệu ứng",
 				["Layout"] = "Bố cục",
-				["Configs"] = "Cấu hình",
-				["Bug Report"] = "Báo lỗi",
-				["System"] = "Hệ thống",
-				["Setting"] = "Cài đặt",
+				["Configs"] = "Cấu Hình",
+				["Bug Report"] = "Báo Lỗi",
+				["System"] = "Hệ Thống",
+				["Setting"] = "Cài Đặt",
 				["Settings"] = "Cài đặt",
-				["Home"] = "Trang chủ",
-				["Overview"] = "Tổng quan",
+				["Home"] = "Trang Chủ",
+				["Overview"] = "Tổng Quan",
 				["Network"] = "Mạng & Server",
-				["Live Finder"] = "Tìm trực tiếp",
-				["Actor"] = "Nhân vật",
-				["Grind"] = "Cày cấp",
-				["Controls"] = "Điều khiển",
-				["Macros"] = "Macro",
-				["Routine"] = "Lịch trình",
-				["Apex"] = "Mục tiêu lớn",
-				["Angling"] = "Câu cá",
-				["Progress"] = "Tiến trình",
-				["Harvest"] = "Thu thập",
-				["Milestones"] = "Cột mốc",
-				["Gauntlet"] = "Thử thách",
-				["Sanctum"] = "Thánh địa",
-				["Origin"] = "Khởi nguồn",
-				["Relics"] = "Cổ vật",
-				["Voyage"] = "Thám hiểm",
-				["Merchant"] = "Thương nhân",
-				["Styles"] = "Võ thuật",
-				["Arsenal"] = "Kho vũ khí",
-				["Passives"] = "Nội tại",
-				["Services"] = "Dịch vụ",
-				["Overlay"] = "Hiển thị",
-				["Tracers"] = "Định vị ESP",
-				["Duel"] = "Đấu PvP",
-				["Graphics"] = "Đồ họa",
-				["Alerts"] = "Cảnh báo",
-				["Webhook"] = "Webhook",
-				["Key & Access"] = "Key & Truy cập",
-				["Key Status"] = "Trạng thái Key",
-				["Custom Key"] = "Key tùy chỉnh",
-				["Optional. Enter another key to save instead of your current key."] = "Tùy chọn. Nhập key khác để lưu thay cho key hiện tại.",
+				["Live Finder"] = "Dò Sự Kiện",
+				["Actor"] = "Nhân Vật",
+				["Grind"] = "Cày Cuốc",
+				["Controls"] = "Điều Khiển",
+				["Macros"] = "Macro Farm",
+				["Routine"] = "Lộ Trình",
+				["Apex"] = "Săn Boss & Sự Kiện",
+				["Angling"] = "Câu Cá",
+				["Progress"] = "Tiến Trình",
+				["Harvest"] = "Thành Thạo & Nguyên Liệu",
+				["Milestones"] = "Cột Mốc Sea",
+				["Gauntlet"] = "Raid & Thử Thách",
+				["Sanctum"] = "Dojo & Thức Tỉnh Tộc",
+				["Origin"] = "Nhiệm Vụ Ẩn",
+				["Relics"] = "Phụ Kiện & Cuộn",
+				["Voyage"] = "Thám Hiểm Biển",
+				["Merchant"] = "Cửa Hàng",
+				["Styles"] = "Võ Thuật",
+				["Arsenal"] = "Vũ Khí & Chế Tạo",
+				["Passives"] = "Haki & Nội Tại",
+				["Services"] = "Dịch Vụ & Đổi Chỉ Số",
+				["Overlay"] = "Hiển Thị",
+				["Tracers"] = "ESP & Định Vị",
+				["Duel"] = "Hỗ Trợ PvP",
+				["Graphics"] = "Đồ Họa & Hiệu Năng",
+				["Alerts"] = "Thông Báo",
+				["Webhook"] = "Webhook Discord",
+				["Key & Access"] = "Key & Quyền Truy Cập",
+				["Key Status"] = "Trạng Thái Key",
+				["Custom Key"] = "Key Tùy Chỉnh",
+				["Optional. Enter another key to save instead of your current key."] = "Tùy chọn. Nhập key khác để lưu thay vì key hiện tại.",
 				["Enter key (optional)"] = "Nhập key (tùy chọn)",
 				["Save Key"] = "Lưu Key",
 				["Remember your key for automatic login next time."] = "Ghi nhớ key để tự động đăng nhập ở lần chạy tiếp theo.",
-				["Clear Saved Key"] = "Xóa Key đã lưu",
+				["Clear Saved Key"] = "Xóa Key Đã Lưu",
 				["Remove your saved key from this device."] = "Xóa key đã lưu khỏi thiết bị này.",
-				["Remove your saved key from this device? You will need to enter a key next time."] = "Xóa key đã lưu khỏi thiết bị này? Bạn sẽ cần nhập lại key ở lần sau.",
+				["Remove your saved key from this device? You will need to enter a key next time."] = "Xóa key đã lưu khỏi thiết bị? Lần sau bạn sẽ phải nhập lại key.",
 				["Script"] = "Script",
-				["Unload Script"] = "Gỡ Script",
-				["Close the menu and stop all active features."] = "Đóng menu và dừng toàn bộ tính năng đang chạy.",
-				["Close the menu and stop all running script features?"] = "Đóng menu và dừng mọi tính năng đang chạy của script?",
-				["Unload"] = "Gỡ bỏ",
+				["Unload Script"] = "Tắt Script",
+				["Close the menu and stop all active features."] = "Đóng giao diện và dừng toàn bộ tính năng đang chạy.",
+				["Close the menu and stop all running script features?"] = "Đóng giao diện và dừng toàn bộ tính năng đang hoạt động?",
+				["Unload"] = "Tắt Ngay",
 				["Color & Palette"] = "Màu sắc & Bảng màu",
 				["Theme"] = "Chủ đề màu",
 				["Curated multi-color palette with matched primary and secondary tones"] = "Bảng phối đa sắc hài hòa giữa màu chính và màu phụ",
@@ -18149,7 +18185,6 @@ do
 				["Language"] = "Ngôn ngữ",
 				["Auto follows your Roblox Account / Game Language setting, or choose manually"] = "Tự động theo ngôn ngữ Game / Tài khoản Roblox, hoặc chọn thủ công",
 				["Select interface language or auto-detect from Roblox and device locale"] = "Tự động theo ngôn ngữ Game / Tài khoản Roblox, hoặc chọn thủ công",
-				["Auto"] = "Tự động",
 				["Icon Pack"] = "Bộ biểu tượng",
 				["Default vector icon source for unprefixed icon names"] = "Nguồn biểu tượng mặc định cho các mục không ghi tiền tố",
 				["Font Family"] = "Phông chữ",
@@ -18242,9 +18277,220 @@ do
 				["Error"] = "Lỗi",
 				["Function"] = "Hàm",
 				["State"] = "Trạng thái",
+				["Blox Fruit"] = "Blox Fruit",
+				["Copy Discord Invite"] = "Sao Chép Link Discord",
+				["Session Telemetry"] = "Thông Số Hệ Thống",
+				["Executor Time"] = "Thời Gian Chạy Script",
+				["Server Time"] = "Thời Gian Server",
+				["Worlds"] = "Thế Giới",
+				["World Status"] = "Trạng Thái Thế Giới",
+				["Legendary Items"] = "Vật Phẩm Huyền Thoại",
+				["Moon"] = "Mặt Trăng",
+				["Tyrant Eyes"] = "Mắt Tyrant",
+				["Cake Prince"] = "Cake Prince",
+				["Leviathan Hunt"] = "Săn Leviathan",
+				["Account Data"] = "Thông Tin Tài Khoản",
+				["Character Data"] = "Dữ Liệu Nhân Vật",
+				["Ancient One"] = "Ancient One",
+				["Race"] = "Tộc",
+				["Pull Lever"] = "Kéo Cần Gạt",
+				["Bone"] = "Xương",
+				["Observation"] = "Haki Quan Sát",
+				["Beli"] = "Tiền Beli",
+				["Bounty / Honor"] = "Truy Nã / Danh Dự",
+				["Fragments"] = "Mảnh F",
+				["Islands"] = "Đảo Sự Kiện",
+				["Special Islands"] = "Đảo Đặc Biệt",
+				["Mirage"] = "Đảo Bí Ẩn (Mirage)",
+				["Kitsune"] = "Đảo Kitsune",
+				["Prehistoric"] = "Đảo Tiền Sử",
+				["Frozen Dimension"] = "Vùng Băng Giá",
+				["Fruits Dealer Stock"] = "Kho Trái Ác Quỷ",
+				["Advance Fruits Stock"] = "Shop Trái Cao Cấp",
+				["Normal Fruits Stock"] = "Shop Trái Thường",
+				["Idle"] = "Đang Chờ",
+				["Not Spawned"] = "Chưa Xuất Hiện",
+				["Unavailable"] = "Không Khả Dụng",
+				["Browser & Hopping"] = "Trình Duyệt & Đổi Server",
+				["Open Server Browser"] = "Mở Danh Sách Server",
+				["Open the public server list browser"] = "Mở bảng danh sách server công khai",
+				["Server Identifiers"] = "Mã Định Danh Server",
+				["Job Id"] = "Job Id",
+				["Place Id"] = "Place Id",
+				["Input JobId"] = "Nhập JobId",
+				["Enter target server JobId to join"] = "Nhập mã JobId của server muốn vào",
+				["Paste JobId here"] = "Dán JobId tại đây",
+				["Span Join"] = "Spam Vào Server",
+				["Repeatedly attempt joining the target JobId"] = "Thử vào lại liên tục mã JobId đã nhập",
+				["Join JobId"] = "Vào Theo JobId",
+				["Connect directly to the entered server JobId"] = "Kết nối trực tiếp đến server theo JobId đã nhập",
+				["Rejoin Server"] = "Vào Lại Server",
+				["Reconnect back to the current server"] = "Kết nối lại server hiện tại",
+				["Time Hop Server"] = "Thời Gian Chờ Đổi Server",
+				["Delay in seconds before server hopping"] = "Thời gian chờ (giây) trước khi chuyển server",
+				["Hop Server"] = "Đổi Server",
+				["Switch to another available public server"] = "Chuyển sang một server công khai khác",
+				["Hop Server Less People"] = "Đổi Server Ít Người",
+				["Find and join a low-population server"] = "Tìm và vào server đang có ít người chơi",
+				["Tween & Items"] = "Tween & Vật Phẩm",
+				["Stop Tween"] = "Dừng Tween",
+				["Cancel all active tween movement"] = "Hủy toàn bộ di chuyển tween đang chạy",
+				["Show / Hide Floating Stop Tween"] = "Hiện / Ẩn Nút Dừng Tween Nổi",
+				["Toggle the standalone mini Stop Tween button"] = "Bật hoặc tắt nút mini Dừng Tween hiển thị riêng",
+				["Show Items"] = "Xem Vật Phẩm",
+				["Display equipped and inventory items overview"] = "Hiển thị tổng quan vật phẩm đang đeo và trong túi",
+				["Menus & Shops"] = "Bảng & Cửa Hàng",
+				["Open Title & Color"] = "Mở Danh Hiệu & Màu Haki",
+				["Open the Titles and Aura Colors menu"] = "Mở giao diện chọn Danh Hiệu và Màu Haki",
+				["Open Devil Fruits Shop [ Normal ]"] = "Mở Shop Trái Ác Quỷ [ Thường ]",
+				["Open the normal Blox Fruit Dealer shop"] = "Mở cửa hàng Trái Ác Quỷ thông thường",
+				["Open Devil Fruits Shop [ Advanced ]"] = "Mở Shop Trái Ác Quỷ [ Cao Cấp ]",
+				["Open the Advanced Blox Fruit Dealer shop"] = "Mở cửa hàng Trái Ác Quỷ Cao Cấp",
+				["Stats & Team"] = "Chỉ Số & Phe",
+				["Select Stats"] = "Chọn Chỉ Số",
+				["Choose stats for automatic point allocation"] = "Chọn các chỉ số cần tự động cộng điểm",
+				["Auto Add Stats"] = "Tự Động Cộng Chỉ Số",
+				["Automatically add stat points into selected stats"] = "Tự động cộng điểm tiềm năng vào mục đã chọn",
+				["Select Team"] = "Chọn Phe",
+				["Choose Pirates or Marines faction"] = "Chọn phe Hải Tặc hoặc Hải Quân",
+				["Change Team"] = "Đổi Phe",
+				["Switch to the selected team"] = "Chuyển sang phe đã chọn",
+				["Teleport"] = "Dịch Chuyển",
+				["Select Islands / Npcs"] = "Chọn Đảo / NPC",
+				["Choose a destination island or NPC"] = "Chọn đảo hoặc NPC muốn đi tới",
+				["Teleport To Islands / Npcs"] = "Di Chuyển Tới Đảo / NPC",
+				["Travel to the selected island or NPC"] = "Di chuyển tới đảo hoặc NPC đã chọn",
+				["Teleport To Mirage Island"] = "Di Chuyển Tới Đảo Bí Ẩn",
+				["Travel directly to Mirage Island"] = "Di chuyển thẳng tới Đảo Bí Ẩn (Mirage)",
+				["Teleport To Prehistoric Island"] = "Di Chuyển Tới Đảo Tiền Sử",
+				["Travel directly to Prehistoric Island"] = "Di chuyển thẳng tới Đảo Tiền Sử",
+				["UI control ready — awaiting game logic hook."] = "Giao diện đã sẵn sàng — đang chờ gắn logic xử lý.",
+				["Server & Connection"] = "Máy Chủ & Kết Nối",
+				["Browse public servers, join by Job ID, and manage server hopping."] = "Xem danh sách server, vào nhanh bằng Job ID và chuyển server.",
+				["World Events & Spawns"] = "Sự Kiện Thế Giới & Spawn",
+				["Track Mirage Island, Full Moon, Legendary Swords, Fruits, and Bosses."] = "Theo dõi Đảo Bí Ẩn, Trăng Tròn, Kiếm Huyền Thoại, Trái Ác Quỷ và Boss.",
+				["Character & Stats"] = "Nhân Vật & Chỉ Số",
+				["Check your level, bounty, equipped fruit, and active combat stats."] = "Xem cấp độ, truy nã, trái đang dùng và chỉ số chiến đấu hiện tại.",
+				["Combat & Auto Farm"] = "Chiến Đấu & Tự Động Farm",
+				["Configure quest farming, enemy targets, weapons, and attack settings."] = "Thiết lập farm nhiệm vụ, mục tiêu quái, vũ khí và tốc độ đánh.",
+				["Boss & Drop Macros"] = "Macro Boss & Vật Phẩm",
+				["Automate boss fights, material farming, and repeatable drops."] = "Tự động đánh boss, cày nguyên liệu và vật phẩm rơi lặp lại.",
+				["Daily & Level Routine"] = "Chuỗi Farm Theo Cấp",
+				["Set up multi-step progression and automated farming rotations."] = "Thiết lập chuỗi nhiệm vụ và luân chuyển khu vực farm tự động.",
+				["Endgame & Events"] = "Săn Cuối Game & Sự Kiện",
+				["Hunt high-tier bosses, elite enemies, and timed world events."] = "Săn boss cấp cao, quái tinh anh và các sự kiện theo giờ.",
+				["Fishing"] = "Câu Cá Tự Động",
+				["Automate rod casting, bait choice, and rare sea catches."] = "Tự động quăng cần, chọn mồi và câu cá hiếm trên biển.",
+				["Mastery & Materials"] = "Thông Thạo & Nguyên Liệu",
+				["Farm weapon mastery, fruit mastery, and upgrade resources."] = "Cày thông thạo vũ khí, trái ác quỷ và tài nguyên nâng cấp.",
+				["Sea Progression"] = "Tiến Độ Qua Sea",
+				["Track First, Second, and Third Sea unlocks and key quests."] = "Theo dõi mở khóa Sea 1, Sea 2, Sea 3 và các nhiệm vụ cốt lõi.",
+				["Raids & Challenges"] = "Raid & Vượt Ải",
+				["Clear dungeons, fruit raids, and timed wave gauntlets."] = "Hoàn thành phó bản, raid trái ác quỷ và thử thách theo đợt.",
+				["Dojo & Race Awakening"] = "Dojo & Thức Tỉnh Tộc V4",
+				["Complete Dojo belts, Temple trials, and Race V4 upgrades."] = "Làm đai Dojo, vượt ải Đền Thời Gian và nâng cấp Tộc V4.",
+				["Questlines & Unlocks"] = "Chuỗi Nhiệm Vụ Mở Khóa",
+				["Unlock secret fighting styles, mythical swords, and special quests."] = "Mở khóa võ ẩn, kiếm thần thoại và nhiệm vụ đặc biệt.",
+				["Accessories & Scrolls"] = "Phụ Kiện & Cuộn Sức Mạnh",
+				["Collect rare accessories, scrolls, and special equipment."] = "Thu thập phụ kiện hiếm, cuộn nâng cấp và trang bị đặc biệt.",
+				["Sea Exploration"] = "Thám Hiểm Đại Dương",
+				["Explore Sea Beasts, Leviathan hunts, Kitsune Island, and boat tools."] = "Săn Quái Biển, Leviathan, Đảo Kitsune và điều khiển thuyền.",
+				["Fighting Styles"] = "Hệ Thống Võ Thuật",
+				["Buy and upgrade melee fighting styles across every sea."] = "Mua và nâng cấp các môn võ cận chiến qua từng Sea.",
+				["Weapons & Crafting"] = "Vũ Khí & Chế Tạo",
+				["Purchase and craft swords, guns, and ranged gear."] = "Mua và chế tạo kiếm, súng cùng trang bị tầm xa.",
+				["Aura & Instinct"] = "Haki Vũ Trang & Quan Sát",
+				["Manage Aura colors, Instinct upgrades, and passive abilities."] = "Quản lý màu Haki, nâng cấp Quan Sát và kỹ năng nội tại.",
+				["Shops & Rerolls"] = "Cửa Hàng & Đổi Lại",
+				["Access stat resets, race rerolls, and the Blox Fruit dealer."] = "Đặt lại chỉ số, đổi tộc và kiểm tra cửa hàng Trái Ác Quỷ.",
+				["ESP & World Markers"] = "Định Vị ESP & Bản Đồ",
+				["Highlight players, islands, chests, fruits, and active bosses."] = "Hiển thị vị trí người chơi, đảo, rương, trái và boss đang xuất hiện.",
+				["Combat Visuals"] = "Hỗ Trợ Hình Ảnh PvP",
+				["Configure aim helpers, hitbox visuals, and PvP indicators."] = "Điều chỉnh hỗ trợ ngắm, hiển thị hitbox và chỉ báo PvP.",
+				["Display & Performance"] = "Hiển Thị & Tối Ưu FPS",
+				["Adjust FPS boost, lighting, camera view, and idle screens."] = "Chỉnh tăng FPS, ánh sáng, góc camera và màn hình treo máy.",
+				["Discord Alerts"] = "Thông Báo Discord",
+				["Send Discord notifications for drops, bosses, and milestones."] = "Gửi thông báo Discord khi nhặt đồ hiếm, gặp boss và đạt cột mốc.",
+				["Loaded successfully. Press RightControl or click the floating button to toggle the menu."] = "Tải thành công. Nhấn RightControl hoặc bấm nút nổi để bật/tắt giao diện.",
+				["Components"] = "Thành phần",
+				["Applies values from the selected profile"] = "Áp dụng các thiết lập từ cấu hình đã chọn",
+				["Automatically loads the selected profile next launch"] = "Tự động tải cấu hình đã chọn ở lần chạy tiếp theo",
+				["Delete"] = "Xóa",
+				["Optional label (e.g. Dex)"] = "Nhãn tùy chọn (vd: Dex)",
+				["Reset"] = "Đặt lại",
+				["Reset Interface Defaults"] = "Khôi phục mặc định giao diện",
+				["Restore Ice theme, Topographic background, Balanced VFX, and default Button Hub layout?"] = "Khôi phục chủ đề Ice, nền Topographic, VFX cân bằng và vị trí nút nổi mặc định?",
+				["__FMT_SELECTED_1"] = "{1} đã chọn",
+				["__FMT_SELECTED_2"] = "Đã chọn {1} / {2}",
+				["__FMT_SELECTED_LOWER"] = "Đã chọn {1}",
+				["__FMT_SHOWING_OF"] = "Hiển thị {1}/{2} — nhập để lọc",
+				["__FMT_TOGGLE_KEY"] = "Nhấn {1} để ẩn/hiện giao diện.",
+				["__FMT_STYLE_SET"] = "Đã đổi sang kiểu {1}",
+				["__FMT_NOTIFY_ANCHOR"] = "Vị trí thông báo: {1}",
+				["__FMT_ANCHORED_AT"] = "Đang neo tại {1}",
+				["__FMT_KEY_STATUS"] = "Gói: {1}  •  Thời hạn: {2}  •  Lưu Key: {3}\nExecutor: {4}  •  Tài khoản: {5}",
+				["__FMT_OVERVIEW"] = "Thế giới: {1}  •  Place ID: {2}\nGói: {3}  •  Executor: {4}",
 			},
 		},
 	}
+
+	for _, sp in ipairs(I18n.Specs) do
+		table.insert(I18n.Languages, sp.Label)
+		I18n.LangLabelSet[sp.Label] = true
+		if not I18n.CodeToLabel[sp.Code] then
+			I18n.CodeToLabel[sp.Code] = sp.Label
+		end
+		if not I18n.Lookup[string.lower(sp.Code)] then
+			I18n.Lookup[string.lower(sp.Code)] = sp
+		end
+		I18n.Lookup[string.lower(sp.Label)] = sp
+		local engOnly = string.match(sp.Label, "^(.-)%s+%(")
+		if engOnly and engOnly ~= "" and not I18n.Lookup[string.lower(engOnly)] then
+			I18n.Lookup[string.lower(engOnly)] = sp
+		end
+		local nativeOnly = string.match(sp.Label, "%((.-)%)")
+		if nativeOnly and nativeOnly ~= "" and not I18n.Lookup[string.lower(nativeOnly)] then
+			I18n.Lookup[string.lower(nativeOnly)] = sp
+		end
+		for _, al in ipairs(sp.Aliases) do
+			if not I18n.Lookup[string.lower(al)] then
+				I18n.Lookup[string.lower(al)] = sp
+			end
+		end
+	end
+
+	function I18n.EnsureLocalesFolder()
+		if not Core.EnsureAssetsFolder() then
+			return false
+		end
+		if fn_isfolder and fn_makefolder then
+			local sub = ASSETS_FOLDER .. "/locales"
+			if not fn_isfolder(sub) then
+				pcall(fn_makefolder, sub)
+			end
+		end
+		return true
+	end
+
+	function I18n.NormalizeLocaleTag(rawTag)
+		local loc = string.lower(tostring(rawTag or "")):gsub("_", "-"):gsub("^%s+", ""):gsub("%s+$", "")
+		if loc == "" then
+			return nil
+		end
+		if loc == "zh-tw" or loc == "zh-hant" or loc:sub(1, 5) == "zh-hk" or loc:sub(1, 5) == "zh-mo" or loc:sub(1, 7) == "zh-hant" then
+			return "zh-tw"
+		elseif loc == "zh" or loc:sub(1, 5) == "zh-cn" or loc:sub(1, 7) == "zh-hans" or loc:sub(1, 5) == "zh-sg" then
+			return "zh-cn"
+		end
+		if I18n.Lookup[loc] then
+			return I18n.Lookup[loc].Code
+		end
+		local primary = string.match(loc, "^([a-z]+)")
+		if primary and I18n.Lookup[primary] then
+			return I18n.Lookup[primary].Code
+		end
+		return nil
+	end
 
 	function I18n.DetectSystemLang()
 		local ls = game:GetService("LocalizationService")
@@ -18271,22 +18517,113 @@ do
 				loc = sLoc
 			end
 		end
-		loc = string.lower(loc)
-		if loc:sub(1, 2) == "vi" then
-			return "vi"
-		end
-		return "en"
+		return I18n.NormalizeLocaleTag(loc) or "en"
 	end
 
 	function I18n.ResolveMode(mode)
-		local m = tostring(mode or "Auto")
-		local low = string.lower(m)
-		if m == "Tiếng Việt" or low == "vi" or low == "vietnamese" then
-			return "Tiếng Việt", "vi"
-		elseif m == "English" or low == "en" then
-			return "English", "en"
+		local raw = tostring(mode or "Auto")
+		local low = string.lower(raw):gsub("^%s+", ""):gsub("%s+$", "")
+		if low == "" or low == "auto" or raw == "Tự động" or low == "tự động" then
+			return "Auto", I18n.Detected
+		end
+		local hit = I18n.Lookup[low]
+		if hit then
+			return hit.Label, hit.Code
+		end
+		local norm = I18n.NormalizeLocaleTag(raw)
+		if norm and I18n.CodeToLabel[norm] then
+			return I18n.CodeToLabel[norm], norm
 		end
 		return "Auto", I18n.Detected
+	end
+
+	function I18n.MergeLocale(code, tbl)
+		if type(tbl) ~= "table" then
+			return false
+		end
+		local dst = I18n.Dict[code]
+		if not dst then
+			dst = {}
+			I18n.Dict[code] = dst
+		end
+		for k, v in pairs(tbl) do
+			if type(k) == "string" and type(v) == "string" and dst[k] == nil then
+				dst[k] = v
+			end
+		end
+		return true
+	end
+
+	function I18n.TryLoadCachedLocale(code)
+		if not (fn_isfile and fn_readfile and loadstring) then
+			return false
+		end
+		local path = ASSETS_FOLDER .. "/locales/" .. code .. ".luau"
+		local okEx, exists = pcall(fn_isfile, path)
+		if not okEx or not exists then
+			return false
+		end
+		local okRd, body = pcall(fn_readfile, path)
+		if not okRd or type(body) ~= "string" or #body < 16 then
+			return false
+		end
+		local okFn, chunk = pcall(loadstring, body)
+		if not okFn or type(chunk) ~= "function" then
+			return false
+		end
+		local okRun, tbl = pcall(chunk)
+		if okRun and type(tbl) == "table" and next(tbl) ~= nil then
+			return I18n.MergeLocale(code, tbl)
+		end
+		return false
+	end
+
+	function I18n.EnsureLocaleLoaded(code)
+		if not code or code == "en" or (I18n.Dict[code] and I18n.Dict[code]["__LOCALE_PACKED"]) then
+			return true
+		end
+		if code == "vi" and I18n.Dict.vi then
+			I18n.Dict.vi["__LOCALE_PACKED"] = "1"
+			return true
+		end
+		if I18n.TryLoadCachedLocale(code) then
+			I18n.Dict[code]["__LOCALE_PACKED"] = "1"
+			return true
+		end
+		if I18n.Loading[code] or I18n.Failed[code] then
+			return false
+		end
+		I18n.Loading[code] = true
+		Core.SafeSpawn(function()
+			local okGet, body = pcall(function()
+				return game:HttpGet(LOCALES_CDN .. code .. ".luau")
+			end)
+			local loaded = false
+			if okGet and type(body) == "string" and #body >= 16 and loadstring then
+				local okFn, chunk = pcall(loadstring, body)
+				if okFn and type(chunk) == "function" then
+					local okRun, tbl = pcall(chunk)
+					if okRun and type(tbl) == "table" and next(tbl) ~= nil then
+						I18n.MergeLocale(code, tbl)
+						I18n.Dict[code]["__LOCALE_PACKED"] = "1"
+						loaded = true
+						if fn_writefile and I18n.EnsureLocalesFolder() then
+							pcall(fn_writefile, ASSETS_FOLDER .. "/locales/" .. code .. ".luau", body)
+						end
+					end
+				end
+			end
+			I18n.Loading[code] = nil
+			if not loaded then
+				I18n.Failed[code] = true
+			elseif I18n.Active == code then
+				I18n.RefreshAll()
+				for _, fn in ipairs(I18n.Listeners) do
+					Core.SafeSpawn(fn, code, I18n.Mode)
+				end
+			end
+		end)
+		return false
 	end
 
 	function I18n.ReadSavedMode()
@@ -18324,6 +18661,7 @@ do
 		I18n.Mode = normMode
 		I18n.Active = code
 		DexUI.Config.LanguageMode = normMode
+		I18n.EnsureLocaleLoaded(code)
 	end
 
 	function I18n.SyncAutoFromGame()
@@ -18331,6 +18669,7 @@ do
 		I18n.Detected = det
 		if I18n.Mode == "Auto" and I18n.Active ~= det then
 			I18n.Active = det
+			I18n.EnsureLocaleLoaded(det)
 			I18n.RefreshAll()
 			for _, fn in ipairs(I18n.Listeners) do
 				Core.SafeSpawn(fn, det, "Auto")
@@ -18346,8 +18685,20 @@ do
 		end
 	end)
 
+	function I18n.FormatTemplate(dict, fmtKey, ...)
+		local tmpl = dict and dict[fmtKey]
+		if type(tmpl) ~= "string" then
+			return nil
+		end
+		local args = { ... }
+		return (tmpl:gsub("{(%d+)}", function(idxStr)
+			local v = args[tonumber(idxStr)]
+			return v ~= nil and tostring(v) or ""
+		end))
+	end
+
 	function I18n.Translate(raw, forceLang)
-		if type(raw) ~= "string" or raw == "" then
+		if type(raw) ~= "string" or raw == "" or I18n.LangLabelSet[raw] then
 			return raw
 		end
 		local lang = forceLang or I18n.Active
@@ -18358,43 +18709,47 @@ do
 		if dict and dict[raw] then
 			return dict[raw]
 		end
-		if lang == "vi" then
-			local n1 = raw:match("^Search (%d+) options%.%.%.$")
+		if dict then
+			local n1 = raw:match("^(%d+) Selected$")
 			if n1 then
-				return "Tìm trong " .. n1 .. " lựa chọn..."
+				return I18n.FormatTemplate(dict, "__FMT_SELECTED_1", n1) or raw
+			end
+			local s1, s2 = raw:match("^(%d+) / (%d+) Selected$")
+			if s1 and s2 then
+				return I18n.FormatTemplate(dict, "__FMT_SELECTED_2", s1, s2) or raw
 			end
 			local n2 = raw:match("^(%d+) selected$")
 			if n2 then
-				return "Đã chọn " .. n2
+				return I18n.FormatTemplate(dict, "__FMT_SELECTED_LOWER", n2) or raw
 			end
 			local a, b = raw:match("^Showing (%d+) of (%d+) — use search to filter$")
 			if a and b then
-				return string.format("Hiển thị %s/%s — nhập để lọc", a, b)
+				return I18n.FormatTemplate(dict, "__FMT_SHOWING_OF", a, b) or raw
 			end
 			local k = raw:match("^Press (.+) to toggle the interface%.$")
 			if k then
-				return "Nhấn " .. k .. " để ẩn/hiện giao diện."
+				return I18n.FormatTemplate(dict, "__FMT_TOGGLE_KEY", k) or raw
 			end
 			local sty = raw:match("^Switched style to (.+)$")
 			if sty then
-				return "Đã đổi sang kiểu " .. sty
+				return I18n.FormatTemplate(dict, "__FMT_STYLE_SET", sty) or raw
 			end
 			local anc = raw:match("^Notifications anchored to (.+)$")
 			if anc then
-				return "Vị trí thông báo: " .. anc
+				return I18n.FormatTemplate(dict, "__FMT_NOTIFY_ANCHOR", anc) or raw
 			end
 			local ancp = raw:match("^Anchored at (.+)$")
 			if ancp then
-				return "Đang neo tại " .. ancp
+				return I18n.FormatTemplate(dict, "__FMT_ANCHORED_AT", ancp) or raw
 			end
 			local plan, dur, sav, exc, acc = raw:match("^Plan: (.-)  •  Duration: (.-)  •  Saved Key: (.-)\nExecutor: (.-)  •  Account: (.+)$")
 			if plan then
-				local sv = sav == "Yes" and "Đã lưu" or (sav == "No" and "Chưa lưu" or sav)
-				return string.format("Gói: %s  •  Thời hạn: %s  •  Lưu Key: %s\nExecutor: %s  •  Tài khoản: %s", plan, dur, sv, exc, acc)
+				local sv = dict[sav] or sav
+				return I18n.FormatTemplate(dict, "__FMT_KEY_STATUS", plan, dur, sv, exc, acc) or raw
 			end
 			local wrd, pid, oPlan, oExc = raw:match("^World: (.-)  •  Place ID: (.-)\nPlan: (.-)  •  Executor: (.+)$")
 			if wrd then
-				return string.format("Thế giới: %s  •  Place ID: %s\nGói: %s  •  Executor: %s", wrd, pid, oPlan, oExc)
+				return I18n.FormatTemplate(dict, "__FMT_OVERVIEW", wrd, pid, oPlan, oExc) or raw
 			end
 		end
 		return raw
@@ -18509,7 +18864,7 @@ do
 	end
 
 	function DexUI:GetLanguages()
-		return { "Auto", "English", "Tiếng Việt" }
+		return table.clone(I18n.Languages)
 	end
 
 	function DexUI:GetLanguageMode()
@@ -18525,8 +18880,10 @@ do
 		I18n.Mode = normMode
 		DexUI.Config.LanguageMode = normMode
 		I18n.SaveMode(normMode)
-		if I18n.Active ~= code then
-			I18n.Active = code
+		local changed = (I18n.Active ~= code)
+		I18n.Active = code
+		I18n.EnsureLocaleLoaded(code)
+		if changed then
 			I18n.RefreshAll()
 			for _, fn in ipairs(I18n.Listeners) do
 				Core.SafeSpawn(fn, code, normMode)
@@ -18536,14 +18893,14 @@ do
 	end
 
 	function DexUI:RegisterTranslations(langCode, dict)
-		local code = tostring(langCode or ""):lower()
-		if code == "" or type(dict) ~= "table" then
+		local norm = I18n.NormalizeLocaleTag(langCode) or tostring(langCode or ""):lower()
+		if norm == "" or type(dict) ~= "table" then
 			return false
 		end
-		local dst = I18n.Dict[code]
+		local dst = I18n.Dict[norm]
 		if not dst then
 			dst = {}
-			I18n.Dict[code] = dst
+			I18n.Dict[norm] = dst
 		end
 		for k, v in pairs(dict) do
 			if type(k) == "string" and type(v) == "string" then
