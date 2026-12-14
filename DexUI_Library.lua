@@ -12668,6 +12668,7 @@ function Tab:AddInfoGrid(opts)
 	local height = PAD_Y * 2 + HEADER_H + (rows > 0 and (10 + gridH) or 0)
 
 	local card = Core.BaseCard(self._page, height)
+	card.AutomaticSize = Enum.AutomaticSize.Y
 	self._window:_RegisterSearchable(self, title, card)
 
 	local leftInset = 0
@@ -12688,8 +12689,9 @@ function Tab:AddInfoGrid(opts)
 	local body = Instance.new("Frame")
 	body.Name = "GridBody"
 	body.BackgroundTransparency = 1
+	body.AutomaticSize = Enum.AutomaticSize.Y
 	body.Position = UDim2.fromOffset(leftInset, 0)
-	body.Size = UDim2.new(1, -leftInset, 1, 0)
+	body.Size = UDim2.new(1, -leftInset, 0, 0)
 	body.ZIndex = Z.Content + 1
 	body.Parent = card
 
@@ -12700,7 +12702,14 @@ function Tab:AddInfoGrid(opts)
 	pad.PaddingRight = UDim.new(0, PAD_R)
 	pad.Parent = body
 
+	local bodyLayout = Instance.new("UIListLayout")
+	bodyLayout.FillDirection = Enum.FillDirection.Vertical
+	bodyLayout.Padding = UDim.new(0, 4)
+	bodyLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	bodyLayout.Parent = body
+
 	local titleLabel = Instance.new("TextLabel")
+	titleLabel.LayoutOrder = 1
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.FontFace = DexUI.Theme.Font
 	titleLabel.Text = title
@@ -12708,14 +12717,15 @@ function Tab:AddInfoGrid(opts)
 	Core.Role(titleLabel, "Text")
 	titleLabel.TextSize = 14
 	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-	titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
-	titleLabel.Position = UDim2.fromOffset(0, 0)
+	titleLabel.TextWrapped = true
+	titleLabel.AutomaticSize = Enum.AutomaticSize.Y
 	titleLabel.Size = UDim2.new(1, 0, 0, TITLE_H)
 	titleLabel.ZIndex = Z.Content + 1
 	titleLabel.Parent = body
 
 	if hasDesc then
 		local descLabel = Instance.new("TextLabel")
+		descLabel.LayoutOrder = 2
 		descLabel.BackgroundTransparency = 1
 		descLabel.FontFace = DexUI.Theme.FontRegular
 		descLabel.Text = opts.Description
@@ -12725,7 +12735,7 @@ function Tab:AddInfoGrid(opts)
 		descLabel.TextWrapped = true
 		descLabel.TextXAlignment = Enum.TextXAlignment.Left
 		descLabel.TextYAlignment = Enum.TextYAlignment.Top
-		descLabel.Position = UDim2.fromOffset(0, TITLE_H + 3)
+		descLabel.AutomaticSize = Enum.AutomaticSize.Y
 		descLabel.Size = UDim2.new(1, 0, 0, DESC_H)
 		descLabel.ZIndex = Z.Content + 1
 		descLabel.Parent = body
@@ -12738,152 +12748,218 @@ function Tab:AddInfoGrid(opts)
 		local Fn = {}
 		local grid = Instance.new("Frame")
 		grid.Name = "Grid"
+		grid.LayoutOrder = 3
 		grid.BackgroundTransparency = 1
-		grid.Position = UDim2.fromOffset(0, HEADER_H + 10)
+		grid.AutomaticSize = Enum.AutomaticSize.Y
 		grid.Size = UDim2.new(1, 0, 0, gridH)
 		grid.ZIndex = Z.Content + 1
 		grid.Parent = body
 
-		local gridLayout = Instance.new("UIGridLayout")
-		gridLayout.CellPadding = UDim2.fromOffset(GRID_GAP, GRID_GAP)
-		gridLayout.FillDirectionMaxCells = columns
-		gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
-		gridLayout.Parent = grid
+		local gridPad = Instance.new("UIPadding")
+		gridPad.PaddingTop = UDim.new(0, 6)
+		gridPad.Parent = grid
+
+		local gridList = Instance.new("UIListLayout")
+		gridList.FillDirection = Enum.FillDirection.Vertical
+		gridList.Padding = UDim.new(0, GRID_GAP)
+		gridList.SortOrder = Enum.SortOrder.LayoutOrder
+		gridList.Parent = grid
+
+		local allChips = {}
+		local rowFrames = {}
+		local rowSyncFns = {}
+
+		for r = 1, rows do
+			local rowFrame = Instance.new("Frame")
+			rowFrame.Name = "Row" .. r
+			rowFrame.LayoutOrder = r
+			rowFrame.BackgroundTransparency = 1
+			rowFrame.BorderSizePixel = 0
+			rowFrame.Size = UDim2.new(1, 0, 0, CHIP_H)
+			rowFrame.ZIndex = Z.Content + 1
+			rowFrame.Parent = grid
+
+			local rowLayout = Instance.new("UIListLayout")
+			rowLayout.FillDirection = Enum.FillDirection.Horizontal
+			rowLayout.Padding = UDim.new(0, GRID_GAP)
+			rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+			rowLayout.Parent = rowFrame
+
+			rowFrames[r] = rowFrame
+			local rowTextWraps = {}
+			local lastRowH = CHIP_H
+
+			local RFn = {}
+			function RFn.sync()
+				if not rowFrame.Parent then
+					return
+				end
+				local s = math.max(0.1, Core.GetUIScale())
+				local maxH = CHIP_H
+				for _, tw in ipairs(rowTextWraps) do
+					local h = math.ceil(tw.AbsoluteSize.Y / s) + 14
+					if h > maxH then
+						maxH = h
+					end
+				end
+				if lastRowH ~= maxH then
+					lastRowH = maxH
+					rowFrame.Size = UDim2.new(1, 0, 0, maxH)
+				end
+			end
+			rowSyncFns[r] = RFn.sync
+
+			local startIdx = (r - 1) * columns + 1
+			local endIdx = math.min(#items, r * columns)
+			for i = startIdx, endIdx do
+				local item = items[i]
+				local chip = Instance.new("Frame")
+				chip.Name = "Chip" .. i
+				chip.BackgroundColor3 = DexUI.Theme.Background
+				chip.BackgroundTransparency = 0.34
+				chip.BorderSizePixel = 0
+				chip.LayoutOrder = i - startIdx + 1
+				chip.Size = UDim2.new(1 / columns, -math.ceil((GRID_GAP * (columns - 1)) / columns), 1, 0)
+				chip.ZIndex = Z.Content + 2
+				chip.Parent = rowFrame
+				Core.Role(chip, "Background")
+				Core.Corner(chip, 9)
+				local chipStroke = Core.Stroke(chip, item.Color or DexUI.Theme.Accent, 1, 0.74)
+				if not item.Color then
+					Core.Role(chipStroke, "Accent")
+				end
+				table.insert(allChips, chip)
+
+				local chipPad = Instance.new("UIPadding")
+				chipPad.PaddingTop = UDim.new(0, 6)
+				chipPad.PaddingBottom = UDim.new(0, 6)
+				chipPad.PaddingLeft = UDim.new(0, 9)
+				chipPad.PaddingRight = UDim.new(0, 9)
+				chipPad.Parent = chip
+
+				local hasIcon = item.Icon ~= nil and item.Icon ~= ""
+				local textLeftOffset = 0
+				if hasIcon then
+					textLeftOffset = 38
+					local iconBox = Instance.new("Frame")
+					iconBox.Name = "ItemIconTile"
+					iconBox.AnchorPoint = Vector2.new(0, 0.5)
+					iconBox.Position = UDim2.new(0, 0, 0.5, 0)
+					iconBox.Size = UDim2.fromOffset(30, 30)
+					iconBox.BackgroundColor3 = DexUI.Theme.Surface
+					iconBox.BackgroundTransparency = 0.2
+					iconBox.BorderSizePixel = 0
+					iconBox.ClipsDescendants = true
+					iconBox.ZIndex = Z.Content + 3
+					iconBox.Parent = chip
+					Core.Role(iconBox, "Surface")
+					Core.Corner(iconBox, 7)
+					local iStroke = Core.Stroke(iconBox, item.Color or DexUI.Theme.Accent, 1, 0.62)
+					if not item.Color then
+						Core.Role(iStroke, "Accent")
+					end
+
+					local iconImg = Instance.new("ImageLabel")
+					iconImg.Name = "ItemIcon"
+					iconImg.BackgroundTransparency = 1
+					iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
+					iconImg.Position = UDim2.fromScale(0.5, 0.5)
+					iconImg.Size = UDim2.fromOffset(22, 22)
+					iconImg.ScaleType = Enum.ScaleType.Fit
+					iconImg.ZIndex = Z.Content + 4
+					iconImg.Parent = iconBox
+					if item.IconColor then
+						iconImg.ImageColor3 = item.IconColor
+					else
+						iconImg.ImageColor3 = Color3.new(1, 1, 1)
+						iconImg:SetAttribute("DexUINoTheme", true)
+					end
+					if DexUI._ApplyIcon then
+						DexUI:_ApplyIcon(iconImg, item.Icon)
+					else
+						iconImg.Image = Core.ResolveIcon(item.Icon)
+					end
+					if item.Label then
+						chipIcons[item.Label] = iconImg
+					end
+				end
+
+				local textWrap = Instance.new("Frame")
+				textWrap.Name = "TextWrap"
+				textWrap.BackgroundTransparency = 1
+				textWrap.AnchorPoint = Vector2.new(0, 0.5)
+				textWrap.Position = UDim2.new(0, textLeftOffset, 0.5, 0)
+				textWrap.AutomaticSize = Enum.AutomaticSize.Y
+				textWrap.Size = UDim2.new(1, -textLeftOffset, 0, 0)
+				textWrap.ZIndex = Z.Content + 3
+				textWrap.Parent = chip
+				table.insert(rowTextWraps, textWrap)
+
+				local chipLay = Instance.new("UIListLayout")
+				chipLay.FillDirection = Enum.FillDirection.Vertical
+				chipLay.VerticalAlignment = Enum.VerticalAlignment.Center
+				chipLay.Padding = UDim.new(0, 2)
+				chipLay.SortOrder = Enum.SortOrder.LayoutOrder
+				chipLay.Parent = textWrap
+
+				local labelLabel = Instance.new("TextLabel")
+				labelLabel.LayoutOrder = 1
+				labelLabel.BackgroundTransparency = 1
+				labelLabel.FontFace = DexUI.Theme.Font
+				labelLabel.Text = tostring(item.Label or ""):gsub("^%l", string.upper)
+				labelLabel.TextColor3 = item.Color or DexUI.Theme.Glow or DexUI.Theme.Accent
+				if not item.Color then
+					Core.Role(labelLabel, "Glow")
+				end
+				labelLabel.TextSize = 11
+				labelLabel.TextXAlignment = Enum.TextXAlignment.Left
+				labelLabel.TextWrapped = true
+				labelLabel.AutomaticSize = Enum.AutomaticSize.Y
+				labelLabel.Size = UDim2.new(1, 0, 0, 13)
+				labelLabel.ZIndex = Z.Content + 3
+				labelLabel.Parent = textWrap
+
+				local valueLabel = Instance.new("TextLabel")
+				valueLabel.Name = "Value"
+				valueLabel.LayoutOrder = 2
+				valueLabel.BackgroundTransparency = 1
+				valueLabel.FontFace = DexUI.Theme.Font
+				valueLabel.Text = tostring(item.Value or "")
+				valueLabel.TextColor3 = DexUI.Theme.Text
+				Core.Role(valueLabel, "Text")
+				valueLabel.TextSize = 13
+				valueLabel.TextXAlignment = Enum.TextXAlignment.Left
+				valueLabel.TextWrapped = true
+				valueLabel.AutomaticSize = Enum.AutomaticSize.Y
+				valueLabel.Size = UDim2.new(1, 0, 0, 16)
+				valueLabel.ZIndex = Z.Content + 3
+				valueLabel.Parent = textWrap
+
+				textWrap:GetPropertyChangedSignal("AbsoluteSize"):Connect(RFn.sync)
+
+				if item.Label then
+					chipValues[item.Label] = valueLabel
+				end
+			end
+
+			Core.SafeDefer(RFn.sync)
+		end
 
 		function Fn.relayout()
-			local w = grid.AbsoluteSize.X / Core.GetUIScale()
+			local w = grid.AbsoluteSize.X / math.max(0.1, Core.GetUIScale())
 			if w <= 0 then
 				return
 			end
-			local cellW = math.floor((w - GRID_GAP * (columns - 1)) / columns)
-			gridLayout.CellSize = UDim2.fromOffset(math.max(40, cellW), CHIP_H)
+			local cellW = math.max(40, math.floor((w - GRID_GAP * (columns - 1)) / columns))
+			for _, c in ipairs(allChips) do
+				c.Size = UDim2.new(0, cellW, 1, 0)
+			end
+			for _, syncFn in ipairs(rowSyncFns) do
+				syncFn()
+			end
 		end
 		grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.relayout)
 		Core.SafeDefer(Fn.relayout)
-
-		for i, item in ipairs(items) do
-			local chip = Instance.new("Frame")
-			chip.Name = "Chip" .. i
-			chip.BackgroundColor3 = DexUI.Theme.Background
-			chip.BackgroundTransparency = 0.34
-			chip.BorderSizePixel = 0
-			chip.LayoutOrder = i
-			chip.ZIndex = Z.Content + 2
-			chip.Parent = grid
-			Core.Role(chip, "Background")
-			Core.Corner(chip, 9)
-			local chipStroke = Core.Stroke(chip, item.Color or DexUI.Theme.Accent, 1, 0.74)
-			if not item.Color then
-				Core.Role(chipStroke, "Accent")
-			end
-
-			local chipPad = Instance.new("UIPadding")
-			chipPad.PaddingTop = UDim.new(0, 6)
-			chipPad.PaddingBottom = UDim.new(0, 6)
-			chipPad.PaddingLeft = UDim.new(0, 9)
-			chipPad.PaddingRight = UDim.new(0, 9)
-			chipPad.Parent = chip
-
-			local hasIcon = item.Icon ~= nil and item.Icon ~= ""
-			local textLeftOffset = 0
-			if hasIcon then
-				textLeftOffset = 38
-				local iconBox = Instance.new("Frame")
-				iconBox.Name = "ItemIconTile"
-				iconBox.AnchorPoint = Vector2.new(0, 0.5)
-				iconBox.Position = UDim2.new(0, 0, 0.5, 0)
-				iconBox.Size = UDim2.fromOffset(30, 30)
-				iconBox.BackgroundColor3 = DexUI.Theme.Surface
-				iconBox.BackgroundTransparency = 0.2
-				iconBox.BorderSizePixel = 0
-				iconBox.ClipsDescendants = true
-				iconBox.ZIndex = Z.Content + 3
-				iconBox.Parent = chip
-				Core.Role(iconBox, "Surface")
-				Core.Corner(iconBox, 7)
-				local iStroke = Core.Stroke(iconBox, item.Color or DexUI.Theme.Accent, 1, 0.62)
-				if not item.Color then
-					Core.Role(iStroke, "Accent")
-				end
-
-				local iconImg = Instance.new("ImageLabel")
-				iconImg.Name = "ItemIcon"
-				iconImg.BackgroundTransparency = 1
-				iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
-				iconImg.Position = UDim2.fromScale(0.5, 0.5)
-				iconImg.Size = UDim2.fromOffset(22, 22)
-				iconImg.ScaleType = Enum.ScaleType.Fit
-				iconImg.ZIndex = Z.Content + 4
-				iconImg.Parent = iconBox
-				if item.IconColor then
-					iconImg.ImageColor3 = item.IconColor
-				else
-					iconImg.ImageColor3 = Color3.new(1, 1, 1)
-					iconImg:SetAttribute("DexUINoTheme", true)
-				end
-				if DexUI._ApplyIcon then
-					DexUI:_ApplyIcon(iconImg, item.Icon)
-				else
-					iconImg.Image = Core.ResolveIcon(item.Icon)
-				end
-				if item.Label then
-					chipIcons[item.Label] = iconImg
-				end
-			end
-
-			local textWrap = Instance.new("Frame")
-			textWrap.Name = "TextWrap"
-			textWrap.BackgroundTransparency = 1
-			textWrap.AnchorPoint = Vector2.new(0, 0.5)
-			textWrap.Position = UDim2.new(0, textLeftOffset, 0.5, 0)
-			textWrap.Size = UDim2.new(1, -textLeftOffset, 1, 0)
-			textWrap.ZIndex = Z.Content + 3
-			textWrap.Parent = chip
-
-			local chipLay = Instance.new("UIListLayout")
-			chipLay.FillDirection = Enum.FillDirection.Vertical
-			chipLay.VerticalAlignment = Enum.VerticalAlignment.Center
-			chipLay.Padding = UDim.new(0, 2)
-			chipLay.SortOrder = Enum.SortOrder.LayoutOrder
-			chipLay.Parent = textWrap
-
-			local labelLabel = Instance.new("TextLabel")
-			labelLabel.LayoutOrder = 1
-			labelLabel.BackgroundTransparency = 1
-			labelLabel.FontFace = DexUI.Theme.Font
-			labelLabel.Text = tostring(item.Label or ""):gsub("^%l", string.upper)
-			labelLabel.TextColor3 = item.Color or DexUI.Theme.Glow or DexUI.Theme.Accent
-			if not item.Color then
-				Core.Role(labelLabel, "Glow")
-			end
-			labelLabel.TextSize = 11
-			labelLabel.TextXAlignment = Enum.TextXAlignment.Left
-			labelLabel.TextTruncate = Enum.TextTruncate.AtEnd
-			labelLabel.AutomaticSize = Enum.AutomaticSize.Y
-			labelLabel.Size = UDim2.new(1, 0, 0, 13)
-			labelLabel.ZIndex = Z.Content + 3
-			labelLabel.Parent = textWrap
-
-			local valueLabel = Instance.new("TextLabel")
-			valueLabel.Name = "Value"
-			valueLabel.LayoutOrder = 2
-			valueLabel.BackgroundTransparency = 1
-			valueLabel.FontFace = DexUI.Theme.Font
-			valueLabel.Text = tostring(item.Value or "")
-			valueLabel.TextColor3 = DexUI.Theme.Text
-			Core.Role(valueLabel, "Text")
-			valueLabel.TextSize = 13
-			valueLabel.TextXAlignment = Enum.TextXAlignment.Left
-			valueLabel.TextTruncate = Enum.TextTruncate.AtEnd
-			valueLabel.AutomaticSize = Enum.AutomaticSize.Y
-			valueLabel.Size = UDim2.new(1, 0, 0, 16)
-			valueLabel.ZIndex = Z.Content + 3
-			valueLabel.Parent = textWrap
-
-			if item.Label then
-				chipValues[item.Label] = valueLabel
-			end
-		end
 	end
 
 	return {
@@ -12891,7 +12967,10 @@ function Tab:AddInfoGrid(opts)
 		SetValue = function(_, label, value, iconSpec)
 			local lbl = chipValues[label]
 			if lbl then
-				lbl.Text = tostring(value)
+				local str = tostring(value)
+				if lbl.Text ~= str then
+					lbl.Text = str
+				end
 			end
 			if iconSpec ~= nil and chipIcons[label] and DexUI._ApplyIcon then
 				DexUI:_ApplyIcon(chipIcons[label], iconSpec)
