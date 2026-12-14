@@ -13390,7 +13390,7 @@ function Tab:AddStockGrid(opts)
 
 		local bar = Instance.new("Frame")
 		bar.AnchorPoint = Vector2.new(0, 0.5)
-		bar.Position = UDim2.new(0, 6, 0.5, 0)
+		bar.Position = UDim2.new(0, 5, 0.5, 0)
 		bar.Size = UDim2.new(0, 3, 1, -18)
 		bar.BackgroundColor3 = rCol
 		bar.BackgroundTransparency = 0.1
@@ -13401,8 +13401,8 @@ function Tab:AddStockGrid(opts)
 
 		local ped = Instance.new("Frame")
 		ped.AnchorPoint = Vector2.new(0, 0.5)
-		ped.Position = UDim2.new(0, 14, 0.5, 0)
-		ped.Size = UDim2.fromOffset(44, 44)
+		ped.Position = UDim2.new(0, 12, 0.5, 0)
+		ped.Size = UDim2.fromOffset(40, 40)
 		ped.BackgroundColor3 = DexUI.Theme.Background:Lerp(rCol, 0.14)
 		ped.BackgroundTransparency = 0.12
 		ped.BorderSizePixel = 0
@@ -13420,7 +13420,7 @@ function Tab:AddStockGrid(opts)
 		img.BackgroundTransparency = 1
 		img.AnchorPoint = Vector2.new(0.5, 0.5)
 		img.Position = UDim2.fromScale(0.5, 0.5)
-		img.Size = UDim2.fromOffset(36, 36)
+		img.Size = UDim2.fromOffset(33, 33)
 		img.ScaleType = Enum.ScaleType.Fit
 		img.ImageColor3 = Color3.new(1, 1, 1)
 		img:SetAttribute("DexUINoTheme", true)
@@ -13436,8 +13436,8 @@ function Tab:AddStockGrid(opts)
 
 		local info = Instance.new("Frame")
 		info.BackgroundTransparency = 1
-		info.Position = UDim2.new(0, 66, 0, 8)
-		info.Size = UDim2.new(1, -74, 1, -16)
+		info.Position = UDim2.new(0, 58, 0, 7)
+		info.Size = UDim2.new(1, -65, 1, -14)
 		info.ZIndex = Z.Content + 4
 		info.Parent = slot
 
@@ -13446,7 +13446,7 @@ function Tab:AddStockGrid(opts)
 		nameLbl.Position = UDim2.new(0, 0, 0, 0)
 		nameLbl.Size = UDim2.new(1, 0, 0, 20)
 		nameLbl.FontFace = DexUI.Theme.Font
-		nameLbl.TextSize = 13
+		nameLbl.TextSize = 12.5
 		nameLbl.Text = tostring(item.Name or item.Label or "Fruit")
 		nameLbl.TextColor3 = DexUI.Theme.Text
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -13469,7 +13469,7 @@ function Tab:AddStockGrid(opts)
 			rPill.AnchorPoint = Vector2.new(0, 0.5)
 			rPill.Position = UDim2.new(0, 0, 0.5, 0)
 			rPill.AutomaticSize = Enum.AutomaticSize.X
-			rPill.Size = UDim2.fromOffset(0, 19)
+			rPill.Size = UDim2.fromOffset(0, 18)
 			rPill.BackgroundColor3 = rCol
 			rPill.BackgroundTransparency = 0.82
 			rPill.BorderSizePixel = 0
@@ -13479,8 +13479,8 @@ function Tab:AddStockGrid(opts)
 			Core.Stroke(rPill, rCol, 1, 0.48)
 
 			local rPad = Instance.new("UIPadding")
-			rPad.PaddingLeft = UDim.new(0, 7)
-			rPad.PaddingRight = UDim.new(0, 7)
+			rPad.PaddingLeft = UDim.new(0, 5)
+			rPad.PaddingRight = UDim.new(0, 5)
 			rPad.Parent = rPill
 
 			local rLbl = Instance.new("TextLabel")
@@ -13488,7 +13488,7 @@ function Tab:AddStockGrid(opts)
 			rLbl.AutomaticSize = Enum.AutomaticSize.X
 			rLbl.Size = UDim2.new(0, 0, 1, 0)
 			rLbl.FontFace = DexUI.Theme.Font
-			rLbl.TextSize = 10
+			rLbl.TextSize = 9.5
 			rLbl.Text = rarityText
 			rLbl.TextColor3 = brightCol
 			rLbl.ZIndex = Z.Content + 6
@@ -13497,15 +13497,15 @@ function Tab:AddStockGrid(opts)
 
 		local priceLbl = Instance.new("TextLabel")
 		priceLbl.BackgroundTransparency = 1
-		priceLbl.AnchorPoint = Vector2.new(1, 0.5)
-		priceLbl.Position = UDim2.new(1, 0, 0.5, 0)
-		priceLbl.Size = UDim2.new(1, rarityText ~= "" and -78 or 0, 1, 0)
+		priceLbl.AnchorPoint = Vector2.new(rarityText ~= "" and 1 or 0, 0.5)
+		priceLbl.Position = UDim2.new(rarityText ~= "" and 1 or 0, 0, 0.5, 0)
+		priceLbl.AutomaticSize = Enum.AutomaticSize.X
+		priceLbl.Size = UDim2.new(0, 0, 1, 0)
 		priceLbl.FontFace = DexUI.Theme.Font
-		priceLbl.TextSize = 12.5
+		priceLbl.TextSize = 11.5
 		priceLbl.Text = tostring(item.PriceText or item.Value or "")
 		priceLbl.TextColor3 = Color3.fromRGB(98, 228, 154)
 		priceLbl.TextXAlignment = rarityText ~= "" and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
-		priceLbl.TextTruncate = Enum.TextTruncate.AtEnd
 		priceLbl:SetAttribute("DexUINoTranslate", true)
 		priceLbl.ZIndex = Z.Content + 5
 		priceLbl.Parent = botRow
