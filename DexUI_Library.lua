@@ -4217,6 +4217,7 @@ do
 			end
 			if spec.Color then
 				imgObj.ImageColor3 = spec.Color
+				imgObj:SetAttribute("DexUINoTheme", true)
 			elseif spec.PreserveColor ~= false then
 				imgObj.ImageColor3 = Color3.new(1, 1, 1)
 				imgObj:SetAttribute("DexUINoTheme", true)
@@ -13115,6 +13116,478 @@ function Tab:AddInfoGrid(opts)
 		end,
 		SetItems = function(_, newItems)
 			Fn.rebuild(newItems)
+		end,
+		Destroy = function()
+			if relayoutConn then
+				relayoutConn:Disconnect()
+				relayoutConn = nil
+			end
+			card:Destroy()
+		end,
+	}
+end
+
+function Tab:AddStockGrid(opts)
+	local Fn = {}
+	opts = opts or {}
+	local title = opts.Title or "Devil Fruits Stock"
+	local subtitleText = tostring(opts.Subtitle or opts.Description or "")
+	local badgeText = tostring(opts.Badge or "")
+	local iconSpec = opts.Icon
+	local accentColor = typeof(opts.Color) == "Color3" and opts.Color or nil
+	local baseColumns = math.max(1, tonumber(opts.Columns) or 2)
+	local emptyText = tostring(opts.EmptyText or "No fruits currently on sale")
+	local currentItems = type(opts.Items) == "table" and opts.Items or {}
+
+	local card = Core.BaseCard(self._page, 84)
+	card.AutomaticSize = Enum.AutomaticSize.Y
+	card.ClipsDescendants = true
+	self._window:_RegisterSearchable(self, title, card)
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 12)
+	pad.PaddingBottom = UDim.new(0, 12)
+	pad.PaddingLeft = UDim.new(0, 14)
+	pad.PaddingRight = UDim.new(0, 14)
+	pad.Parent = card
+
+	local body = Instance.new("Frame")
+	body.Name = "StockBody"
+	body.BackgroundTransparency = 1
+	body.Size = UDim2.new(1, 0, 0, 0)
+	body.AutomaticSize = Enum.AutomaticSize.Y
+	body.ZIndex = Z.Content + 1
+	body.Parent = card
+
+	local bodyList = Instance.new("UIListLayout")
+	bodyList.FillDirection = Enum.FillDirection.Vertical
+	bodyList.Padding = UDim.new(0, 8)
+	bodyList.SortOrder = Enum.SortOrder.LayoutOrder
+	bodyList.Parent = body
+
+	local headerRow = Instance.new("Frame")
+	headerRow.Name = "HeaderRow"
+	headerRow.LayoutOrder = 1
+	headerRow.BackgroundTransparency = 1
+	headerRow.Size = UDim2.new(1, 0, 0, 26)
+	headerRow.ZIndex = Z.Content + 2
+	headerRow.Parent = body
+
+	local titleX = 0
+	if iconSpec ~= nil and iconSpec ~= "" and iconSpec ~= false then
+		local hTile = Instance.new("Frame")
+		hTile.Name = "HeaderIcon"
+		hTile.AnchorPoint = Vector2.new(0, 0.5)
+		hTile.Position = UDim2.new(0, 0, 0.5, 0)
+		hTile.Size = UDim2.fromOffset(26, 26)
+		hTile.BackgroundColor3 = accentColor or DexUI.Theme.Accent
+		hTile.BackgroundTransparency = 0.84
+		hTile.BorderSizePixel = 0
+		hTile.ZIndex = Z.Content + 3
+		hTile.Parent = headerRow
+		Core.Corner(hTile, 7)
+		local hStroke = Core.Stroke(hTile, accentColor or DexUI.Theme.Accent, 1, 0.52)
+		if not accentColor then
+			Core.Role(hTile, "Accent")
+			Core.Role(hStroke, "Accent")
+		end
+
+		local hImg = Instance.new("ImageLabel")
+		hImg.BackgroundTransparency = 1
+		hImg.AnchorPoint = Vector2.new(0.5, 0.5)
+		hImg.Position = UDim2.fromScale(0.5, 0.5)
+		hImg.Size = UDim2.fromOffset(15, 15)
+		hImg.ScaleType = Enum.ScaleType.Fit
+		hImg.ImageColor3 = Color3.new(1, 1, 1)
+		hImg.ZIndex = Z.Content + 4
+		hImg.Parent = hTile
+		if DexUI._ApplyIcon then
+			DexUI:_ApplyIcon(hImg, iconSpec)
+		else
+			hImg.Image = Core.ResolveIcon(iconSpec)
+		end
+		titleX = 34
+	end
+
+	local badgeBox = Instance.new("Frame")
+	badgeBox.Name = "StatusBadge"
+	badgeBox.AnchorPoint = Vector2.new(1, 0.5)
+	badgeBox.Position = UDim2.new(1, 0, 0.5, 0)
+	badgeBox.AutomaticSize = Enum.AutomaticSize.X
+	badgeBox.Size = UDim2.fromOffset(0, 22)
+	badgeBox.BackgroundColor3 = accentColor or DexUI.Theme.Accent
+	badgeBox.BackgroundTransparency = 0.84
+	badgeBox.BorderSizePixel = 0
+	badgeBox.Visible = badgeText ~= ""
+	badgeBox.ZIndex = Z.Content + 3
+	badgeBox.Parent = headerRow
+	Core.Corner(badgeBox, 999)
+	local bStroke = Core.Stroke(badgeBox, accentColor or DexUI.Theme.Accent, 1, 0.48)
+	if not accentColor then
+		Core.Role(badgeBox, "Accent")
+		Core.Role(bStroke, "Accent")
+	end
+
+	local bPad = Instance.new("UIPadding")
+	bPad.PaddingLeft = UDim.new(0, 9)
+	bPad.PaddingRight = UDim.new(0, 9)
+	bPad.Parent = badgeBox
+
+	local badgeLbl = Instance.new("TextLabel")
+	badgeLbl.BackgroundTransparency = 1
+	badgeLbl.AutomaticSize = Enum.AutomaticSize.X
+	badgeLbl.Size = UDim2.new(0, 0, 1, 0)
+	badgeLbl.FontFace = DexUI.Theme.Font
+	badgeLbl.TextSize = 11
+	badgeLbl.Text = badgeText
+	badgeLbl.TextColor3 = DexUI.Theme.Text
+	badgeLbl.ZIndex = Z.Content + 4
+	badgeLbl.Parent = badgeBox
+	Core.Role(badgeLbl, "Text")
+
+	local titleLbl = Instance.new("TextLabel")
+	titleLbl.Name = "Title"
+	titleLbl.BackgroundTransparency = 1
+	titleLbl.Position = UDim2.new(0, titleX, 0, 0)
+	titleLbl.Size = UDim2.new(1, -(titleX + 102), 1, 0)
+	titleLbl.FontFace = DexUI.Theme.Font
+	titleLbl.TextSize = 13
+	titleLbl.Text = title
+	titleLbl.TextColor3 = DexUI.Theme.Text
+	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	titleLbl.TextTruncate = Enum.TextTruncate.AtEnd
+	titleLbl.ZIndex = Z.Content + 3
+	titleLbl.Parent = headerRow
+	Core.Role(titleLbl, "Text")
+
+	local subtitleLbl = Instance.new("TextLabel")
+	subtitleLbl.Name = "Subtitle"
+	subtitleLbl.LayoutOrder = 2
+	subtitleLbl.BackgroundTransparency = 1
+	subtitleLbl.Size = UDim2.new(1, 0, 0, 0)
+	subtitleLbl.AutomaticSize = Enum.AutomaticSize.Y
+	subtitleLbl.FontFace = DexUI.Theme.FontRegular
+	subtitleLbl.TextSize = 11.5
+	subtitleLbl.Text = subtitleText
+	subtitleLbl.TextColor3 = DexUI.Theme.TextDim
+	subtitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	subtitleLbl.TextWrapped = true
+	subtitleLbl.Visible = subtitleText ~= ""
+	subtitleLbl.ZIndex = Z.Content + 2
+	subtitleLbl.Parent = body
+	Core.Role(subtitleLbl, "TextDim")
+
+	local gridHolder = Instance.new("Frame")
+	gridHolder.Name = "StockGridHolder"
+	gridHolder.LayoutOrder = 3
+	gridHolder.BackgroundTransparency = 1
+	gridHolder.Size = UDim2.new(1, 0, 0, 0)
+	gridHolder.AutomaticSize = Enum.AutomaticSize.Y
+	gridHolder.ZIndex = Z.Content + 2
+	gridHolder.Parent = body
+
+	local gridList = Instance.new("UIListLayout")
+	gridList.FillDirection = Enum.FillDirection.Vertical
+	gridList.Padding = UDim.new(0, 8)
+	gridList.SortOrder = Enum.SortOrder.LayoutOrder
+	gridList.Parent = gridHolder
+
+	local CARD_H = 66
+	local GAP = 8
+	local lastCols = 0
+
+	function Fn.getActiveCols()
+		local w = gridHolder.AbsoluteSize.X / math.max(0.25, Core.GetUIScale())
+		if w > 0 and w < 360 then
+			return 1
+		end
+		return baseColumns
+	end
+
+	function Fn.clearRows()
+		for _, ch in ipairs(gridHolder:GetChildren()) do
+			if not ch:IsA("UIListLayout") then
+				ch:Destroy()
+			end
+		end
+	end
+
+	function Fn.buildEmptyBanner(textVal, iconVal, colVal)
+		local banner = Instance.new("Frame")
+		banner.Name = "EmptyBanner"
+		banner.LayoutOrder = 1
+		banner.Size = UDim2.new(1, 0, 0, 44)
+		banner.BackgroundColor3 = DexUI.Theme.Background
+		banner.BackgroundTransparency = 0.25
+		banner.BorderSizePixel = 0
+		banner.ZIndex = Z.Content + 3
+		banner.Parent = gridHolder
+		Core.Role(banner, "Background")
+		Core.Corner(banner, 9)
+		Core.Stroke(banner, colVal or DexUI.Theme.Accent, 1, 0.72)
+
+		local bIcon = Instance.new("ImageLabel")
+		bIcon.BackgroundTransparency = 1
+		bIcon.AnchorPoint = Vector2.new(0, 0.5)
+		bIcon.Position = UDim2.new(0, 12, 0.5, 0)
+		bIcon.Size = UDim2.fromOffset(18, 18)
+		bIcon.ScaleType = Enum.ScaleType.Fit
+		bIcon.ImageColor3 = DexUI.Theme.TextDim
+		bIcon.ZIndex = Z.Content + 4
+		bIcon.Parent = banner
+		Core.Role(bIcon, "TextDim")
+		if iconVal then
+			if DexUI._ApplyIcon then
+				DexUI:_ApplyIcon(bIcon, iconVal)
+			else
+				bIcon.Image = Core.ResolveIcon(iconVal)
+			end
+		end
+
+		local bLbl = Instance.new("TextLabel")
+		bLbl.BackgroundTransparency = 1
+		bLbl.Position = UDim2.new(0, iconVal and 38 or 14, 0, 0)
+		bLbl.Size = UDim2.new(1, iconVal and -50 or -28, 1, 0)
+		bLbl.FontFace = DexUI.Theme.FontRegular
+		bLbl.TextSize = 12
+		bLbl.Text = tostring(textVal or emptyText)
+		bLbl.TextColor3 = DexUI.Theme.TextDim
+		bLbl.TextXAlignment = Enum.TextXAlignment.Left
+		bLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		bLbl.ZIndex = Z.Content + 4
+		bLbl.Parent = banner
+		Core.Role(bLbl, "TextDim")
+	end
+
+	function Fn.buildCard(row, item, colIdx, activeCols)
+		local rCol = (typeof(item.Color) == "Color3" and item.Color)
+			or (typeof(item.Accent) == "Color3" and item.Accent)
+			or DexUI.Theme.Accent
+		local brightCol = rCol:Lerp(Color3.new(1, 1, 1), 0.32)
+
+		local slot = Instance.new("Frame")
+		slot.Name = "StockCard"
+		slot.Size = UDim2.new(1 / activeCols, -(GAP * (activeCols - 1)) / activeCols, 0, CARD_H)
+		slot.Position = UDim2.new((colIdx - 1) / activeCols, ((colIdx - 1) * GAP) / activeCols, 0, 0)
+		slot.BackgroundColor3 = DexUI.Theme.Surface:Lerp(rCol, 0.16)
+		slot.BackgroundTransparency = 0.18
+		slot.BorderSizePixel = 0
+		slot.ClipsDescendants = true
+		slot.ZIndex = Z.Content + 3
+		slot.Parent = row
+		Core.Corner(slot, 10)
+		local sStroke = Core.Stroke(slot, rCol, 1, 0.56)
+
+		local sGrad = Instance.new("UIGradient")
+		sGrad.Rotation = 18
+		sGrad.Color = ColorSequence.new(rCol:Lerp(Color3.new(1, 1, 1), 0.22), DexUI.Theme.Background)
+		sGrad.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.72),
+			NumberSequenceKeypoint.new(0.45, 0.9),
+			NumberSequenceKeypoint.new(1, 0.94),
+		})
+		sGrad.Parent = slot
+
+		local bar = Instance.new("Frame")
+		bar.AnchorPoint = Vector2.new(0, 0.5)
+		bar.Position = UDim2.new(0, 6, 0.5, 0)
+		bar.Size = UDim2.new(0, 3, 1, -18)
+		bar.BackgroundColor3 = rCol
+		bar.BackgroundTransparency = 0.1
+		bar.BorderSizePixel = 0
+		bar.ZIndex = Z.Content + 4
+		bar.Parent = slot
+		Core.Corner(bar, 999)
+
+		local ped = Instance.new("Frame")
+		ped.AnchorPoint = Vector2.new(0, 0.5)
+		ped.Position = UDim2.new(0, 14, 0.5, 0)
+		ped.Size = UDim2.fromOffset(44, 44)
+		ped.BackgroundColor3 = DexUI.Theme.Background:Lerp(rCol, 0.14)
+		ped.BackgroundTransparency = 0.12
+		ped.BorderSizePixel = 0
+		ped.ClipsDescendants = true
+		ped.ZIndex = Z.Content + 4
+		ped.Parent = slot
+		Core.Corner(ped, 9)
+		Core.Stroke(ped, rCol, 1, 0.42)
+
+		local pedScale = Instance.new("UIScale")
+		pedScale.Scale = 1
+		pedScale.Parent = ped
+
+		local img = Instance.new("ImageLabel")
+		img.BackgroundTransparency = 1
+		img.AnchorPoint = Vector2.new(0.5, 0.5)
+		img.Position = UDim2.fromScale(0.5, 0.5)
+		img.Size = UDim2.fromOffset(36, 36)
+		img.ScaleType = Enum.ScaleType.Fit
+		img.ImageColor3 = Color3.new(1, 1, 1)
+		img:SetAttribute("DexUINoTheme", true)
+		img.ZIndex = Z.Content + 5
+		img.Parent = ped
+		if item.Icon then
+			if DexUI._ApplyIcon then
+				DexUI:_ApplyIcon(img, item.Icon)
+			else
+				img.Image = Core.ResolveIcon(item.Icon)
+			end
+		end
+
+		local info = Instance.new("Frame")
+		info.BackgroundTransparency = 1
+		info.Position = UDim2.new(0, 66, 0, 8)
+		info.Size = UDim2.new(1, -74, 1, -16)
+		info.ZIndex = Z.Content + 4
+		info.Parent = slot
+
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.BackgroundTransparency = 1
+		nameLbl.Position = UDim2.new(0, 0, 0, 0)
+		nameLbl.Size = UDim2.new(1, 0, 0, 20)
+		nameLbl.FontFace = DexUI.Theme.Font
+		nameLbl.TextSize = 13
+		nameLbl.Text = tostring(item.Name or item.Label or "Fruit")
+		nameLbl.TextColor3 = DexUI.Theme.Text
+		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		nameLbl:SetAttribute("DexUINoTranslate", true)
+		nameLbl.ZIndex = Z.Content + 5
+		nameLbl.Parent = info
+		Core.Role(nameLbl, "Text")
+
+		local botRow = Instance.new("Frame")
+		botRow.BackgroundTransparency = 1
+		botRow.Position = UDim2.new(0, 0, 1, -22)
+		botRow.Size = UDim2.new(1, 0, 0, 22)
+		botRow.ZIndex = Z.Content + 5
+		botRow.Parent = info
+
+		local rarityText = tostring(item.RarityName or "")
+		if rarityText ~= "" then
+			local rPill = Instance.new("Frame")
+			rPill.AnchorPoint = Vector2.new(0, 0.5)
+			rPill.Position = UDim2.new(0, 0, 0.5, 0)
+			rPill.AutomaticSize = Enum.AutomaticSize.X
+			rPill.Size = UDim2.fromOffset(0, 19)
+			rPill.BackgroundColor3 = rCol
+			rPill.BackgroundTransparency = 0.82
+			rPill.BorderSizePixel = 0
+			rPill.ZIndex = Z.Content + 5
+			rPill.Parent = botRow
+			Core.Corner(rPill, 6)
+			Core.Stroke(rPill, rCol, 1, 0.48)
+
+			local rPad = Instance.new("UIPadding")
+			rPad.PaddingLeft = UDim.new(0, 7)
+			rPad.PaddingRight = UDim.new(0, 7)
+			rPad.Parent = rPill
+
+			local rLbl = Instance.new("TextLabel")
+			rLbl.BackgroundTransparency = 1
+			rLbl.AutomaticSize = Enum.AutomaticSize.X
+			rLbl.Size = UDim2.new(0, 0, 1, 0)
+			rLbl.FontFace = DexUI.Theme.Font
+			rLbl.TextSize = 10
+			rLbl.Text = rarityText
+			rLbl.TextColor3 = brightCol
+			rLbl.ZIndex = Z.Content + 6
+			rLbl.Parent = rPill
+		end
+
+		local priceLbl = Instance.new("TextLabel")
+		priceLbl.BackgroundTransparency = 1
+		priceLbl.AnchorPoint = Vector2.new(1, 0.5)
+		priceLbl.Position = UDim2.new(1, 0, 0.5, 0)
+		priceLbl.Size = UDim2.new(1, rarityText ~= "" and -78 or 0, 1, 0)
+		priceLbl.FontFace = DexUI.Theme.Font
+		priceLbl.TextSize = 12.5
+		priceLbl.Text = tostring(item.PriceText or item.Value or "")
+		priceLbl.TextColor3 = Color3.fromRGB(98, 228, 154)
+		priceLbl.TextXAlignment = rarityText ~= "" and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
+		priceLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		priceLbl:SetAttribute("DexUINoTranslate", true)
+		priceLbl.ZIndex = Z.Content + 5
+		priceLbl.Parent = botRow
+
+		slot.MouseEnter:Connect(function()
+			Core.Tween(sStroke, { Transparency = 0.16 }, 0.14)
+			Core.Tween(slot, { BackgroundTransparency = 0.08 }, 0.14)
+			Core.Tween(pedScale, { Scale = 1.07 }, 0.16)
+		end)
+		slot.MouseLeave:Connect(function()
+			Core.Tween(sStroke, { Transparency = 0.56 }, 0.18)
+			Core.Tween(slot, { BackgroundTransparency = 0.18 }, 0.18)
+			Core.Tween(pedScale, { Scale = 1 }, 0.18)
+		end)
+	end
+
+	function Fn.rebuild(list)
+		currentItems = type(list) == "table" and list or {}
+		Fn.clearRows()
+		local activeCols = Fn.getActiveCols()
+		lastCols = activeCols
+
+		if #currentItems == 0 then
+			Fn.buildEmptyBanner(emptyText, iconSpec, accentColor)
+			return
+		end
+		if #currentItems == 1 and (currentItems[1].StatusOnly or currentItems[1].IsEmpty) then
+			local single = currentItems[1]
+			Fn.buildEmptyBanner(single.Value or single.PriceText or single.Name or single.Label or emptyText, single.Icon or iconSpec, single.Color or accentColor)
+			return
+		end
+
+		local totalRows = math.ceil(#currentItems / activeCols)
+		for r = 1, totalRows do
+			local rowFrame = Instance.new("Frame")
+			rowFrame.Name = "StockRow" .. tostring(r)
+			rowFrame.LayoutOrder = r
+			rowFrame.BackgroundTransparency = 1
+			rowFrame.Size = UDim2.new(1, 0, 0, CARD_H)
+			rowFrame.ZIndex = Z.Content + 2
+			rowFrame.Parent = gridHolder
+
+			for c = 1, activeCols do
+				local itemIdx = (r - 1) * activeCols + c
+				local item = currentItems[itemIdx]
+				if item then
+					Fn.buildCard(rowFrame, item, c, activeCols)
+				end
+			end
+		end
+	end
+
+	function Fn.setHeaderMeta(newBadge, newSubtitle)
+		if newBadge ~= nil then
+			local bStr = tostring(newBadge)
+			badgeLbl.Text = bStr
+			badgeBox.Visible = bStr ~= ""
+		end
+		if newSubtitle ~= nil then
+			local sStr = tostring(newSubtitle)
+			subtitleLbl.Text = sStr
+			subtitleLbl.Visible = sStr ~= ""
+		end
+	end
+
+	local relayoutConn = gridHolder:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		local nextCols = Fn.getActiveCols()
+		if nextCols ~= lastCols then
+			Fn.rebuild(currentItems)
+		end
+	end)
+
+	Fn.rebuild(currentItems)
+
+	return {
+		Instance = card,
+		SetItems = function(_, newItems, newBadge, newSubtitle)
+			Fn.setHeaderMeta(newBadge, newSubtitle)
+			Fn.rebuild(newItems)
+		end,
+		SetStatus = function(_, newBadge, newSubtitle)
+			Fn.setHeaderMeta(newBadge, newSubtitle)
 		end,
 		Destroy = function()
 			if relayoutConn then
