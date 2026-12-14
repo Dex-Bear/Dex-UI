@@ -18586,6 +18586,9 @@ function DexUI:SaveSettings(settingName, settingKey, settingValue)
 		Core.EnsureFolderPath(bound.Folder)
 	end
 	local ok, encoded = pcall(function()
+		if next(bound.Data) == nil then
+			return "{}"
+		end
 		return HttpService:JSONEncode(bound.Data)
 	end)
 	if not ok or type(encoded) ~= "string" then
