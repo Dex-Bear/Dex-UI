@@ -4191,23 +4191,26 @@ do
 		end
 		imgObj.ImageRectOffset = Vector2.zero
 		imgObj.ImageRectSize = Vector2.zero
+		imgObj.ResampleMode = Enum.ResamplerMode.Default
 		if type(spec) == "table" then
 			local imgSrc = spec.Image or spec.Asset or spec.Url or spec[1]
-			if spec.RectOffset then
-				if typeof(spec.RectOffset) == "Vector2" then
-					imgObj.ImageRectOffset = spec.RectOffset
-				elseif type(spec.RectOffset) == "table" then
-					imgObj.ImageRectOffset = Vector2.new(tonumber(spec.RectOffset[1]) or 0, tonumber(spec.RectOffset[2]) or 0)
+			local offSpec = spec.RectOffset or spec.ImageRectOffset
+			local szSpec = spec.RectSize or spec.ImageRectSize
+			if offSpec then
+				if typeof(offSpec) == "Vector2" then
+					imgObj.ImageRectOffset = offSpec
+				elseif type(offSpec) == "table" then
+					imgObj.ImageRectOffset = Vector2.new(tonumber(offSpec[1] or offSpec.X) or 0, tonumber(offSpec[2] or offSpec.Y) or 0)
 				end
 			end
-			if spec.RectSize then
-				if typeof(spec.RectSize) == "Vector2" then
-					imgObj.ImageRectSize = spec.RectSize
-				elseif type(spec.RectSize) == "table" then
-					imgObj.ImageRectSize = Vector2.new(tonumber(spec.RectSize[1]) or 0, tonumber(spec.RectSize[2]) or 0)
+			if szSpec then
+				if typeof(szSpec) == "Vector2" then
+					imgObj.ImageRectSize = szSpec
+				elseif type(szSpec) == "table" then
+					imgObj.ImageRectSize = Vector2.new(tonumber(szSpec[1] or szSpec.X) or 0, tonumber(szSpec[2] or szSpec.Y) or 0)
 				end
 			end
-			if spec.Pixelated == true or (imgObj.ImageRectSize.X > 0 and imgObj.ImageRectSize.X <= 128) then
+			if spec.Pixelated == true or (spec.Pixelated ~= false and imgObj.ImageRectSize.X > 0 and imgObj.ImageRectSize.X <= 64) then
 				pcall(function()
 					imgObj.ResampleMode = Enum.ResamplerMode.Pixelated
 				end)
@@ -4257,9 +4260,7 @@ do
 			return DexUI:_ApplyIcon(imgObj, source, fallbackIcon)
 		end
 		if source == nil or source == "" then
-			if fallbackIcon then
-				imgObj.Image = Core.ResolveIcon(fallbackIcon)
-			end
+			imgObj.Image = fallbackIcon and Core.ResolveIcon(fallbackIcon) or ""
 			return
 		end
 		local src = tostring(source)
@@ -10461,12 +10462,40 @@ function Core.RegisterFlag(opts, api, kind)
 	if api and api.SetValue == nil and type(api.Set) == "function" then
 		api.SetValue = api.Set
 	end
+	local settingKey = opts.SettingKey or opts.Flag
 	if opts.Flag then
 		DexUI.Flags[opts.Flag] = api
 		DexUI.Options[opts.Flag] = api
 		api.Flag = opts.Flag
+		api.SettingKey = settingKey
 		api.Kind = kind
 		api.Label = opts.Text or opts.Title or opts.Label or opts.Flag
+	end
+	local bound = DexUI._BoundSettings
+	if bound and settingKey and not (bound.Ignore and bound.Ignore[settingKey]) and type(bound.Data) == "table" then
+		local savedVal = bound.Data[settingKey]
+		if savedVal ~= nil and not opts.SkipSavedLoad and type(api.Set) == "function" then
+			pcall(api.Set, api, Core.Deserialize(savedVal), true)
+		elseif savedVal == nil and api.Value ~= nil then
+			bound.Data[settingKey] = Core.Serialize(api.Value)
+		end
+		if type(api.OnChanged) == "function" and opts.AutoSave ~= false then
+			local saveSeq = 0
+			api:OnChanged(function(newVal)
+				if kind == "Slider" then
+					saveSeq += 1
+					local seq = saveSeq
+					bound.Data[settingKey] = Core.Serialize(newVal)
+					Core.SafeDelay(0.18, function()
+						if seq == saveSeq then
+							DexUI:SaveSettings(settingKey, newVal)
+						end
+					end)
+				else
+					DexUI:SaveSettings(settingKey, newVal)
+				end
+			end)
+		end
 	end
 	Core.AttachLockApi(api, opts)
 	return api
@@ -12760,39 +12789,161 @@ function Tab:AddInfoGrid(opts)
 
 	local chipValues = {}
 	local chipIcons = {}
+	local chipEntries = {}
+	local currentItems = items
+	local Fn = {}
 
-	if rows > 0 then
-		local Fn = {}
-		local grid = Instance.new("Frame")
-		grid.Name = "Grid"
-		grid.LayoutOrder = 3
-		grid.BackgroundTransparency = 1
-		grid.AutomaticSize = Enum.AutomaticSize.Y
-		grid.Size = UDim2.new(1, 0, 0, gridH)
-		grid.ZIndex = Z.Content + 1
-		grid.Parent = body
+	local grid = Instance.new("Frame")
+	grid.Name = "Grid"
+	grid.LayoutOrder = 3
+	grid.BackgroundTransparency = 1
+	grid.AutomaticSize = Enum.AutomaticSize.Y
+	grid.Size = UDim2.new(1, 0, 0, gridH)
+	grid.Visible = rows > 0
+	grid.ZIndex = Z.Content + 1
+	grid.Parent = body
 
-		local gridPad = Instance.new("UIPadding")
-		gridPad.PaddingTop = UDim.new(0, 6)
-		gridPad.Parent = grid
+	local gridPad = Instance.new("UIPadding")
+	gridPad.PaddingTop = UDim.new(0, 6)
+	gridPad.Parent = grid
 
-		local gridList = Instance.new("UIListLayout")
-		gridList.FillDirection = Enum.FillDirection.Vertical
-		gridList.Padding = UDim.new(0, GRID_GAP)
-		gridList.SortOrder = Enum.SortOrder.LayoutOrder
-		gridList.Parent = grid
+	local gridList = Instance.new("UIListLayout")
+	gridList.FillDirection = Enum.FillDirection.Vertical
+	gridList.Padding = UDim.new(0, GRID_GAP)
+	gridList.SortOrder = Enum.SortOrder.LayoutOrder
+	gridList.Parent = grid
 
-		local allChips = {}
-		local rowFrames = {}
-		local rowSyncFns = {}
+	local allChips = {}
+	local rowSyncFns = {}
+	local relayoutConn
 
-		for r = 1, rows do
+	function Fn.ensureEntryIcon(entry, itemColor, iconColor)
+		if entry.IconBox then
+			return entry.IconBox, entry.IconImg, entry.IconStroke
+		end
+		local iconBox = Instance.new("Frame")
+		iconBox.Name = "ItemIconTile"
+		iconBox.AnchorPoint = Vector2.new(0, 0.5)
+		iconBox.Position = UDim2.new(0, 0, 0.5, 0)
+		iconBox.Size = UDim2.fromOffset(30, 30)
+		iconBox.BackgroundColor3 = DexUI.Theme.Surface
+		iconBox.BackgroundTransparency = 0.2
+		iconBox.BorderSizePixel = 0
+		iconBox.ClipsDescendants = true
+		iconBox.ZIndex = Z.Content + 3
+		iconBox.Parent = entry.Chip
+		Core.Role(iconBox, "Surface")
+		Core.Corner(iconBox, 7)
+		local iStroke = Core.Stroke(iconBox, itemColor or DexUI.Theme.Accent, 1, 0.62)
+		if not itemColor then
+			Core.Role(iStroke, "Accent")
+		end
+
+		local iconImg = Instance.new("ImageLabel")
+		iconImg.Name = "ItemIcon"
+		iconImg.BackgroundTransparency = 1
+		iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
+		iconImg.Position = UDim2.fromScale(0.5, 0.5)
+		iconImg.Size = UDim2.fromOffset(22, 22)
+		iconImg.ScaleType = Enum.ScaleType.Fit
+		iconImg.ZIndex = Z.Content + 4
+		iconImg.Parent = iconBox
+		if iconColor then
+			iconImg.ImageColor3 = iconColor
+		else
+			iconImg.ImageColor3 = Color3.new(1, 1, 1)
+			iconImg:SetAttribute("DexUINoTheme", true)
+		end
+
+		entry.IconBox = iconBox
+		entry.IconImg = iconImg
+		entry.IconStroke = iStroke
+		if entry.Key then
+			chipIcons[entry.Key] = iconImg
+		end
+		return iconBox, iconImg, iStroke
+	end
+
+	function Fn.setEntryIcon(entry, iconSpec, itemColor, iconColor)
+		if not entry then
+			return
+		end
+		local hasValid = iconSpec ~= nil and iconSpec ~= "" and iconSpec ~= false
+		if hasValid then
+			local iconBox, iconImg = Fn.ensureEntryIcon(entry, itemColor, iconColor)
+			iconBox.Visible = true
+			entry.TextWrap.Position = UDim2.new(0, 38, 0.5, 0)
+			entry.TextWrap.Size = UDim2.new(1, -38, 0, 0)
+			if DexUI._ApplyIcon then
+				DexUI:_ApplyIcon(iconImg, iconSpec)
+			else
+				iconImg.Image = Core.ResolveIcon(iconSpec)
+			end
+		else
+			if entry.IconBox then
+				entry.IconBox.Visible = false
+			end
+			if entry.IconImg then
+				entry.IconImg.Image = ""
+			end
+			entry.TextWrap.Position = UDim2.new(0, 0, 0.5, 0)
+			entry.TextWrap.Size = UDim2.new(1, 0, 0, 0)
+		end
+		if entry.RowSync then
+			Core.SafeDefer(entry.RowSync)
+		end
+	end
+
+	function Fn.relayout()
+		if not grid.Parent then
+			return
+		end
+		local w = grid.AbsoluteSize.X / math.max(0.1, Core.GetUIScale())
+		if w <= 0 then
+			return
+		end
+		local cellW = math.max(40, math.floor((w - GRID_GAP * (columns - 1)) / columns))
+		for _, c in ipairs(allChips) do
+			c.Size = UDim2.new(0, cellW, 1, 0)
+		end
+		for _, syncFn in ipairs(rowSyncFns) do
+			syncFn()
+		end
+	end
+
+	function Fn.rebuild(list)
+		currentItems = type(list) == "table" and list or {}
+		for _, child in ipairs(grid:GetChildren()) do
+			if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
+				child:Destroy()
+			end
+		end
+		chipValues = {}
+		chipIcons = {}
+		chipEntries = {}
+		allChips = {}
+		rowSyncFns = {}
+
+		local anyIcon = false
+		for _, it in ipairs(currentItems) do
+			if it and it.Icon ~= nil and it.Icon ~= "" and it.Icon ~= false then
+				anyIcon = true
+				break
+			end
+		end
+		local chipH = (anyIcon and 50 or 44) + delta * 3
+		local nRows = math.ceil(#currentItems / columns)
+		local gH = nRows > 0 and (nRows * chipH + (nRows - 1) * GRID_GAP) or 0
+		grid.Visible = nRows > 0
+		grid.Size = UDim2.new(1, 0, 0, gH)
+
+		for r = 1, nRows do
 			local rowFrame = Instance.new("Frame")
 			rowFrame.Name = "Row" .. r
 			rowFrame.LayoutOrder = r
 			rowFrame.BackgroundTransparency = 1
 			rowFrame.BorderSizePixel = 0
-			rowFrame.Size = UDim2.new(1, 0, 0, CHIP_H)
+			rowFrame.Size = UDim2.new(1, 0, 0, chipH)
 			rowFrame.ZIndex = Z.Content + 1
 			rowFrame.Parent = grid
 
@@ -12802,9 +12953,8 @@ function Tab:AddInfoGrid(opts)
 			rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 			rowLayout.Parent = rowFrame
 
-			rowFrames[r] = rowFrame
 			local rowTextWraps = {}
-			local lastRowH = CHIP_H
+			local lastRowH = chipH
 
 			local RFn = {}
 			function RFn.sync()
@@ -12812,7 +12962,7 @@ function Tab:AddInfoGrid(opts)
 					return
 				end
 				local s = math.max(0.1, Core.GetUIScale())
-				local maxH = CHIP_H
+				local maxH = chipH
 				for _, tw in ipairs(rowTextWraps) do
 					local h = math.ceil(tw.AbsoluteSize.Y / s) + 14
 					if h > maxH then
@@ -12827,9 +12977,9 @@ function Tab:AddInfoGrid(opts)
 			rowSyncFns[r] = RFn.sync
 
 			local startIdx = (r - 1) * columns + 1
-			local endIdx = math.min(#items, r * columns)
+			local endIdx = math.min(#currentItems, r * columns)
 			for i = startIdx, endIdx do
-				local item = items[i]
+				local item = currentItems[i]
 				local chip = Instance.new("Frame")
 				chip.Name = "Chip" .. i
 				chip.BackgroundColor3 = DexUI.Theme.Background
@@ -12854,60 +13004,13 @@ function Tab:AddInfoGrid(opts)
 				chipPad.PaddingRight = UDim.new(0, 9)
 				chipPad.Parent = chip
 
-				local hasIcon = item.Icon ~= nil and item.Icon ~= ""
-				local textLeftOffset = 0
-				if hasIcon then
-					textLeftOffset = 38
-					local iconBox = Instance.new("Frame")
-					iconBox.Name = "ItemIconTile"
-					iconBox.AnchorPoint = Vector2.new(0, 0.5)
-					iconBox.Position = UDim2.new(0, 0, 0.5, 0)
-					iconBox.Size = UDim2.fromOffset(30, 30)
-					iconBox.BackgroundColor3 = DexUI.Theme.Surface
-					iconBox.BackgroundTransparency = 0.2
-					iconBox.BorderSizePixel = 0
-					iconBox.ClipsDescendants = true
-					iconBox.ZIndex = Z.Content + 3
-					iconBox.Parent = chip
-					Core.Role(iconBox, "Surface")
-					Core.Corner(iconBox, 7)
-					local iStroke = Core.Stroke(iconBox, item.Color or DexUI.Theme.Accent, 1, 0.62)
-					if not item.Color then
-						Core.Role(iStroke, "Accent")
-					end
-
-					local iconImg = Instance.new("ImageLabel")
-					iconImg.Name = "ItemIcon"
-					iconImg.BackgroundTransparency = 1
-					iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
-					iconImg.Position = UDim2.fromScale(0.5, 0.5)
-					iconImg.Size = UDim2.fromOffset(22, 22)
-					iconImg.ScaleType = Enum.ScaleType.Fit
-					iconImg.ZIndex = Z.Content + 4
-					iconImg.Parent = iconBox
-					if item.IconColor then
-						iconImg.ImageColor3 = item.IconColor
-					else
-						iconImg.ImageColor3 = Color3.new(1, 1, 1)
-						iconImg:SetAttribute("DexUINoTheme", true)
-					end
-					if DexUI._ApplyIcon then
-						DexUI:_ApplyIcon(iconImg, item.Icon)
-					else
-						iconImg.Image = Core.ResolveIcon(item.Icon)
-					end
-					if item.Label then
-						chipIcons[item.Label] = iconImg
-					end
-				end
-
 				local textWrap = Instance.new("Frame")
 				textWrap.Name = "TextWrap"
 				textWrap.BackgroundTransparency = 1
 				textWrap.AnchorPoint = Vector2.new(0, 0.5)
-				textWrap.Position = UDim2.new(0, textLeftOffset, 0.5, 0)
+				textWrap.Position = UDim2.new(0, 0, 0.5, 0)
 				textWrap.AutomaticSize = Enum.AutomaticSize.Y
-				textWrap.Size = UDim2.new(1, -textLeftOffset, 0, 0)
+				textWrap.Size = UDim2.new(1, 0, 0, 0)
 				textWrap.ZIndex = Z.Content + 3
 				textWrap.Parent = chip
 				table.insert(rowTextWraps, textWrap)
@@ -12942,8 +13045,10 @@ function Tab:AddInfoGrid(opts)
 				valueLabel.BackgroundTransparency = 1
 				valueLabel.FontFace = DexUI.Theme.Font
 				valueLabel.Text = tostring(item.Value or "")
-				valueLabel.TextColor3 = DexUI.Theme.Text
-				Core.Role(valueLabel, "Text")
+				valueLabel.TextColor3 = item.ValueColor or DexUI.Theme.Text
+				if not item.ValueColor then
+					Core.Role(valueLabel, "Text")
+				end
 				valueLabel.TextSize = 13
 				valueLabel.TextXAlignment = Enum.TextXAlignment.Left
 				valueLabel.TextWrapped = true
@@ -12952,51 +13057,70 @@ function Tab:AddInfoGrid(opts)
 				valueLabel.ZIndex = Z.Content + 3
 				valueLabel.Parent = textWrap
 
-				textWrap:GetPropertyChangedSignal("AbsoluteSize"):Connect(RFn.sync)
-
+				local entry = {
+					Key = item.Label,
+					Chip = chip,
+					Stroke = chipStroke,
+					TextWrap = textWrap,
+					LabelLbl = labelLabel,
+					ValueLbl = valueLabel,
+					RowSync = RFn.sync,
+				}
 				if item.Label then
 					chipValues[item.Label] = valueLabel
+					chipEntries[item.Label] = entry
 				end
+				Fn.setEntryIcon(entry, item.Icon, item.Color, item.IconColor)
+
+				textWrap:GetPropertyChangedSignal("AbsoluteSize"):Connect(RFn.sync)
 			end
 
 			Core.SafeDefer(RFn.sync)
 		end
 
-		function Fn.relayout()
-			local w = grid.AbsoluteSize.X / math.max(0.1, Core.GetUIScale())
-			if w <= 0 then
-				return
-			end
-			local cellW = math.max(40, math.floor((w - GRID_GAP * (columns - 1)) / columns))
-			for _, c in ipairs(allChips) do
-				c.Size = UDim2.new(0, cellW, 1, 0)
-			end
-			for _, syncFn in ipairs(rowSyncFns) do
-				syncFn()
-			end
-		end
-		grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.relayout)
 		Core.SafeDefer(Fn.relayout)
 	end
 
+	relayoutConn = grid:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.relayout)
+	Fn.rebuild(items)
+
 	return {
 		Instance = card,
-		SetValue = function(_, label, value, iconSpec)
+		SetValue = function(_, label, value, iconSpec, accentColor)
 			local lbl = chipValues[label]
-			if lbl then
+			if lbl and value ~= nil then
 				local str = tostring(value)
 				if lbl.Text ~= str then
 					lbl.Text = str
 				end
 			end
-			if iconSpec ~= nil and chipIcons[label] and DexUI._ApplyIcon then
+			local entry = chipEntries[label]
+			if entry then
+				if accentColor then
+					entry.LabelLbl.TextColor3 = accentColor
+					entry.Stroke.Color = accentColor
+					if entry.IconStroke then
+						entry.IconStroke.Color = accentColor
+					end
+				end
+				if iconSpec ~= nil then
+					Fn.setEntryIcon(entry, iconSpec, accentColor, nil)
+				end
+			elseif iconSpec ~= nil and iconSpec ~= "" and iconSpec ~= false and chipIcons[label] and DexUI._ApplyIcon then
 				DexUI:_ApplyIcon(chipIcons[label], iconSpec)
 			end
 		end,
-		SetItem = function(self, label, value, iconSpec)
-			self:SetValue(label, value, iconSpec)
+		SetItem = function(self, label, value, iconSpec, accentColor)
+			self:SetValue(label, value, iconSpec, accentColor)
+		end,
+		SetItems = function(_, newItems)
+			Fn.rebuild(newItems)
 		end,
 		Destroy = function()
+			if relayoutConn then
+				relayoutConn:Disconnect()
+				relayoutConn = nil
+			end
 			card:Destroy()
 		end,
 	}
@@ -18392,6 +18516,117 @@ function DexUI:RestoreSnapshot(snapshot, silent)
 	return DexUI:SetConfig(snapshot.Data, silent)
 end
 
+function Core.EnsureFolderPath(folderPath)
+	if not (fn_isfolder and fn_makefolder) then
+		return false
+	end
+	local clean = tostring(folderPath or ""):gsub("\\", "/"):gsub("/+$", "")
+	if clean == "" then
+		return true
+	end
+	return pcall(function()
+		local acc = ""
+		for seg in clean:gmatch("[^/]+") do
+			acc = acc == "" and seg or (acc .. "/" .. seg)
+			if not fn_isfolder(acc) then
+				fn_makefolder(acc)
+			end
+		end
+	end)
+end
+
+function DexUI:ReadSettings(folder, fileName, targetTable)
+	local bound = DexUI._BoundSettings
+	local useFolder = folder or (bound and bound.Folder) or "VxezeHub"
+	local useFile = fileName or (bound and bound.File) or ((Players.LocalPlayer and Players.LocalPlayer.Name or "Player") .. "-Settings.json")
+	local path = useFolder ~= "" and (useFolder .. "/" .. useFile) or useFile
+	local out = type(targetTable) == "table" and targetTable or (bound and bound.Data) or {}
+	if not (fn_isfile and fn_readfile) then
+		return out, false
+	end
+	local existsOk, exists = pcall(fn_isfile, path)
+	if not existsOk or not exists then
+		return out, false
+	end
+	local readOk, raw = pcall(fn_readfile, path)
+	if not readOk or type(raw) ~= "string" or raw == "" then
+		return out, false
+	end
+	local decOk, decoded = pcall(function()
+		return HttpService:JSONDecode(raw)
+	end)
+	if decOk and type(decoded) == "table" then
+		for k, v in pairs(decoded) do
+			out[k] = Core.Deserialize(v)
+		end
+		return out, true
+	end
+	return out, false
+end
+
+function DexUI:SaveSettings(settingName, settingKey, settingValue)
+	local bound = DexUI._BoundSettings
+	if not bound or type(bound.Data) ~= "table" then
+		return false
+	end
+	if settingName ~= nil then
+		if settingValue ~= nil then
+			if type(bound.Data[settingName]) ~= "table" then
+				bound.Data[settingName] = {}
+			end
+			bound.Data[settingName][settingKey] = Core.Serialize(settingValue)
+		elseif settingKey ~= nil then
+			bound.Data[settingName] = Core.Serialize(settingKey)
+		end
+	end
+	if not fn_writefile then
+		return false
+	end
+	if bound.Folder and bound.Folder ~= "" then
+		Core.EnsureFolderPath(bound.Folder)
+	end
+	local ok, encoded = pcall(function()
+		return HttpService:JSONEncode(bound.Data)
+	end)
+	if not ok or type(encoded) ~= "string" then
+		return false
+	end
+	return pcall(fn_writefile, bound.Path, encoded)
+end
+
+function DexUI:BindSettings(opts)
+	opts = opts or {}
+	local folder = tostring(opts.Folder or "VxezeHub"):gsub("\\", "/"):gsub("/+$", "")
+	local fileName = tostring(opts.File or ((Players.LocalPlayer and Players.LocalPlayer.Name or "Player") .. "-Settings.json"))
+	local data = type(opts.Data) == "table" and opts.Data or {}
+	local ignore = {}
+	if type(opts.Ignore) == "table" then
+		for k, v in pairs(opts.Ignore) do
+			if type(k) == "number" and type(v) == "string" then
+				ignore[v] = true
+			elseif v == true and type(k) == "string" then
+				ignore[k] = true
+			end
+		end
+	end
+	local path = folder ~= "" and (folder .. "/" .. fileName) or fileName
+	DexUI._BoundSettings = {
+		Folder = folder,
+		File = fileName,
+		Path = path,
+		Data = data,
+		Ignore = ignore,
+	}
+	local _, found = DexUI:ReadSettings(folder, fileName, data)
+	if type(opts.OnLoad) == "function" then
+		pcall(opts.OnLoad, data, found)
+	end
+	if not found and opts.CreateIfMissing ~= false then
+		DexUI:SaveSettings()
+	end
+	return data
+end
+
 function Core.DestroyAllWindowJanitors()
 	for _, win in ipairs(DexUI._Windows) do
 		win._destroyed = true
@@ -18441,7 +18676,6 @@ function DexUI:Unload()
 		DexUI._OverlayRoot = nil
 	end
 	DexUI._Windows = {}
-DexUI.UseHiddenGui = true
 	DexUI.Flags = {}
 	DexUI.Options = DexUI.Flags
 	local globalTable = Core.GetGlobalTable()
