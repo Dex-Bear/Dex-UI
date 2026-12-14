@@ -19,6 +19,7 @@ DexUI.Version = "1.0.0"
 DexUI.Flags = {}
 DexUI.Options = DexUI.Flags
 DexUI._Windows = {}
+DexUI.UseHiddenGui = true
 
 function Core.GetGlobalTable()
 	local ok, g = pcall(function()
@@ -3890,13 +3891,21 @@ function Core.GetRoot()
 	Core.RestoreIdentity()
 
 	local parent = PlayerGui
-	if DexUI.UseHiddenGui then
+	if DexUI.UseHiddenGui ~= false then
 		local hidden = Core.hasFn("gethui")
 		if hidden then
 			local ok, container = pcall(hidden)
 			if ok and container then
 				parent = container
 			end
+		end
+		if parent == PlayerGui then
+			pcall(function()
+				local cg = game:GetService("CoreGui")
+				if cg then
+					parent = cg
+				end
+			end)
 		end
 	end
 
@@ -3942,13 +3951,21 @@ function Core.GetOverlayRoot()
 		return DexUI._OverlayRoot
 	end
 	local parent = PlayerGui
-	if DexUI.UseHiddenGui then
+	if DexUI.UseHiddenGui ~= false then
 		local hidden = Core.hasFn("gethui")
 		if hidden then
 			local ok, container = pcall(hidden)
 			if ok and container then
 				parent = container
 			end
+		end
+		if parent == PlayerGui then
+			pcall(function()
+				local cg = game:GetService("CoreGui")
+				if cg then
+					parent = cg
+				end
+			end)
 		end
 	end
 	local stale = parent:FindFirstChild("DexUI_Overlay")
@@ -18424,6 +18441,7 @@ function DexUI:Unload()
 		DexUI._OverlayRoot = nil
 	end
 	DexUI._Windows = {}
+DexUI.UseHiddenGui = true
 	DexUI.Flags = {}
 	DexUI.Options = DexUI.Flags
 	local globalTable = Core.GetGlobalTable()
