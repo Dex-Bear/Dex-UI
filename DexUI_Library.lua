@@ -7993,7 +7993,7 @@ function Window:AddFloatingButton(opts)
 
 	function Fn.applyFloatingIcon(spec)
 		local raw = (spec ~= nil and spec ~= "") and spec or "Lucide:layers"
-		local isPhoto = type(raw) == "table" or (type(raw) == "string" and raw:match("^(rbxassetid://|rbxthumb://|https?://|game|thumb:|headshot:|%d+$)") ~= nil)
+		local isPhoto = type(raw) == "table" or (type(raw) == "string" and (raw:find("^rbxassetid://") ~= nil or raw:find("^rbxthumb://") ~= nil or raw:find("^https?://") ~= nil or raw == "game" or raw:find("^game:") ~= nil or raw:find("^thumb:") ~= nil or raw:find("^headshot:") ~= nil or raw:find("^%d+$") ~= nil))
 		local _, h2 = Fn.getBoxSize()
 		iconImg.ImageRectOffset = Vector2.zero
 		iconImg.ImageRectSize = Vector2.zero
@@ -9154,6 +9154,16 @@ function Window:_JumpToSearchable(entry)
 		return
 	end
 
+	if tabObj._locked then
+		if tabObj._parentTab and tabObj._parentTab._select then
+			tabObj._parentTab._select()
+		end
+		if type(tabObj._NotifyLocked) == "function" then
+			tabObj:_NotifyLocked()
+		end
+		return
+	end
+
 	if tabObj._parentTab then
 		tabObj._parentTab._select()
 		tabObj._parentTab:SelectSubTab(tabObj._subTabIdx)
@@ -9627,7 +9637,7 @@ function Window:_OpenSearch()
 		local matches = {}
 		local totalIndexed = 0
 		for _, entry in ipairs(self_._searchIndex) do
-			if entry.instance and entry.instance.Parent then
+			if entry.instance and entry.instance.Parent and not (entry.tabObj and entry.tabObj._locked) then
 				totalIndexed = totalIndexed + 1
 				local pathStr = Core.SearchEntryPath(entry.tabObj)
 				if q == "" or entry.title:lower():find(q, 1, true) or pathStr:lower():find(q, 1, true) then
@@ -10081,6 +10091,43 @@ function Tab:AddSubTab(nameOrOpts)
 	lbl.ZIndex = Z.Content + 1
 	lbl.Parent = btn
 
+	local lockIc = Instance.new("ImageLabel")
+	lockIc.Name = "LockIcon"
+	lockIc.BackgroundTransparency = 1
+	lockIc.Image = Core.ResolveIcon("lock")
+	lockIc.ImageColor3 = DexUI.Theme.Accent
+	Core.Role(lockIc, "Accent")
+	lockIc.Size = UDim2.fromOffset(12, 12)
+	lockIc.LayoutOrder = 3
+	lockIc.ZIndex = Z.Content + 1
+	lockIc.Visible = false
+	lockIc.Parent = btn
+
+	local lockBadge = Instance.new("TextLabel")
+	lockBadge.Name = "LockBadge"
+	lockBadge.LayoutOrder = 4
+	lockBadge.BackgroundColor3 = DexUI.Theme.Accent
+	lockBadge.BackgroundTransparency = 0.84
+	lockBadge.BorderSizePixel = 0
+	lockBadge.FontFace = DexUI.Theme.Font
+	lockBadge.Text = ""
+	lockBadge.TextColor3 = DexUI.Theme.Glow or DexUI.Theme.Accent
+	lockBadge.TextSize = 9
+	lockBadge:SetAttribute("DexUIFixedFont", true)
+	lockBadge.AutomaticSize = Enum.AutomaticSize.X
+	lockBadge.Size = UDim2.fromOffset(0, 15)
+	lockBadge.ZIndex = Z.Content + 1
+	lockBadge.Visible = false
+	lockBadge.Parent = btn
+	Core.Corner(lockBadge, 6)
+	local lbStroke = Core.Stroke(lockBadge, DexUI.Theme.Accent, 1, 0.65)
+	Core.Role(lockBadge, "Glow")
+	Core.Role(lbStroke, "Accent")
+	local lbPad = Instance.new("UIPadding")
+	lbPad.PaddingLeft = UDim.new(0, 5)
+	lbPad.PaddingRight = UDim.new(0, 5)
+	lbPad.Parent = lockBadge
+
 	local group = Instance.new("Frame")
 	group.Name = title .. "Group"
 	group.Size = UDim2.fromScale(1, 1)
@@ -10132,10 +10179,206 @@ function Tab:AddSubTab(nameOrOpts)
 		Button = btn,
 		Label = lbl,
 		Icon = ic,
+		LockIcon = lockIc,
+		LockBadge = lockBadge,
 		Container = container,
 		Group = group,
 		Selected = false,
+		_locked = false,
+		_lockReason = opts.LockReason,
+		_lockBadge = opts.LockBadge,
+		_lastLockNotifyAt = 0,
 	}, Tab)
+
+	function sub:_EnsureGroupLockOverlay()
+		if self._groupLockOverlay then
+			return self._groupLockOverlay
+		end
+		local blocker = Instance.new("TextButton")
+		blocker.Name = "SubTabLockOverlay"
+		blocker.Text = ""
+		blocker.AutoButtonColor = false
+		blocker.BackgroundColor3 = DexUI.Theme.Background
+		blocker.BackgroundTransparency = 0.25
+		blocker.BorderSizePixel = 0
+		blocker.Size = UDim2.fromScale(1, 1)
+		blocker.ZIndex = Z.Content + 20
+		blocker.Visible = false
+		blocker.Parent = group
+		Core.Role(blocker, "Background")
+		Core.Corner(blocker, 10)
+
+		local card = Instance.new("Frame")
+		card.AnchorPoint = Vector2.new(0.5, 0.5)
+		card.Position = UDim2.fromScale(0.5, 0.5)
+		card.Size = UDim2.fromOffset(310, 128)
+		card.BackgroundColor3 = DexUI.Theme.Surface
+		card.BackgroundTransparency = 0.1
+		card.BorderSizePixel = 0
+		card.ZIndex = blocker.ZIndex + 1
+		card.Parent = blocker
+		Core.Role(card, "Surface")
+		Core.Corner(card, 12)
+		local cStroke = Core.Stroke(card, DexUI.Theme.Accent, 1, 0.5)
+		Core.Role(cStroke, "Accent")
+
+		local badgeIc = Instance.new("ImageLabel")
+		badgeIc.BackgroundTransparency = 1
+		badgeIc.Image = Core.ResolveIcon("lock")
+		badgeIc.ImageColor3 = DexUI.Theme.Accent
+		Core.Role(badgeIc, "Accent")
+		badgeIc.AnchorPoint = Vector2.new(0.5, 0)
+		badgeIc.Position = UDim2.new(0.5, 0, 0, 16)
+		badgeIc.Size = UDim2.fromOffset(22, 22)
+		badgeIc.ZIndex = card.ZIndex + 1
+		badgeIc.Parent = card
+
+		local headLbl = Instance.new("TextLabel")
+		headLbl.BackgroundTransparency = 1
+		headLbl.FontFace = DexUI.Theme.Font
+		headLbl.Text = title .. " Locked"
+		headLbl.TextColor3 = DexUI.Theme.Text
+		Core.Role(headLbl, "Text")
+		headLbl.TextSize = 14
+		headLbl.AnchorPoint = Vector2.new(0.5, 0)
+		headLbl.Position = UDim2.new(0.5, 0, 0, 46)
+		headLbl.Size = UDim2.new(1, -24, 0, 18)
+		headLbl.ZIndex = card.ZIndex + 1
+		headLbl.Parent = card
+
+		local descLbl = Instance.new("TextLabel")
+		descLbl.BackgroundTransparency = 1
+		descLbl.FontFace = DexUI.Theme.Font
+		descLbl.TextWrapped = true
+		descLbl.Text = self._lockReason or "Upgrade to Paid key to unlock this section."
+		descLbl.TextColor3 = DexUI.Theme.TextDim
+		Core.Role(descLbl, "TextDim")
+		descLbl.TextSize = 12
+		descLbl.AnchorPoint = Vector2.new(0.5, 0)
+		descLbl.Position = UDim2.new(0.5, 0, 0, 68)
+		descLbl.Size = UDim2.new(1, -28, 0, 44)
+		descLbl.TextYAlignment = Enum.TextYAlignment.Top
+		descLbl.ZIndex = card.ZIndex + 1
+		descLbl.Parent = card
+
+		self._groupLockOverlay = blocker
+		self._groupLockDesc = descLbl
+		return blocker
+	end
+
+	function sub:_NotifyLocked()
+		local now = os.clock()
+		if now - (self._lastLockNotifyAt or 0) >= 0.45 then
+			self._lastLockNotifyAt = now
+			DexUI:Notify({
+				Title = self.Name .. " [Locked]",
+				Text = self._lockReason or "This section is locked.",
+				Type = "warning",
+				Icon = "lock",
+				Duration = 3.5,
+			})
+		end
+		for index, dx in ipairs({ 3, -2, 1, 0 }) do
+			Core.SafeDelay(index * 0.045, function()
+				if btn.Parent and bpad.Parent then
+					bpad.PaddingLeft = UDim.new(0, 7 + dx)
+					bpad.PaddingRight = UDim.new(0, 7 - dx)
+				end
+			end)
+		end
+	end
+
+	function sub:SetLocked(locked, reason, badgeText)
+		locked = locked and true or false
+		if reason ~= nil then
+			self._lockReason = reason
+		end
+		if badgeText ~= nil then
+			self._lockBadge = badgeText
+		end
+		self._locked = locked
+		lockIc.Visible = locked
+		local badgeStr = self._lockBadge and tostring(self._lockBadge) or ""
+		lockBadge.Text = badgeStr
+		lockBadge.Visible = locked and badgeStr ~= ""
+		lbl.TextTransparency = locked and 0.38 or 0
+		if ic then
+			ic.ImageTransparency = locked and 0.38 or 0
+		end
+		if self._groupLockDesc then
+			self._groupLockDesc.Text = self._lockReason or "Upgrade to Paid key to unlock this section."
+		end
+		if self._parentTab._updateSubTabScrollbar then
+			self._parentTab._updateSubTabScrollbar()
+		end
+		if locked and self._parentTab.SelectedSubTab == idx then
+			local fallbackIdx = nil
+			for i = 1, (self._parentTab._subTabCount or 0) do
+				local cand = self._parentTab._subTabs[i]
+				if cand and not cand._locked then
+					fallbackIdx = i
+					break
+				end
+			end
+			if fallbackIdx then
+				self._parentTab:SelectSubTab(fallbackIdx)
+			else
+				local overlay = self:_EnsureGroupLockOverlay()
+				overlay.Visible = true
+			end
+		elseif not locked then
+			if self._groupLockOverlay then
+				self._groupLockOverlay.Visible = false
+			end
+			if not self._parentTab.SelectedSubTab then
+				self._parentTab:SelectSubTab(idx)
+			end
+		elseif self._parentTab.SelectedSubTab == idx and self._groupLockOverlay then
+			self._groupLockOverlay.Visible = true
+		end
+		if self._parentTab.SelectedSubTab and self._parentTab._syncSubIndicator then
+			task.defer(function()
+				if btn.Parent and self._parentTab._syncSubIndicator then
+					self._parentTab._syncSubIndicator(false)
+				end
+			end)
+		end
+		return self
+	end
+
+	function sub:Lock(reason, badgeText)
+		return self:SetLocked(true, reason, badgeText)
+	end
+
+	function sub:Unlock()
+		return self:SetLocked(false)
+	end
+
+	function sub:IsLocked()
+		return self._locked == true
+	end
+
+	function sub:BindLock(lock)
+		if type(lock) ~= "table" or type(lock.Subscribe) ~= "function" then
+			return self
+		end
+		if self._lockConn then
+			pcall(function()
+				self._lockConn:Disconnect()
+			end)
+			self._lockConn = nil
+		end
+		self._lockObj = lock
+		local conn = lock:Subscribe(function(unlocked, reason)
+			self:SetLocked(not unlocked, reason)
+		end)
+		self._lockConn = conn
+		if conn and jan then
+			jan:Add(conn)
+		end
+		self:SetLocked(not lock:IsUnlocked(), lock:GetReason())
+		return self
+	end
 
 	self._subTabs[idx] = sub
 
@@ -10152,7 +10395,7 @@ function Tab:AddSubTab(nameOrOpts)
 
 	jan:Add(btn.MouseEnter:Connect(function()
 		if idx ~= self.SelectedSubTab then
-			Core.Tween(btn, { BackgroundTransparency = 0.94 }, 0.18)
+			Core.Tween(btn, { BackgroundTransparency = sub._locked and 0.97 or 0.94 }, 0.18)
 		end
 	end))
 	jan:Add(btn.MouseLeave:Connect(function()
@@ -10182,7 +10425,13 @@ function Tab:AddSubTab(nameOrOpts)
 		end
 	end))
 
-	if not self.SelectedSubTab then
+	if opts.Lock then
+		sub:BindLock(opts.Lock)
+	elseif opts.Locked then
+		sub:Lock(opts.LockReason, opts.LockBadge)
+	end
+
+	if not self.SelectedSubTab and not sub:IsLocked() then
 		self:SelectSubTab(idx)
 	end
 
@@ -10192,11 +10441,21 @@ end
 function Tab:SelectSubTab(idx)
 	local Fn = {}
 	if not self._subTabs then
-		return
+		return false
+	end
+	local target = self._subTabs[idx]
+	if not target then
+		return false
+	end
+	if target._locked then
+		if type(target._NotifyLocked) == "function" then
+			target:_NotifyLocked()
+		end
+		return false
 	end
 	local previous = self.SelectedSubTab
 	if previous == idx then
-		return
+		return true
 	end
 
 	self._subTabSwitchToken = (self._subTabSwitchToken or 0) + 1
@@ -10208,11 +10467,7 @@ function Tab:SelectSubTab(idx)
 	end
 
 	self.SelectedSubTab = idx
-	local target = self._subTabs[idx]
 	local previousSub = previous and self._subTabs[previous]
-	if not target then
-		return
-	end
 
 	self._syncSubIndicator(previous ~= nil)
 
@@ -10267,7 +10522,9 @@ function Tab:SelectSubTabByName(name)
 	end
 	for idx, st in pairs(self._subTabs) do
 		if st.Name == name then
-			self:SelectSubTab(idx)
+			if self:SelectSubTab(idx) == false then
+				return nil
+			end
 			return st
 		end
 	end
