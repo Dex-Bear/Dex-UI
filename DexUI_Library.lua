@@ -7,6 +7,7 @@ local TextService = game:GetService("TextService")
 local Lighting = game:GetService("Lighting")
 local HttpService = game:GetService("HttpService")
 local GuiService = game:GetService("GuiService")
+local ContextActionService = game:GetService("ContextActionService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -3495,11 +3496,168 @@ do
 	end
 end
 
+local WHEEL_STEP = 56
+
+local function isGuiChainVisible(inst, rootBound)
+	local cur = inst
+	while cur and cur ~= rootBound do
+		if cur:IsA("GuiObject") then
+			if not cur.Visible then
+				return false
+			end
+		elseif cur:IsA("ScreenGui") then
+			if not cur.Enabled then
+				return false
+			end
+		end
+		cur = cur.Parent
+	end
+	return cur ~= nil and inst.AbsoluteSize.X > 2 and inst.AbsoluteSize.Y > 2
+end
+
+local function pointInsideGui(inst, mx, my)
+	local pos = inst.AbsolutePosition
+	local sz = inst.AbsoluteSize
+	return mx >= pos.X and mx <= pos.X + sz.X and my >= pos.Y and my <= pos.Y + sz.Y
+end
+
+local function guiHierarchyScore(inst)
+	local score = (inst.ZIndex or 0) * 100
+	local depth = 0
+	local cur = inst
+	while cur and depth < 40 do
+		depth += 1
+		if cur:IsA("GuiObject") then
+			score += (cur.ZIndex or 0)
+		end
+		cur = cur.Parent
+	end
+	return score * 64 + depth
+end
+
+function Core.EnsureWheelGuard()
+	if DexUI._WheelGuardBound or DexUI._Unloaded then
+		return
+	end
+	DexUI._WheelGuardBound = true
+	DexUI._ScrollFrames = DexUI._ScrollFrames or setmetatable({}, { __mode = "k" })
+	DexUI._WheelSurfaces = DexUI._WheelSurfaces or setmetatable({}, { __mode = "k" })
+
+	local actionName = "DexUI_WheelGuard_" .. HttpService:GenerateGUID(false):sub(1, 8)
+	local function onWheel(_, _, input)
+		if DexUI._Unloaded or not DexUI._Root then
+			return Enum.ContextActionResult.Pass
+		end
+		local okLoc, mLoc = pcall(UserInputService.GetMouseLocation, UserInputService)
+		if not okLoc then
+			return Enum.ContextActionResult.Pass
+		end
+		local inset = GuiService:GetGuiInset()
+		local mx, my = mLoc.X - inset.X, mLoc.Y - inset.Y
+		local root = DexUI._Root
+
+		local bestSf, bestScore = nil, -1
+		local overSurface = false
+
+		for sf in pairs(DexUI._ScrollFrames) do
+			if sf.Parent and isGuiChainVisible(sf, root) and pointInsideGui(sf, mx, my) then
+				overSurface = true
+				if sf.ScrollingEnabled then
+					local sc = guiHierarchyScore(sf)
+					if sc > bestScore then
+						bestScore = sc
+						bestSf = sf
+					end
+				end
+			end
+		end
+
+		if not overSurface then
+			for _, win in ipairs(DexUI._Windows) do
+				local gui = win and win._gui
+				if gui and gui.Parent and not win._destroyed and win._state ~= "closed" and isGuiChainVisible(gui, root) and pointInsideGui(gui, mx, my) then
+					overSurface = true
+					if not bestSf and win._currentTab then
+						local tab = win._currentTab
+						local subIdx = tab.SelectedSubTab
+						local activeSub = subIdx and tab._subTabs and tab._subTabs[subIdx]
+						local cand = (activeSub and activeSub._page) or tab._page
+						if cand and cand.Parent and cand.ScrollingEnabled and isGuiChainVisible(cand, root) then
+							bestSf = cand
+						end
+					end
+					break
+				end
+			end
+		end
+
+		if not overSurface then
+			for surf in pairs(DexUI._WheelSurfaces) do
+				if surf.Parent and isGuiChainVisible(surf, root) and pointInsideGui(surf, mx, my) then
+					overSurface = true
+					break
+				end
+			end
+		end
+
+		if not overSurface then
+			return Enum.ContextActionResult.Pass
+		end
+
+		local delta = input and input.Position and input.Position.Z or 0
+		if bestSf and bestSf.Parent and math.abs(delta) > 1e-4 then
+			if bestSf.ScrollingDirection == Enum.ScrollingDirection.X then
+				local maxX = math.max(0, bestSf.AbsoluteCanvasSize.X - bestSf.AbsoluteWindowSize.X)
+				if maxX > 0 then
+					bestSf.CanvasPosition = Vector2.new(math.clamp(bestSf.CanvasPosition.X - delta * WHEEL_STEP, 0, maxX), bestSf.CanvasPosition.Y)
+				end
+			else
+				local maxY = math.max(0, bestSf.AbsoluteCanvasSize.Y - bestSf.AbsoluteWindowSize.Y)
+				if maxY > 0 then
+					bestSf.CanvasPosition = Vector2.new(bestSf.CanvasPosition.X, math.clamp(bestSf.CanvasPosition.Y - delta * WHEEL_STEP, 0, maxY))
+				end
+			end
+		end
+
+		return Enum.ContextActionResult.Sink
+	end
+
+	pcall(function()
+		ContextActionService:BindActionAtPriority(
+			actionName,
+			onWheel,
+			false,
+			Enum.ContextActionPriority.High.Value + 5000,
+			Enum.UserInputType.MouseWheel
+		)
+	end)
+
+	LibJanitor:Add(function()
+		pcall(function()
+			ContextActionService:UnbindAction(actionName)
+		end)
+		DexUI._WheelGuardBound = false
+	end)
+end
+
+function Core.RegisterWheelSurface(inst)
+	if inst then
+		DexUI._WheelSurfaces = DexUI._WheelSurfaces or setmetatable({}, { __mode = "k" })
+		DexUI._WheelSurfaces[inst] = true
+		Core.EnsureWheelGuard()
+	end
+end
+
 function Core.AddScrollbar(scroll)
 	scroll.ScrollBarThickness = 0
 	scroll.ScrollBarImageTransparency = 1
 	scroll.VerticalScrollBarInset = Enum.ScrollBarInset.None
 	scroll.HorizontalScrollBarInset = Enum.ScrollBarInset.None
+	scroll.Active = true
+	scroll.ElasticBehavior = Enum.ElasticBehavior.Never
+	DexUI._ScrollFrames = DexUI._ScrollFrames or setmetatable({}, { __mode = "k" })
+	DexUI._ScrollFrames[scroll] = true
+	Core.EnsureWheelGuard()
 end
 
 function Core.AddContentScrollThumb(scroll, listLayout, thumbParent, janitor)
@@ -3518,20 +3676,32 @@ function Core.AddContentScrollThumb(scroll, listLayout, thumbParent, janitor)
 	Core.Corner(thumb, 2)
 	Core.Role(thumb, "TextDim")
 
-	local fadeToken = 0
+	local thumbShown = false
+	local hideAt = 0
+	local fadeLoop = false
 	function Fn.flashThumb()
 		if not DexUI.Config.ShowScrollbars or not thumb.Visible then
 			return
 		end
-		fadeToken += 1
-		local tk = fadeToken
-		thumb.BackgroundColor3 = DexUI.Theme.Accent
-		Core.Tween(thumb, { BackgroundTransparency = 0.45 }, 0.12)
-		Core.SafeDelay(0.95, function()
-			if tk == fadeToken and thumb.Parent then
-				Core.Tween(thumb, { BackgroundTransparency = 1 }, 0.35)
-			end
-		end)
+		hideAt = os.clock() + 0.95
+		if not thumbShown then
+			thumbShown = true
+			thumb.BackgroundColor3 = DexUI.Theme.Accent
+			Core.Tween(thumb, { BackgroundTransparency = 0.45 }, 0.1)
+		end
+		if not fadeLoop then
+			fadeLoop = true
+			Core.SafeSpawn(function()
+				while thumb.Parent and os.clock() < hideAt do
+					task.wait(math.max(0.1, hideAt - os.clock()))
+				end
+				fadeLoop = false
+				thumbShown = false
+				if thumb.Parent then
+					Core.Tween(thumb, { BackgroundTransparency = 1 }, 0.28)
+				end
+			end)
+		end
 	end
 
 	local MARGIN = 4
@@ -3540,10 +3710,12 @@ function Core.AddContentScrollThumb(scroll, listLayout, thumbParent, janitor)
 		if not DexUI.Config.ShowScrollbars then
 			thumb.Visible = false
 			thumb.BackgroundTransparency = 1
+			thumbShown = false
 			return
 		end
 		if not thumbParent.Visible then
 			thumb.Visible = false
+			thumbShown = false
 			return
 		end
 		local windowH = scroll.AbsoluteWindowSize.Y
@@ -3551,16 +3723,19 @@ function Core.AddContentScrollThumb(scroll, listLayout, thumbParent, janitor)
 		local overflow = canvasH - windowH
 		if overflow <= 8 or windowH <= 0 then
 			thumb.Visible = false
+			thumbShown = false
 			return
 		end
 		local trackH = windowH - MARGIN * 2
 		if trackH <= 0 then
 			thumb.Visible = false
+			thumbShown = false
 			return
 		end
 		local parentPos, parentSize = thumbParent.AbsolutePosition, thumbParent.AbsoluteSize
 		if parentSize.X <= 0 or parentSize.Y <= 0 then
 			thumb.Visible = false
+			thumbShown = false
 			return
 		end
 		local thumbH = math.min(trackH, math.max(30, trackH * (windowH / canvasH)))
@@ -3588,7 +3763,7 @@ function Core.AddContentScrollThumb(scroll, listLayout, thumbParent, janitor)
 	end
 
 	janitor:Add(scroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		Fn.queueRefresh()
+		Fn.refreshThumb()
 		Fn.flashThumb()
 	end))
 	janitor:Add(scroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(Fn.queueRefresh))
@@ -6576,8 +6751,10 @@ function DexUI:CreateWindow(opts)
 	main.BackgroundTransparency = 1
 	main.BorderSizePixel = 0
 	main.ClipsDescendants = true
+	main.Active = true
 	main.ZIndex = Z.Window
 	main.Parent = root
+	Core.RegisterWheelSurface(main)
 	local mainCorner = Core.Corner(main, DexUI.Theme.CornerRadius)
 	Core.GlassLayer(main, DexUI.Theme.CornerRadius, 0.99)
 
@@ -8605,6 +8782,7 @@ function Window:AddDefaultCreditsPanel(opts)
 	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	listLayout.Parent = scroll
 
+	Core.RegisterWheelSurface(panel.Instance)
 	Core.AddScrollbar(scroll)
 	Core.AddContentScrollThumb(scroll, listLayout, panel.Instance, jan)
 
@@ -8912,11 +9090,11 @@ function Window:AddTab(nameOrOpts)
 	textLabel.ZIndex = Z.Content + 1
 	textLabel.Parent = row
 
-	local pageGroup = Instance.new("CanvasGroup")
+	local pageGroup = Instance.new("Frame")
 	pageGroup.Name = name .. "Group"
 	pageGroup.BackgroundTransparency = 1
+	pageGroup.ClipsDescendants = true
 	pageGroup.Size = UDim2.fromScale(1, 1)
-	pageGroup.GroupTransparency = 0
 	pageGroup.Visible = false
 	pageGroup.ZIndex = Z.Content
 	pageGroup.Parent = self._content
@@ -9039,10 +9217,8 @@ function Window:AddTab(nameOrOpts)
 				return
 			end
 			pageGroup.Visible = true
-			pageGroup.GroupTransparency = 1
-			pageGroup.Position = UDim2.fromOffset(direction * 20, 0)
+			pageGroup.Position = UDim2.fromOffset(direction * 18, 0)
 			Core.Tween(pageGroup, {
-				GroupTransparency = 0,
 				Position = UDim2.fromOffset(0, 0),
 			}, TRANSITION_ENTER, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 		end
@@ -9050,8 +9226,7 @@ function Window:AddTab(nameOrOpts)
 		if previousTab and previousTab._group.Visible then
 			local g = previousTab._group
 			Core.Tween(g, {
-				GroupTransparency = 1,
-				Position = UDim2.fromOffset(-direction * 20, 0),
+				Position = UDim2.fromOffset(-direction * 18, 0),
 			}, TRANSITION_EXIT, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 			Core.SafeDelay(TRANSITION_EXIT, function()
 				if g then
@@ -9247,7 +9422,7 @@ function Window:_OpenSearch()
 
 	local open = true
 	local backdrop, vig, panelWrap, shadow, panel, scale
-	local heartbeatConn, textConn, focusConn
+	local scrollConns, textConn, focusConn = {}, nil, nil
 	local lastMatches = {}
 	local restY
 
@@ -9257,10 +9432,10 @@ function Window:_OpenSearch()
 		end
 		open = false
 		Core.RegisterPopupClose(Fn.closeSearch)
-		if heartbeatConn then
-			heartbeatConn:Disconnect()
-			heartbeatConn = nil
+		for i = 1, #scrollConns do
+			scrollConns[i]:Disconnect()
 		end
+		table.clear(scrollConns)
 		if textConn then
 			textConn:Disconnect()
 			textConn = nil
@@ -9520,10 +9695,11 @@ function Window:_OpenSearch()
 	resultsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	resultsLayout.Parent = resultsHolder
 
+	Core.RegisterWheelSurface(panel)
 	Core.AddScrollbar(resultsHolder)
 	Core.AddContentScrollThumb(resultsHolder, resultsLayout, panel, {
 		Add = function(_, conn)
-			heartbeatConn = conn
+			table.insert(scrollConns, conn)
 		end,
 	})
 
@@ -15506,7 +15682,8 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	click.Parent = card
 
 	local popupOpen = false
-	local popupFrame, popupBackdrop, followConn, scrollConn
+	local popupFrame, popupBackdrop, followConn
+	local scrollConns = {}
 	local optionButtons = {}
 
 	function Fn.closePopup()
@@ -15521,10 +15698,10 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 			followConn:Disconnect()
 			followConn = nil
 		end
-		if scrollConn then
-			scrollConn:Disconnect()
-			scrollConn = nil
+		for i = 1, #scrollConns do
+			scrollConns[i]:Disconnect()
 		end
+		table.clear(scrollConns)
 		table.clear(optionButtons)
 
 		if popupBackdrop then
@@ -15695,10 +15872,11 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		optLayout.SortOrder = Enum.SortOrder.LayoutOrder
 		optLayout.Parent = optionsHolder
 
+		Core.RegisterWheelSurface(popupFrame)
 		Core.AddScrollbar(optionsHolder)
 		Core.AddContentScrollThumb(optionsHolder, optLayout, popupFrame, {
 			Add = function(_, conn)
-				scrollConn = conn
+				table.insert(scrollConns, conn)
 			end,
 		})
 
