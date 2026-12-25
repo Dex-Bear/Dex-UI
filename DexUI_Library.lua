@@ -93,9 +93,12 @@ function Janitor:Destroy()
 end
 
 local IdentitySetter = (function()
+	if type(setthreadidentity) == "function" then
+		return setthreadidentity
+	end
 	local ok, fn = pcall(function()
 		local env = (getgenv and getgenv()) or _G or {}
-		return env.setthreadidentity or env.set_thread_identity or env.setidentity
+		return env.setthreadidentity or env.set_thread_identity or env.setidentity or set_thread_identity or setidentity
 	end)
 	if ok and type(fn) == "function" then
 		return fn
@@ -213,7 +216,7 @@ DexUI.Config = {
 	BackgroundTheme = "None",
 	PatternOpacity = 0.65,
 	PatternScale = 1,
-	WindowOpacity = 0.08,
+	WindowOpacity = 0.04,
 	CustomBgImage = "",
 	CustomBgOpacity = 0.38,
 	CornerStyle = "Rounded",
@@ -744,14 +747,14 @@ end
 local Fonts = Core.LoadFonts()
 
 DexUI.Theme = {
-	Background = Color3.fromRGB(24, 24, 26),
-	Surface = Color3.fromRGB(36, 36, 39),
-	Text = Color3.fromRGB(240, 240, 242),
-	TextDim = Color3.fromRGB(152, 152, 160),
-	Accent = Color3.fromRGB(162, 164, 172),
-	AccentDeep = Color3.fromRGB(48, 48, 54),
-	Glow = Color3.fromRGB(204, 206, 214),
-	Danger = Color3.fromRGB(235, 120, 120),
+	Background = Color3.fromRGB(10, 11, 13),
+	Surface = Color3.fromRGB(20, 23, 27),
+	Text = Color3.fromRGB(236, 236, 238),
+	TextDim = Color3.fromRGB(161, 167, 176),
+	Accent = Color3.fromRGB(173, 245, 255),
+	AccentDeep = Color3.fromRGB(20, 35, 42),
+	Glow = Color3.fromRGB(127, 203, 216),
+	Danger = Color3.fromRGB(240, 120, 143),
 
 	Font = Fonts.SemiBold,
 	FontRegular = Fonts.Regular,
@@ -779,10 +782,10 @@ local THEME_BASES = {
 		TextDim = Color3.fromRGB(148, 164, 156),
 	},
 	Dark = {
-		Background = Color3.fromRGB(24, 24, 26),
-		Surface = Color3.fromRGB(36, 36, 39),
-		Text = Color3.fromRGB(240, 240, 242),
-		TextDim = Color3.fromRGB(152, 152, 160),
+		Background = Color3.fromRGB(10, 11, 13),
+		Surface = Color3.fromRGB(20, 23, 27),
+		Text = Color3.fromRGB(236, 236, 238),
+		TextDim = Color3.fromRGB(161, 167, 176),
 	},
 	Darker = {
 		Background = Color3.fromRGB(8, 8, 9),
@@ -835,7 +838,7 @@ local THEME_BASES = {
 }
 
 local THEME_ACCENTS = {
-	{ "Dark", "Dark", Color3.fromRGB(162, 164, 172), Color3.fromRGB(204, 206, 214) },
+	{ "Dark", "Dark", Color3.fromRGB(173, 245, 255), Color3.fromRGB(127, 203, 216) },
 	{ "Ice", "IceSlate", Color3.fromRGB(76, 198, 255), Color3.fromRGB(112, 245, 206) },
 	{ "Sky", "Darker", Color3.fromRGB(78, 168, 255), Color3.fromRGB(168, 134, 255) },
 	{ "Aqua", "Darker", Color3.fromRGB(36, 226, 224), Color3.fromRGB(92, 152, 255) },
@@ -906,7 +909,7 @@ for _, entry in ipairs(THEME_ACCENTS) do
 		AccentDeep = base.Background:Lerp(accent, 0.24),
 		Glow = partner or accent:Lerp(Color3.new(1, 1, 1), 0.35),
 		Glass = glass,
-		Danger = Color3.fromRGB(235, 120, 120),
+		Danger = Color3.fromRGB(240, 120, 143),
 	}
 end
 
@@ -1925,27 +1928,27 @@ do
 	end
 
 	function Vfx.CardRestAlpha()
-		return DexUI.Config.LiquidGlass ~= false and 0.16 or 0.06
+		return DexUI.Config.LiquidGlass ~= false and 0.12 or 0.04
 	end
 
 	function Vfx.CardHoverAlpha()
-		return DexUI.Config.LiquidGlass ~= false and 0.08 or 0.02
+		return DexUI.Config.LiquidGlass ~= false and 0.05 or 0.01
 	end
 
 	function Vfx.CardPressAlpha()
-		return 0.03
+		return 0.02
 	end
 
 	function Vfx.CardStrokeRest()
-		return DexUI.Config.LiquidGlass ~= false and 0.64 or 0.56
+		return DexUI.Config.LiquidGlass ~= false and 0.56 or 0.48
 	end
 
 	function Vfx.CardStrokeHover()
-		return 0.26
+		return 0.22
 	end
 
 	function Vfx.WindowRestAlpha()
-		return math.clamp(tonumber(DexUI.Config.WindowOpacity) or 0.08, 0.02, 0.65)
+		return math.clamp(tonumber(DexUI.Config.WindowOpacity) or 0.04, 0.02, 0.65)
 	end
 
 	function Fn.IsActiveVisible(inst)
@@ -6577,6 +6580,7 @@ function Core.AddTitleDesc(card, x, rightReserve, title, description, baseHeight
 	local lastTopPortion = baseHeight
 
 	function Fn.relayout()
+		Core.RestoreIdentity()
 		local cardW = card.AbsoluteSize.X / Core.GetUIScale()
 		if cardW <= 0 then
 			return
@@ -11357,6 +11361,7 @@ function Tab:AddLineText(text)
 	local lastW = -1
 
 	function Fn.relayout()
+		Core.RestoreIdentity()
 		local w = holder.AbsoluteSize.X / Core.GetUIScale()
 		if w <= 0 or math.abs(w - lastW) < 1 then
 			return
@@ -11520,10 +11525,10 @@ end
 do
 	local Fn = {}
 	local STATUS_COLORS = {
-		idle = Color3.fromRGB(116, 122, 134),
-		good = Color3.fromRGB(96, 214, 142),
-		warn = Color3.fromRGB(255, 190, 84),
-		bad = Color3.fromRGB(255, 108, 108),
+		idle = Color3.fromRGB(123, 130, 140),
+		good = Color3.fromRGB(87, 211, 160),
+		warn = Color3.fromRGB(240, 194, 100),
+		bad = Color3.fromRGB(240, 120, 143),
 	}
 
 	function Fn.ClassifyStatus(value)
@@ -12033,7 +12038,12 @@ function DexUI:SendFeedbackWebhook(webhookUrl, stars, message, opts)
 		return false
 	end
 
-	local httpRequest = (syn and syn.request) or http_request or request
+	local g = type(getgenv) == "function" and getgenv() or _G
+	local httpRequest = (type(request) == "function" and request)
+		or (type(http_request) == "function" and http_request)
+		or (type(httprequest) == "function" and httprequest)
+		or (type(g) == "table" and (rawget(g, "request") or rawget(g, "http_request") or rawget(g, "httprequest")))
+		or (type(http) == "table" and type(http.request) == "function" and http.request)
 	if not httpRequest then
 		self:Notify({
 			Title = "Feedback",
@@ -12735,6 +12745,7 @@ function Tab:AddGameCard(opts)
 	end, initialTitle, initialDesc, 72)
 	if badgeLbl then
 		badgeLbl:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			Core.RestoreIdentity()
 			if refreshGameLayout then
 				refreshGameLayout()
 			end
@@ -13329,6 +13340,7 @@ function Tab:AddInfoGrid(opts)
 	end
 
 	function Fn.relayout()
+		Core.RestoreIdentity()
 		if not grid.Parent then
 			return
 		end
@@ -14005,6 +14017,7 @@ function Tab:AddStockGrid(opts)
 	end
 
 	local relayoutConn = gridHolder:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		Core.RestoreIdentity()
 		local nextCols = Fn.getActiveCols()
 		if nextCols ~= lastCols then
 			Fn.rebuild(currentItems)
@@ -14639,15 +14652,15 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 	switchBg.AnchorPoint = Vector2.new(1, 0.5)
 	switchBg.Position = UDim2.new(1, -14, 0.5, 0)
 	switchBg.Size = UDim2.fromOffset(36, 18)
-	switchBg.BackgroundColor3 = state and Color3.new(1, 1, 1) or Color3.fromRGB(46, 50, 49)
-	switchBg.BackgroundTransparency = state and 0 or 0.32
+	switchBg.BackgroundColor3 = state and Color3.new(1, 1, 1) or Color3.fromRGB(26, 29, 34)
+	switchBg.BackgroundTransparency = state and 0 or 0.16
 	switchBg.BorderSizePixel = 0
 	switchBg.ZIndex = Z.Content + 1
 	switchBg.Parent = card
 	Core.Corner(switchBg, 11)
 
 	local switchStroke =
-		Core.Stroke(switchBg, state and DexUI.Theme.Accent or Color3.fromRGB(205, 212, 209), 1, state and 0.88 or 0.72)
+		Core.Stroke(switchBg, state and DexUI.Theme.Accent or Color3.fromRGB(44, 48, 55), 1, state and 0.85 or 0.25)
 
 	local switchGradient = Instance.new("UIGradient")
 	switchGradient.Rotation = 0
@@ -14678,8 +14691,8 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 	knob.Size = UDim2.fromOffset(14, 14)
 	knob.Position = state and UDim2.new(1, -16, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
 	knob.AnchorPoint = Vector2.new(0, 0.5)
-	knob.BackgroundColor3 = state and Color3.fromRGB(18, 18, 18) or Color3.fromRGB(226, 230, 228)
-	knob.BackgroundTransparency = state and 0 or 0.06
+	knob.BackgroundColor3 = state and Color3.fromRGB(12, 17, 19) or Color3.fromRGB(236, 236, 238)
+	knob.BackgroundTransparency = state and 0 or 0.04
 	knob.BorderSizePixel = 0
 	knob.ZIndex = Z.Content + 2
 	knob.Parent = switchBg
@@ -14719,20 +14732,20 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 		RoleRegistry[switchStroke] = switchRole
 		Fn.paintSwitchGrad()
 		Core.Tween(switchBg, {
-			BackgroundColor3 = state and Color3.new(1, 1, 1) or Color3.fromRGB(46, 50, 49),
-			BackgroundTransparency = state and 0 or 0.32,
+			BackgroundColor3 = state and Color3.new(1, 1, 1) or Color3.fromRGB(26, 29, 34),
+			BackgroundTransparency = state and 0 or 0.16,
 		}, anim, style, dir)
 		Core.Tween(switchStroke, {
-			Color = state and DexUI.Theme.Accent or Color3.fromRGB(205, 212, 209),
-			Transparency = state and 0.88 or 0.72,
+			Color = state and DexUI.Theme.Accent or Color3.fromRGB(44, 48, 55),
+			Transparency = state and 0.85 or 0.25,
 		}, anim, style, dir)
 		switchGradient.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, state and 0 or 0.76),
 			NumberSequenceKeypoint.new(1, state and 0 or 0.94),
 		})
 		Core.Tween(knob, {
-			BackgroundColor3 = state and Color3.fromRGB(18, 18, 18) or Color3.fromRGB(226, 230, 228),
-			BackgroundTransparency = state and 0 or 0.06,
+			BackgroundColor3 = state and Color3.fromRGB(12, 17, 19) or Color3.fromRGB(236, 236, 238),
+			BackgroundTransparency = state and 0 or 0.04,
 			Position = state and UDim2.new(1, -16, 0.5, 0) or UDim2.new(0, 2, 0.5, 0),
 		}, anim, style, dir)
 	end
@@ -18364,6 +18377,7 @@ function Tab:AddCardGrid(opts)
 	local SAFETY_MARGIN = 4
 	local currentColumns = 1
 	function Fn.relayoutGridColumns()
+		Core.RestoreIdentity()
 		local availableW = (gridScroll.AbsoluteSize.X / Core.GetUIScale()) - GRID_RIGHT_PAD - SAFETY_MARGIN
 		if availableW <= 0 then
 			return
