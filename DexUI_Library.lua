@@ -92,6 +92,17 @@ function Janitor:Destroy()
 	end
 end
 
+local IdentityGetter = (function()
+	local ok, fn = pcall(function()
+		local env = (getgenv and getgenv()) or _G or {}
+		return env.getthreadidentity or env.getidentity or env.get_thread_identity or getthreadidentity or getidentity
+	end)
+	if ok and type(fn) == "function" then
+		return fn
+	end
+	return nil
+end)()
+
 local IdentitySetter = (function()
 	if type(setthreadidentity) == "function" then
 		return setthreadidentity
@@ -107,8 +118,61 @@ local IdentitySetter = (function()
 end)()
 
 function Core.RestoreIdentity()
-	if IdentitySetter then
-		pcall(IdentitySetter, 8)
+	if not IdentitySetter then
+		return
+	end
+	if IdentityGetter then
+		local okId, curId = pcall(IdentityGetter)
+		if okId and type(curId) == "number" and curId >= 8 then
+			return
+		end
+	end
+	pcall(IdentitySetter, 8)
+end
+
+local LayoutQueue = {}
+local LayoutQueuedSet = {}
+local LayoutFlushScheduled = false
+
+local FlushLayoutQueue
+FlushLayoutQueue = function()
+	Core.RestoreIdentity()
+	local budgetStart = os.clock()
+	local idx = 1
+	while idx <= #LayoutQueue do
+		if DexUI._Unloaded then
+			break
+		end
+		local fn = LayoutQueue[idx]
+		LayoutQueue[idx] = nil
+		if fn then
+			LayoutQueuedSet[fn] = nil
+			pcall(fn)
+		end
+		idx += 1
+		if idx <= #LayoutQueue and (idx % 16 == 0) and (os.clock() - budgetStart > 0.008) then
+			RunService.Heartbeat:Wait()
+			if DexUI._Unloaded then
+				break
+			end
+			Core.RestoreIdentity()
+			budgetStart = os.clock()
+		end
+	end
+	table.clear(LayoutQueue)
+	table.clear(LayoutQueuedSet)
+	LayoutFlushScheduled = false
+end
+
+function Core.QueueLayout(fn)
+	if type(fn) ~= "function" or LayoutQueuedSet[fn] then
+		return
+	end
+	LayoutQueuedSet[fn] = true
+	table.insert(LayoutQueue, fn)
+	if not LayoutFlushScheduled then
+		LayoutFlushScheduled = true
+		task.defer(FlushLayoutQueue)
 	end
 end
 
@@ -139,6 +203,9 @@ function Core.MakeSignal()
 	local listeners = {}
 	return {
 		Fire = function(...)
+			if #listeners == 0 then
+				return
+			end
 			for _, fn in ipairs(table.clone(listeners)) do
 				Core.SafeSpawn(fn, ...)
 			end
@@ -590,7 +657,7 @@ local fn_writefile = Core.hasFn("writefile")
 local fn_readfile = Core.hasFn("readfile")
 local fn_delfile = Core.hasFn("delfile")
 local fn_listfiles = Core.hasFn("listfiles")
-local fn_customasset = Core.hasFn("getcustomasset") or Core.hasFn("getsynasset")
+local fn_customasset = Core.hasFn("getcustomasset")
 
 function Core.EnsureAssetsFolder()
 	if not (fn_isfolder and fn_makefolder) then
@@ -632,9 +699,6 @@ function Core.GetExecutorName()
 		end
 		if getexecutorname then
 			return getexecutorname()
-		end
-		if syn and syn.get_executor_name then
-			return syn.get_executor_name()
 		end
 		return nil
 	end)
@@ -1917,6 +1981,7 @@ do
 		Cards = setmetatable({}, { __mode = "k" }),
 		Stages = setmetatable({}, { __mode = "k" }),
 		Tiles = setmetatable({}, { __mode = "k" }),
+		ToggleRenderers = setmetatable({}, { __mode = "k" }),
 		Conn = nil,
 		Accum = 0,
 		Clock = 0,
@@ -2031,11 +2096,7 @@ do
 	end
 
 	function Fn.ShouldRunTicker()
-		local vfxOn = DexUI.Config.VfxEnabled ~= false
-		if #Vfx.Waves > 0 then
-			return true
-		end
-		if not vfxOn or not (DexUI._Windows and #DexUI._Windows > 0) then
+		if not (DexUI._Windows and #DexUI._Windows > 0) then
 			return false
 		end
 		local hasOpen = false
@@ -2046,6 +2107,12 @@ do
 			end
 		end
 		if not hasOpen then
+			return false
+		end
+		if #Vfx.Waves > 0 then
+			return true
+		end
+		if DexUI.Config.VfxEnabled == false then
 			return false
 		end
 		return DexUI.Config.VfxBorderSweep ~= false
@@ -2910,6 +2977,13 @@ do
 				})
 			else
 				Vfx.DualGrads[grad] = nil
+			end
+		end
+		for card, renderFn in pairs(Vfx.ToggleRenderers) do
+			if card and card.Parent then
+				pcall(renderFn)
+			else
+				Vfx.ToggleRenderers[card] = nil
 			end
 		end
 		if Fn.ShouldRunTicker() then
@@ -3848,7 +3922,7 @@ function Core.AddContentScrollThumb(scroll, listLayout, thumbParent, janitor)
 			return
 		end
 		queued = true
-		Core.SafeDefer(function()
+		Core.QueueLayout(function()
 			queued = false
 			if thumb.Parent then
 				Fn.refreshThumb()
@@ -3934,9 +4008,54 @@ local IconSources = {
 local IconCache = {}
 local IconLoading = {}
 
+local TryLoadCachedIconPack
+TryLoadCachedIconPack = function(source)
+	if not (fn_isfile and fn_readfile and loadstring) then
+		return nil
+	end
+	local path = ASSETS_FOLDER .. "/icons/" .. tostring(source) .. ".luau"
+	local okEx, exists = pcall(fn_isfile, path)
+	if not okEx or not exists then
+		return nil
+	end
+	local okRd, body = pcall(fn_readfile, path)
+	if not okRd or type(body) ~= "string" or #body < 16 then
+		return nil
+	end
+	local okFn, chunk = pcall(loadstring, body)
+	if not okFn or type(chunk) ~= "function" then
+		return nil
+	end
+	local okRun, data = pcall(chunk)
+	if okRun and type(data) == "table" and next(data) ~= nil then
+		return data
+	end
+	return nil
+end
+
+local SaveCachedIconPack
+SaveCachedIconPack = function(source, body)
+	if not (fn_writefile and Core.EnsureAssetsFolder()) then
+		return
+	end
+	if fn_isfolder and fn_makefolder then
+		local dir = ASSETS_FOLDER .. "/icons"
+		if not fn_isfolder(dir) then
+			pcall(fn_makefolder, dir)
+		end
+	end
+	pcall(fn_writefile, ASSETS_FOLDER .. "/icons/" .. tostring(source) .. ".luau", body)
+end
+
 function Core.LoadIconSource(source)
 	if IconCache[source] ~= nil then
 		return IconCache[source] or nil
+	end
+
+	local diskCached = TryLoadCachedIconPack(source)
+	if diskCached then
+		IconCache[source] = diskCached
+		return diskCached
 	end
 
 	if IconLoading[source] then
@@ -3954,13 +4073,24 @@ function Core.LoadIconSource(source)
 	end
 
 	IconLoading[source] = true
-	local ok, data = pcall(function()
-		return loadstring(game:HttpGet(url))()
+	local ok, body = pcall(function()
+		return game:HttpGet(url)
 	end)
+	local data = nil
+	if ok and type(body) == "string" and #body >= 16 and loadstring then
+		local okFn, chunk = pcall(loadstring, body)
+		if okFn and type(chunk) == "function" then
+			local okRun, tbl = pcall(chunk)
+			if okRun and type(tbl) == "table" then
+				data = tbl
+			end
+		end
+	end
 	IconLoading[source] = nil
 
-	if ok and type(data) == "table" then
+	if type(data) == "table" then
 		IconCache[source] = data
+		SaveCachedIconPack(source, body)
 		return data
 	end
 
@@ -4150,7 +4280,9 @@ end
 function DexUI:PreloadIcons(sources)
 	local list = sources or { DexUI.Config.DefaultIconPack or "Lucide" }
 	for _, src in ipairs(list) do
-		Core.SafeSpawn(Core.LoadIconSource, src)
+		if IconCache[src] == nil then
+			Core.SafeSpawn(Core.LoadIconSource, src)
+		end
 	end
 end
 
@@ -6655,6 +6787,9 @@ function Core.AddTitleDesc(card, x, rightReserve, title, description, baseHeight
 	titleLabel.ZIndex = Z.Content + 1
 	titleLabel.Parent = card
 
+	local topInit = math.floor((baseHeight - titleH) / 2)
+	titleLabel.Position = UDim2.fromOffset(x, topInit)
+
 	local descLabel
 	if hasDesc then
 		descLabel = Instance.new("TextLabel")
@@ -6670,7 +6805,7 @@ function Core.AddTitleDesc(card, x, rightReserve, title, description, baseHeight
 		descLabel.TextYAlignment = Enum.TextYAlignment.Top
 		descLabel.Size =
 			UDim2.new(1, -(x + (type(rightReserve) == "function" and rightReserve() or rightReserve)), 0, descH)
-		descLabel.Position = UDim2.fromOffset(x, titleH + gap)
+		descLabel.Position = UDim2.fromOffset(x, topInit + titleH + gap)
 		descLabel.ZIndex = Z.Content + 1
 		descLabel.Parent = card
 	end
@@ -6726,8 +6861,12 @@ function Core.AddTitleDesc(card, x, rightReserve, title, description, baseHeight
 		end
 	end
 
-	card:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.relayout)
-	Core.SafeDefer(Fn.relayout)
+	if hasDesc or type(rightReserve) == "function" or delta > 2 then
+		card:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+			Core.QueueLayout(Fn.relayout)
+		end)
+		Core.QueueLayout(Fn.relayout)
+	end
 
 	return titleLabel, descLabel, Fn.relayout, function()
 		return lastTopPortion
@@ -10781,7 +10920,7 @@ function Tab:AddSubTab(nameOrOpts)
 					return
 				end
 				queued = true
-				Core.SafeDefer(function()
+				Core.QueueLayout(function()
 					queued = false
 					if self._updateSubTabScrollbar then
 						self._updateSubTabScrollbar()
@@ -11541,7 +11680,10 @@ function Core.RegisterFlag(opts, api, kind)
 	if bound and settingKey and not (bound.Ignore and bound.Ignore[settingKey]) and type(bound.Data) == "table" then
 		local savedVal = bound.Data[settingKey]
 		if savedVal ~= nil and not opts.SkipSavedLoad and type(api.Set) == "function" then
-			pcall(api.Set, api, Core.Deserialize(savedVal), true)
+			local deserialized = Core.Deserialize(savedVal)
+			if type(deserialized) == "table" or deserialized ~= api.Value then
+				pcall(api.Set, api, deserialized, true)
+			end
 		elseif savedVal == nil and api.Value ~= nil then
 			bound.Data[settingKey] = Core.Serialize(api.Value)
 		end
@@ -11747,7 +11889,7 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 	end
 	row:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.fitRule)
 	holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.fitRule)
-	Core.SafeDefer(Fn.fitRule)
+	Core.QueueLayout(Fn.fitRule)
 
 	local toggleButton = Instance.new("TextButton")
 	toggleButton.Name = "Collapse"
@@ -12003,7 +12145,7 @@ function Tab:AddLineText(text)
 	end
 
 	holder:GetPropertyChangedSignal("AbsoluteSize"):Connect(Fn.relayout)
-	Core.SafeDefer(Fn.relayout)
+	Core.QueueLayout(Fn.relayout)
 
 	return {
 		Instance = holder,
@@ -15343,10 +15485,15 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 		end
 		switchGradient.Enabled = state and DexUI.Config.DualToneEnabled ~= false
 	end
-	self._janitor:Add(DexUI.ThemeChanged.Connect(function()
+	function Fn.paintToggleTheme()
 		Fn.paintSwitchGrad()
 		switchBg.BackgroundColor3 = Fn.switchColor()
-	end))
+	end
+	if DexUI._Vfx and DexUI._Vfx.ToggleRenderers then
+		DexUI._Vfx.ToggleRenderers[card] = Fn.paintToggleTheme
+	else
+		self._janitor:Add(DexUI.ThemeChanged.Connect(Fn.paintToggleTheme))
+	end
 
 	function Fn.render()
 		local anim = 0.28
@@ -15436,7 +15583,15 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 		Instance = card,
 		Value = state,
 		Set = function(_, value, silent)
-			state = value == true
+			local nextState = value == true
+			if nextState == state then
+				api.Value = state
+				if not silent then
+					Fn.fireChanged(state)
+				end
+				return
+			end
+			state = nextState
 			api.Value = state
 			Fn.render()
 			if not silent then
@@ -15500,8 +15655,10 @@ function Tab:AddProgress(opts)
 		local tp = getTopPortion and getTopPortion() or baseHeight
 		valueLabel.Position = UDim2.new(1, -14, 0, math.floor(tp / 2))
 	end
-	card:GetPropertyChangedSignal("Size"):Connect(Fn.syncValPos)
-	Core.SafeDefer(Fn.syncValPos)
+	if hasDesc then
+		card:GetPropertyChangedSignal("Size"):Connect(Fn.syncValPos)
+		Core.QueueLayout(Fn.syncValPos)
+	end
 
 	local track = Instance.new("Frame")
 	track.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -15661,7 +15818,7 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 			card.Size = UDim2.new(1, 0, 0, needH)
 		end
 		card:GetPropertyChangedSignal("AbsoluteSize"):Connect(SubFn.fitSliderH)
-		Core.SafeDefer(SubFn.fitSliderH)
+		Core.QueueLayout(SubFn.fitSliderH)
 	end
 
 	local valueLabel = Instance.new("TextLabel")
@@ -15988,7 +16145,15 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		Instance = card,
 		Value = value,
 		Set = function(_, v, silent)
-			moveTo(Core.SnapToIncrement(tonumber(v) or min, min, max, increment), true)
+			local nextVal = Core.SnapToIncrement(math.clamp(tonumber(v) or min, min, max), min, max, increment)
+			if nextVal == value then
+				api.Value = value
+				if not silent then
+					Fn.fireChanged(value)
+				end
+				return
+			end
+			moveTo(nextVal, true)
 			api.Value = value
 			if not silent then
 				Fn.fireChanged(value)
@@ -16231,11 +16396,14 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	local card = Core.BaseCard(self._page, height)
 	local textX = Core.AddLeadingIcon(card, opts.Icon, height)
 
+	local initialTxt = Fn.formatValue()
+	local pillWidth = math.clamp(Core.MeasureText(initialTxt, 12, 400) + 38, 86, 168)
+
 	local valuePill = Instance.new("Frame")
 	valuePill.Name = "ValuePill"
 	valuePill.AnchorPoint = Vector2.new(1, 0.5)
 	valuePill.Position = UDim2.new(1, -12, 0.5, 0)
-	valuePill.Size = UDim2.fromOffset(124, 26)
+	valuePill.Size = UDim2.fromOffset(pillWidth, 26)
 	valuePill.BackgroundColor3 = DexUI.Theme.Background
 	valuePill.BackgroundTransparency = 0.25
 	valuePill.BorderSizePixel = 0
@@ -16252,7 +16420,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	local valueLabel = Instance.new("TextLabel")
 	valueLabel.BackgroundTransparency = 1
 	valueLabel.FontFace = DexUI.Theme.Font
-	valueLabel.Text = Fn.formatValue()
+	valueLabel.Text = initialTxt
 	valueLabel.TextColor3 = DexUI.Theme.Text
 	Core.Role(valueLabel, "Text")
 	valueLabel.TextSize = 12
@@ -16275,7 +16443,6 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	chevron.ZIndex = Z.Content + 2
 	chevron.Parent = valuePill
 
-	local pillWidth = 124
 	local _, _, refreshDropdownLayout = Core.AddTitleDesc(card, textX, function()
 		return pillWidth + 22
 	end, opts.Text or "Dropdown", opts.Description, height)
@@ -16292,7 +16459,6 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 			refreshDropdownLayout()
 		end
 	end
-	Core.SafeDefer(Fn.syncValuePill)
 
 	local click = Instance.new("TextButton")
 	click.Text = ""
@@ -21014,8 +21180,13 @@ do
 		return raw
 	end
 
+	I18n.Roots = {}
+	I18n.BoundRoots = setmetatable({}, { __mode = "k" })
+	I18n.BoundActive = false
+	I18n.Writing = nil
+
 	function I18n.ApplyObj(obj)
-		if not obj or not obj.Parent then
+		if not obj or not obj.Parent or I18n.Writing == obj then
 			return
 		end
 		if obj:IsA("TextBox") then
@@ -21037,7 +21208,9 @@ do
 						last = type(last) == "table" and last or {}
 						last.ph = out
 						I18n.LastApplied[obj] = last
+						I18n.Writing = obj
 						obj.PlaceholderText = out
+						I18n.Writing = nil
 					end
 				end
 			end
@@ -21066,7 +21239,9 @@ do
 				last = type(last) == "table" and last or {}
 				last.txt = out
 				I18n.LastApplied[obj] = last
+				I18n.Writing = obj
 				obj.Text = out
+				I18n.Writing = nil
 			end
 		end
 	end
@@ -21082,7 +21257,9 @@ do
 			obj:SetAttribute("DexUII18nBound", true)
 			I18n.ApplyObj(obj)
 			obj:GetPropertyChangedSignal("PlaceholderText"):Connect(function()
-				I18n.ApplyObj(obj)
+				if I18n.Writing ~= obj then
+					I18n.ApplyObj(obj)
+				end
 			end)
 		elseif obj:IsA("TextLabel") or obj:IsA("TextButton") then
 			if obj.Name == "LogLine" or obj:GetAttribute("DexUINoTranslate") or obj:GetAttribute("DexUII18nBound") then
@@ -21091,12 +21268,47 @@ do
 			obj:SetAttribute("DexUII18nBound", true)
 			I18n.ApplyObj(obj)
 			obj:GetPropertyChangedSignal("Text"):Connect(function()
-				I18n.ApplyObj(obj)
+				if I18n.Writing ~= obj then
+					I18n.ApplyObj(obj)
+				end
 			end)
 		end
 	end
 
+	function I18n.ActivateRoot(rootGui)
+		if not rootGui or I18n.BoundRoots[rootGui] then
+			return
+		end
+		I18n.BoundRoots[rootGui] = true
+		rootGui.DescendantAdded:Connect(function(inst)
+			I18n.BindObj(inst)
+		end)
+		for _, inst in ipairs(rootGui:GetDescendants()) do
+			I18n.BindObj(inst)
+		end
+	end
+
+	function I18n.EnsureActiveBindings()
+		if I18n.BoundActive or I18n.Active == "en" then
+			return
+		end
+		I18n.BoundActive = true
+		for i = #I18n.Roots, 1, -1 do
+			local rootGui = I18n.Roots[i]
+			if rootGui and rootGui.Parent then
+				I18n.ActivateRoot(rootGui)
+			else
+				table.remove(I18n.Roots, i)
+			end
+		end
+	end
+
 	function I18n.RefreshAll()
+		local justBound = (not I18n.BoundActive) and I18n.Active ~= "en"
+		I18n.EnsureActiveBindings()
+		if justBound or next(I18n.Tracked) == nil then
+			return
+		end
 		for obj in pairs(I18n.Tracked) do
 			if obj and obj.Parent then
 				I18n.ApplyObj(obj)
@@ -21110,11 +21322,12 @@ do
 		if not rootGui then
 			return
 		end
-		rootGui.DescendantAdded:Connect(function(inst)
-			I18n.BindObj(inst)
-		end)
-		for _, inst in ipairs(rootGui:GetDescendants()) do
-			I18n.BindObj(inst)
+		if not table.find(I18n.Roots, rootGui) then
+			table.insert(I18n.Roots, rootGui)
+		end
+		if I18n.Active ~= "en" then
+			I18n.BoundActive = true
+			I18n.ActivateRoot(rootGui)
 		end
 	end
 
@@ -21166,7 +21379,9 @@ do
 				dst[k] = v
 			end
 		end
-		I18n.RefreshAll()
+		if I18n.Active == norm then
+			I18n.RefreshAll()
+		end
 		return true
 	end
 
