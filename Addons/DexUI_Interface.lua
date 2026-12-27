@@ -1272,9 +1272,9 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 			lib:SetFloatingButtonStyle("Glass Gradient")
 		end
 		Fn.SetFloatingIcon(floatingIconOptions[1])
-		floatingSizeSlider:Set(46)
+		floatingSizeSlider:Set(40)
 		floatingOpacitySlider:Set(8)
-		floatingStrokeSlider:Set(1.8)
+		floatingStrokeSlider:Set(2.4)
 		floatingLockToggle:Set(true)
 		floatingVfxDrop:Set({ "Rotating Gradient Ring", "Glow Halo", "Breathing Pulse", "Click Ripple", "Hover Bounce" })
 		if type(lib.SetFloatingButtonPosition) == "function" then
