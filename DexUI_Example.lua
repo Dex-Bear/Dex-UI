@@ -17,8 +17,10 @@ local Window = Library:CreateWindow{
 local FloatingButton = Window:AddFloatingButton{
 	Name = "DexUIFloatingLauncher",
 	Icon = "Lucide:layers",
-	Size = 46,
-	Position = UDim2.new(0, 108, 0, 14)
+	Size = 40,
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 15, 0.22, 0),
+	Locked = true
 }
 
 Window:AddDefaultCreditsPanel{
@@ -141,15 +143,109 @@ do
 		end
 	})
 
+	local MiniOverview = Library:CreateDynamicIsland{
+		Name = "DexUIMiniOverview",
+		Title = "Script Status",
+		Uptime = "Demo",
+		AnchorGui = Window._gui,
+		Visible = false,
+		Expanded = false
+	}
+
+	local MiniStartAt = os.clock()
+	local MiniOpen = false
+	local MiniConn = nil
+	local MiniFps = 60
+	local RunSvc = game:GetService("RunService")
+	local StatsSvc = game:GetService("Stats")
+	local PlayersSvc = game:GetService("Players")
+	local ExecRaw = (type(identifyexecutor) == "function" and select(2, pcall(identifyexecutor)))
+		or (type(getexecutorname) == "function" and select(2, pcall(getexecutorname)))
+		or "Executor"
+	local ExecShort = string.match(tostring(ExecRaw), "^([^%s]+)") or "Executor"
+	local UpdateMiniOverview
+	UpdateMiniOverview = function()
+		if not MiniOpen or Library.Unloaded then return end
+		local OkPing, PingVal = pcall(function()
+			return math.floor(StatsSvc.Network.ServerStatsItem["Data Ping"]:GetValue())
+		end)
+		local PingMs = OkPing and (tonumber(PingVal) or 0) or 0
+		local Elapsed = math.max(0, math.floor(os.clock() - MiniStartAt))
+		local UpTxt = string.format("%dh %dm %ds", math.floor(Elapsed / 3600), math.floor((Elapsed % 3600) / 60), Elapsed % 60)
+		local PlrCount = #PlayersSvc:GetPlayers() .. " / " .. tostring(PlayersSvc.MaxPlayers)
+		local St = Library.Status or {}
+		local GoodCol = St.success or Color3.fromRGB(87, 211, 160)
+		local WarnCol = St.warning or Color3.fromRGB(240, 194, 100)
+		local BadCol = St.error or Color3.fromRGB(240, 120, 143)
+		local FpsCol = MiniFps >= 50 and GoodCol or (MiniFps >= 30 and WarnCol or BadCol)
+		local PingCol = PingMs < 100 and GoodCol or (PingMs < 200 and WarnCol or BadCol)
+		local StatusKind = (MiniFps < 30 or PingMs >= 200) and "error" or ((MiniFps < 50 or PingMs >= 100) and "warning" or "success")
+		MiniOverview:SetStatus(StatusKind)
+		MiniOverview:SetSegments{
+			{ Text = tostring(MiniFps) .. " FPS", Color = FpsCol },
+			{ Text = tostring(PingMs) .. " ms", Color = PingCol },
+			{ Text = ExecShort },
+			{ Text = UpTxt, Dim = true }
+		}
+		MiniOverview:SetItems{
+			{ Label = "FPS", Value = tostring(MiniFps) .. " FPS", Color = FpsCol },
+			{ Label = "Ping", Value = tostring(PingMs) .. " ms", Color = PingCol },
+			{ Label = "Executor", Value = ExecShort },
+			{ Label = "Players", Value = PlrCount },
+			{ Label = "Uptime", Value = UpTxt },
+			{ Label = "Place Id", Value = tostring(game.PlaceId) }
+		}
+	end
+
+	Tabs.Overview:AddToggle("ShowMiniOverview", {
+		Title = "Show / Hide Mini Overview",
+		Description = "Docked Script Status bar that follows the main window (click to expand)",
+		Icon = "layout-dashboard",
+		Default = false,
+		Callback = function(Enabled)
+			MiniOpen = Enabled == true
+			if MiniConn then
+				MiniConn:Disconnect()
+				MiniConn = nil
+			end
+			if MiniOpen then
+				UpdateMiniOverview()
+				MiniOverview:SetVisible(true)
+				local Frames = 0
+				local Stamp = os.clock()
+				MiniConn = RunSvc.RenderStepped:Connect(function()
+					if not MiniOpen or Library.Unloaded then
+						if MiniConn then
+							MiniConn:Disconnect()
+							MiniConn = nil
+						end
+						return
+					end
+					Frames += 1
+					local Dt = os.clock() - Stamp
+					if Dt >= 1 then
+						MiniFps = math.floor(Frames / Dt + 0.5)
+						Frames = 0
+						Stamp = os.clock()
+						UpdateMiniOverview()
+					end
+				end)
+			else
+				MiniOverview:SetVisible(false)
+			end
+		end
+	})
+
 	Tabs.Overview:AddSection{ Text = "Changelog", Icon = "history", Collapsed = true }
 
 	Tabs.Overview:AddChangelogEntry{
 		Version = "Dex UI v1.0.0",
-		Date = "Release",
+		Date = "Latest",
 		Changes = {
-			{ Type = "Added", Text = "Standalone DexUI_Library, DexUI_Interface, and DexUI_BugReport addons" },
-			{ Type = "Added", Text = "Selectable Lucide/Phosphor/Material/SF icon packs, Shader Moods, and 6 Roblox Lighting VFX" },
-			{ Type = "Improved", Text = "Hidden clean edge scrollbars, Fluent-compatible Create* API, and responsive loadout slots" }
+			{ Type = "Added", Text = "Window-docked CreateDynamicIsland Script Status bar with SetSegments, SetItems, and staggered wave reveal" },
+			{ Type = "Added", Text = "40px Floating Button with color-blending RingOverlay, AnchorPoint support, and Locked = true default" },
+			{ Type = "Improved", Text = "Identity capability guard (Core.RestoreIdentity + SafeSignalFn) fixing fitRule/signal Plugin access errors" },
+			{ Type = "Added", Text = "Standalone DexUI_Library, DexUI_Interface, and DexUI_BugReport addons with icon packs & lighting VFX" }
 		}
 	}
 end
