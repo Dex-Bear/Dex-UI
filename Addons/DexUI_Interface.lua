@@ -770,7 +770,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 
 	buttonHubTab:AddButton({
 		Text = "Reset Button Position",
-		Description = "Returns the floating button back to its default top-left slot",
+		Description = "Returns the floating button back to its default left slot",
 		Icon = "rotate-ccw",
 		Callback = function()
 			syncingBtn = true
@@ -1274,8 +1274,8 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		Fn.SetFloatingIcon(floatingIconOptions[1])
 		floatingSizeSlider:Set(46)
 		floatingOpacitySlider:Set(8)
-		floatingStrokeSlider:Set(2.2)
-		floatingLockToggle:Set(false)
+		floatingStrokeSlider:Set(1.8)
+		floatingLockToggle:Set(true)
 		floatingVfxDrop:Set({ "Rotating Gradient Ring", "Glow Halo", "Breathing Pulse", "Click Ripple", "Hover Bounce" })
 		if type(lib.SetFloatingButtonPosition) == "function" then
 			lib:SetFloatingButtonPosition("Reset Default")

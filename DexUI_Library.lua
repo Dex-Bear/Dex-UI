@@ -339,12 +339,12 @@ DexUI.Config = {
 	FloatingShape = "Circle",
 	FloatingStyle = "Glass Gradient",
 	FloatingOpacity = 0.08,
-	FloatingStrokeThickness = 1.4,
-	FloatingLocked = false,
+	FloatingStrokeThickness = 1.8,
+	FloatingLocked = true,
 	FloatingVfxFloat = false,
-	FloatingVfxRingSpin = false,
-	FloatingVfxPulse = false,
-	FloatingVfxHalo = false,
+	FloatingVfxRingSpin = true,
+	FloatingVfxPulse = true,
+	FloatingVfxHalo = true,
 	FloatingLabel = "",
 	FontName = "Figtree",
 	TextSizeOffset = 0,
@@ -8315,8 +8315,11 @@ function Window:AddFloatingButton(opts)
 
 	local holder = Instance.new("Frame")
 	holder.Name = opts.Name or "DexUIFloatingLauncher"
-	holder.AnchorPoint = Vector2.new(0, 0)
-	holder.Position = opts.Position or UDim2.new(0, 108, 0, 14)
+	if opts.Locked ~= nil then
+		DexUI.Config.FloatingLocked = opts.Locked == true
+	end
+	holder.AnchorPoint = opts.AnchorPoint or Vector2.new(0, 0.5)
+	holder.Position = opts.Position or UDim2.new(0, 15, 0.22, 0)
 	holder.Size = UDim2.fromOffset(btnSize, btnSize)
 	holder.BackgroundTransparency = 1
 	holder.BorderSizePixel = 0
@@ -8354,6 +8357,7 @@ function Window:AddFloatingButton(opts)
 	plate.BackgroundColor3 = DexUI.Tone("Well")
 	plate.BackgroundTransparency = 0.08
 	plate.BorderSizePixel = 0
+	plate.ClipsDescendants = true
 	plate.ZIndex = holder.ZIndex
 	plate.Parent = bobFrame
 	local plateCorner = Core.Corner(plate, 999)
@@ -8364,13 +8368,17 @@ function Window:AddFloatingButton(opts)
 	plateGrad.Enabled = false
 	plateGrad.Parent = plate
 
-	local ringStroke, ringGrad
-	if DexUI._Vfx and DexUI._Vfx.AddDirectionalStroke then
-		ringStroke, ringGrad = DexUI._Vfx.AddDirectionalStroke(plate, 2.2, 0.06, 0.45, 35, true, 1.35)
-	else
-		ringStroke = Core.Stroke(plate, DexUI.Theme.Accent, 2.2, 0.12)
-		Core.Role(ringStroke, "Accent")
-	end
+	local ringStroke = Core.Stroke(plate, Color3.new(1, 1, 1), 1.8, 0.08)
+	ringStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	local ringGrad = Instance.new("UIGradient")
+	ringGrad.Name = "AccentStrokeGrad"
+	ringGrad.Rotation = 35
+	ringGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, DexUI.Theme.Glow or DexUI.Theme.Accent),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(240, 246, 255)),
+		ColorSequenceKeypoint.new(1, DexUI.Theme.Accent),
+	})
+	ringGrad.Parent = ringStroke
 
 	local scale = Instance.new("UIScale")
 	scale.Scale = 1
@@ -8381,10 +8389,10 @@ function Window:AddFloatingButton(opts)
 	iconImg.BackgroundTransparency = 1
 	iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
 	iconImg.Position = UDim2.fromScale(0.5, 0.5)
-	iconImg.Size = UDim2.fromScale(0.5, 0.5)
-	iconImg.ScaleType = Enum.ScaleType.Fit
+	iconImg.Size = UDim2.fromScale(1, 1)
+	iconImg.ScaleType = Enum.ScaleType.Crop
 	iconImg.ZIndex = holder.ZIndex + 2
-	iconImg.Parent = bobFrame
+	iconImg.Parent = plate
 	local iconCorner = Core.Corner(iconImg, 999)
 	local currentLabel = tostring(opts.Label or DexUI.Config.FloatingLabel or "")
 
@@ -8423,12 +8431,14 @@ function Window:AddFloatingButton(opts)
 		hubLabel.Text = currentLabel
 		hubLabel.Visible = currentLabel ~= "" and currentShape ~= "Diamond"
 		if currentLabel ~= "" and currentShape ~= "Diamond" then
+			iconImg.Parent = bobFrame
 			iconImg.AnchorPoint = Vector2.new(0, 0.5)
-			iconImg.Position = UDim2.new(0, math.round(h * 0.24), 0.5, 0)
-			iconImg.Size = UDim2.fromOffset(math.round(h * 0.5), math.round(h * 0.5))
-			hubLabel.Position = UDim2.new(0, math.round(h * 0.82), 0.5, 0)
-			hubLabel.Size = UDim2.new(1, -math.round(h * 0.94), 1, 0)
+			iconImg.Position = UDim2.new(0, math.round(h * 0.2), 0.5, 0)
+			iconImg.Size = UDim2.fromOffset(math.round(h * 0.62), math.round(h * 0.62))
+			hubLabel.Position = UDim2.new(0, math.round(h * 0.9), 0.5, 0)
+			hubLabel.Size = UDim2.new(1, -math.round(h * 1.0), 1, 0)
 		else
+			iconImg.Parent = plate
 			iconImg.AnchorPoint = Vector2.new(0.5, 0.5)
 			iconImg.Position = UDim2.fromScale(0.5, 0.5)
 		end
@@ -8510,7 +8520,8 @@ function Window:AddFloatingButton(opts)
 	clickBtn.ZIndex = holder.ZIndex + 3
 	clickBtn.Parent = holder
 
-	local pulseTween, floatTween
+	local pulseTween, floatTween, ringSpinConn
+	local ringAngle = 0
 	function Fn.refreshVfx()
 		local haloOn = DexUI.Config.FloatingVfxHalo ~= false
 		local spinOn = DexUI.Config.FloatingVfxRingSpin ~= false
@@ -8600,12 +8611,30 @@ function Window:AddFloatingButton(opts)
 
 		if ringGrad then
 			ringGrad.Enabled = spinOn
-			ringStroke.Color = spinOn and Color3.new(1, 1, 1) or DexUI.Tone("Line2")
+			ringStroke.Color = spinOn and Color3.new(1, 1, 1) or dualA
+			ringStroke.Transparency = spinOn and 0.08 or 0.22
 			ringGrad.Color = ColorSequence.new({
 				ColorSequenceKeypoint.new(0, dualB),
-				ColorSequenceKeypoint.new(0.5, dualA),
-				ColorSequenceKeypoint.new(1, dualB),
+				ColorSequenceKeypoint.new(0.45, Color3.fromRGB(240, 246, 255)),
+				ColorSequenceKeypoint.new(1, dualA),
 			})
+		end
+		if spinOn and not ringSpinConn then
+			ringSpinConn = RunService.Heartbeat:Connect(Core.SafeSignalFn(function(dt)
+				if not holder.Parent then
+					if ringSpinConn then
+						ringSpinConn:Disconnect()
+						ringSpinConn = nil
+					end
+					return
+				end
+				if not holder.Visible or DexUI.Config.FloatingVfxRingSpin == false then return end
+				ringAngle = (ringAngle + dt * 58) % 360
+				ringGrad.Rotation = ringAngle
+			end))
+		elseif not spinOn and ringSpinConn then
+			ringSpinConn:Disconnect()
+			ringSpinConn = nil
 		end
 		if pulseTween then
 			pcall(function() pulseTween:Cancel() end)
@@ -8739,7 +8768,7 @@ function Window:AddFloatingButton(opts)
 				["Bottom Left"] = UDim2.new(0, 22, 1, -(h + 22)),
 				["Bottom Center"] = UDim2.new(0.5, -math.floor(w / 2), 1, -(h + 22)),
 				["Bottom Right"] = UDim2.new(1, -(w + 22), 1, -(h + 22)),
-				["Reset Default"] = opts.Position or UDim2.new(0, 108, 0, 14),
+				["Reset Default"] = opts.Position or UDim2.new(0, 15, 0.22, 0),
 			}
 			local pos = targets[preset] or targets["Reset Default"]
 			Core.Tween(holder, { Position = pos }, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -8754,6 +8783,10 @@ function Window:AddFloatingButton(opts)
 		end,
 		Destroy = function()
 			DexUI._FloatingButtons[handle] = nil
+			if ringSpinConn then
+				ringSpinConn:Disconnect()
+				ringSpinConn = nil
+			end
 			if pulseTween then
 				pcall(function() pulseTween:Cancel() end)
 				pulseTween = nil
@@ -8794,6 +8827,7 @@ function DexUI:CreateDynamicIsland(Opts)
 			Instance = Instance.new("Frame"),
 			SetText = function() end,
 			SetCompact = function() end,
+			SetSegments = function() end,
 			SetTitle = function() end,
 			SetBadge = function() end,
 			SetStatus = function() end,
@@ -8814,30 +8848,22 @@ function DexUI:CreateDynamicIsland(Opts)
 	local IsVisible = Opts.Visible == true
 	local IsExpanded = Opts.Expanded == true
 	local IsDestroyed = false
-	local DragMoved = false
-	local HasCustomPos = false
 	local OnVisChanged = type(Opts.OnVisibilityChanged) == "function" and Opts.OnVisibilityChanged or nil
-	local OnStop = type(Opts.OnStop) == "function" and Opts.OnStop or nil
 	local StatusKind = tostring(Opts.Status or "success")
-	local BadgeCustomColor = Opts.BadgeColor
+	local TierText = tostring(Opts.Uptime or Opts.Badge or "")
+	local SegmentData = {}
 
 	local GetDims
 	GetDims = function()
 		local Cam = workspace.CurrentCamera
 		local Vp = Cam and Cam.ViewportSize or Vector2.new(1280, 720)
 		local Compact = IsMobileDevice or math.min(Vp.X, Vp.Y) < 620
-		local PillW = Compact and math.min(268, math.max(206, Vp.X - 24)) or 308
-		local PillH = Compact and 32 or 34
-		local CardW = Compact and math.min(324, math.max(246, Vp.X - 22)) or 358
-		local CardH = Compact and 152 or 154
+		local PillW = Compact and math.min(312, math.max(244, Vp.X - 24)) or 352
+		local PillH = Compact and 34 or 36
+		local CardW = Compact and math.min(340, math.max(264, Vp.X - 24)) or 392
+		local CardH = Compact and 138 or 142
 		local TopY = Compact and 8 or 10
 		return PillW, PillH, CardW, CardH, TopY, Compact
-	end
-
-	local GetObsBg
-	GetObsBg = function()
-		local Th = DexUI.Theme
-		return Th.Background:Lerp(DexUI.Tone("Well"), 0.24)
 	end
 
 	local GetStatusColor
@@ -8847,12 +8873,23 @@ function DexUI:CreateDynamicIsland(Opts)
 		return DexUI.Theme.Accent
 	end
 
+	local GetBaseBg
+	GetBaseBg = function()
+		local Th = DexUI.Theme
+		return Th.Background:Lerp(Th.Surface, 0.24)
+	end
+
+	local VfxActive
+	VfxActive = function()
+		return DexUI.Config.VfxEnabled ~= false
+	end
+
 	local PillW, PillH, _, _, TopY = GetDims()
 
 	local Wrap = Instance.new("Frame")
 	Wrap.Name = Opts.Name or "DexUIDynamicIsland"
 	Wrap.AnchorPoint = Vector2.new(0.5, 0)
-	Wrap.Position = Opts.Position or UDim2.new(0.5, 0, 0, TopY)
+	Wrap.Position = UDim2.new(0.5, 0, 0, TopY)
 	Wrap.Size = UDim2.fromOffset(PillW, PillH)
 	Wrap.BackgroundTransparency = 1
 	Wrap.BorderSizePixel = 0
@@ -8862,28 +8899,30 @@ function DexUI:CreateDynamicIsland(Opts)
 	Jan:Add(Wrap)
 
 	local WrapScale = Instance.new("UIScale")
-	WrapScale.Scale = IsVisible and 1 or 0.88
+	WrapScale.Scale = IsVisible and 1 or 0.92
 	WrapScale.Parent = Wrap
 
-	local Halo = Instance.new("ImageLabel")
-	Halo.Name = "AuraHalo"
-	Halo.BackgroundTransparency = 1
-	Halo.AnchorPoint = Vector2.new(0.5, 0.5)
-	Halo.Position = UDim2.fromScale(0.5, 0.5)
-	Halo.Size = UDim2.new(1, 34, 1, 26)
-	Halo.Image = "rbxassetid://127994770257821"
-	Halo.ImageColor3 = DexUI.Theme.Accent
-	Halo.ImageTransparency = 0.62
-	Halo.ScaleType = Enum.ScaleType.Slice
-	Halo.SliceCenter = Rect.new(24, 24, 232, 232)
-	Halo.ZIndex = Wrap.ZIndex
-	Halo.Parent = Wrap
+	local Shadow = Instance.new("ImageLabel")
+	Shadow.Name = "Shadow"
+	Shadow.BackgroundTransparency = 1
+	Shadow.AnchorPoint = Vector2.new(0.5, 0.5)
+	Shadow.Position = UDim2.new(0.5, 0, 0.5, 4)
+	Shadow.Size = UDim2.new(1, 28, 1, 22)
+	Shadow.Image = "rbxassetid://127994770257821"
+	Shadow.ImageColor3 = Color3.new(0, 0, 0)
+	Shadow.ImageTransparency = 0.62
+	Shadow.ScaleType = Enum.ScaleType.Slice
+	Shadow.SliceCenter = Rect.new(24, 24, 232, 232)
+	Shadow.ZIndex = Wrap.ZIndex
+	Shadow.Parent = Wrap
 
-	local Shell = Instance.new("Frame")
+	local Shell = Instance.new("TextButton")
 	Shell.Name = "IslandShell"
+	Shell.AutoButtonColor = false
+	Shell.Text = ""
 	Shell.Size = UDim2.fromScale(1, 1)
-	Shell.BackgroundColor3 = GetObsBg()
-	Shell.BackgroundTransparency = 0.05
+	Shell.BackgroundColor3 = GetBaseBg()
+	Shell.BackgroundTransparency = 0.04
 	Shell.BorderSizePixel = 0
 	Shell.ClipsDescendants = true
 	Shell.ZIndex = Wrap.ZIndex + 1
@@ -8891,200 +8930,191 @@ function DexUI:CreateDynamicIsland(Opts)
 
 	local ShellCorner = Core.Corner(Shell, math.floor(PillH / 2))
 
-	local ShellGrad = Instance.new("UIGradient")
-	ShellGrad.Name = "GlassDepth"
-	ShellGrad.Rotation = 90
-	ShellGrad.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, DexUI.Theme.Surface:Lerp(DexUI.Theme.Background, 0.35)),
-		ColorSequenceKeypoint.new(0.55, GetObsBg()),
-		ColorSequenceKeypoint.new(1, DexUI.Theme.Background),
-	})
-	ShellGrad.Parent = Shell
-
-	local RimStroke = Core.Stroke(Shell, Color3.new(1, 1, 1), 1.65, 0.06)
+	local RimStroke = Core.Stroke(Shell, Color3.new(1, 1, 1), 1.25, 0.14)
 	RimStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	local RimGrad = Instance.new("UIGradient")
-	RimGrad.Name = "IslandBorderFlow"
+	RimGrad.Name = "BorderFlow"
 	RimGrad.Rotation = 0
 	RimGrad.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, DexUI.Theme.Glow or DexUI.Theme.Accent),
-		ColorSequenceKeypoint.new(0.32, DexUI.Theme.Accent),
-		ColorSequenceKeypoint.new(0.6, DexUI.Theme.AccentDeep or DexUI.Theme.Surface),
-		ColorSequenceKeypoint.new(0.85, DexUI.Theme.Glow or DexUI.Theme.Accent),
-		ColorSequenceKeypoint.new(1, DexUI.Theme.Accent),
+		ColorSequenceKeypoint.new(0.28, DexUI.Theme.Accent),
+		ColorSequenceKeypoint.new(0.55, DexUI.Tone("Line2")),
+		ColorSequenceKeypoint.new(0.82, DexUI.Tone("Line2")),
+		ColorSequenceKeypoint.new(1, DexUI.Theme.Glow or DexUI.Theme.Accent),
 	})
 	RimGrad.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.04),
-		NumberSequenceKeypoint.new(0.35, 0.58),
-		NumberSequenceKeypoint.new(0.65, 0.72),
-		NumberSequenceKeypoint.new(1, 0.06),
+		NumberSequenceKeypoint.new(0, 0.08),
+		NumberSequenceKeypoint.new(0.35, 0.48),
+		NumberSequenceKeypoint.new(0.75, 0.68),
+		NumberSequenceKeypoint.new(1, 0.12),
 	})
 	RimGrad.Parent = RimStroke
 
-	local TopSheen = Instance.new("Frame")
-	TopSheen.Name = "TopSheen"
-	TopSheen.BackgroundColor3 = Color3.new(1, 1, 1)
-	TopSheen.BackgroundTransparency = 0.82
-	TopSheen.BorderSizePixel = 0
-	TopSheen.Position = UDim2.new(0, 16, 0, 0)
-	TopSheen.Size = UDim2.new(1, -32, 0, 1)
-	TopSheen.ZIndex = Shell.ZIndex + 2
-	TopSheen.Parent = Shell
-	local SheenTopGrad = Instance.new("UIGradient")
-	SheenTopGrad.Transparency = NumberSequence.new({
+	local TopHighlight = Instance.new("Frame")
+	TopHighlight.Name = "TopHairline"
+	TopHighlight.BackgroundColor3 = Color3.new(1, 1, 1)
+	TopHighlight.BackgroundTransparency = 0.88
+	TopHighlight.BorderSizePixel = 0
+	TopHighlight.Position = UDim2.new(0, 18, 0, 0)
+	TopHighlight.Size = UDim2.new(1, -36, 0, 1)
+	TopHighlight.ZIndex = Shell.ZIndex + 1
+	TopHighlight.Parent = Shell
+	local TopGrad = Instance.new("UIGradient")
+	TopGrad.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.5, 0.15),
+		NumberSequenceKeypoint.new(0.5, 0.25),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	SheenTopGrad.Parent = TopSheen
+	TopGrad.Parent = TopHighlight
 
 	local SheenClip, SheenBeam
 	if DexUI._Vfx and type(DexUI._Vfx.AddSheenSweep) == "function" then
-		SheenClip, SheenBeam = DexUI._Vfx.AddSheenSweep(Shell, 4.4, Shell.ZIndex + 1, 0.88)
+		SheenClip, SheenBeam = DexUI._Vfx.AddSheenSweep(Shell, 5.4, Shell.ZIndex + 1, 0.93)
 	end
 
-	-- Collapsed Pill Layer
+	-- Collapsed Pill (centered balanced segments, no logo, no stop button)
 	local PillLayer = Instance.new("Frame")
 	PillLayer.Name = "Pill"
 	PillLayer.BackgroundTransparency = 1
 	PillLayer.Size = UDim2.fromScale(1, 1)
-	PillLayer.ZIndex = Shell.ZIndex + 3
+	PillLayer.ZIndex = Shell.ZIndex + 2
 	PillLayer.Parent = Shell
 
+	local PillList = Instance.new("UIListLayout")
+	PillList.FillDirection = Enum.FillDirection.Horizontal
+	PillList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	PillList.VerticalAlignment = Enum.VerticalAlignment.Center
+	PillList.SortOrder = Enum.SortOrder.LayoutOrder
+	PillList.Padding = UDim.new(0, 10)
+	PillList.Parent = PillLayer
+
+	local PillPad = Instance.new("UIPadding")
+	PillPad.PaddingLeft = UDim.new(0, 16)
+	PillPad.PaddingRight = UDim.new(0, 16)
+	PillPad.Parent = PillLayer
+
+	local DotWrap = Instance.new("Frame")
+	DotWrap.Name = "DotWrap"
+	DotWrap.LayoutOrder = 1
+	DotWrap.BackgroundTransparency = 1
+	DotWrap.Size = UDim2.fromOffset(10, 10)
+	DotWrap.ZIndex = PillLayer.ZIndex + 1
+	DotWrap.Parent = PillLayer
+
+	local DotHalo = Instance.new("Frame")
+	DotHalo.AnchorPoint = Vector2.new(0.5, 0.5)
+	DotHalo.Position = UDim2.fromScale(0.5, 0.5)
+	DotHalo.Size = UDim2.fromOffset(12, 12)
+	DotHalo.BackgroundColor3 = GetStatusColor(StatusKind)
+	DotHalo.BackgroundTransparency = 0.72
+	DotHalo.BorderSizePixel = 0
+	DotHalo.ZIndex = DotWrap.ZIndex
+	DotHalo.Parent = DotWrap
+	Core.Corner(DotHalo, 999)
+
 	local StatusDot = Instance.new("Frame")
-	StatusDot.Name = "StatusDot"
-	StatusDot.AnchorPoint = Vector2.new(0, 0.5)
-	StatusDot.Position = UDim2.new(0, 12, 0.5, 0)
+	StatusDot.AnchorPoint = Vector2.new(0.5, 0.5)
+	StatusDot.Position = UDim2.fromScale(0.5, 0.5)
 	StatusDot.Size = UDim2.fromOffset(7, 7)
 	StatusDot.BackgroundColor3 = GetStatusColor(StatusKind)
 	StatusDot.BorderSizePixel = 0
-	StatusDot.ZIndex = PillLayer.ZIndex + 1
-	StatusDot.Parent = PillLayer
+	StatusDot.ZIndex = DotWrap.ZIndex + 1
+	StatusDot.Parent = DotWrap
 	Core.Corner(StatusDot, 999)
 
-	local PillHalo = Instance.new("Frame")
-	PillHalo.Name = "DotHalo"
-	PillHalo.AnchorPoint = Vector2.new(0.5, 0.5)
-	PillHalo.Position = UDim2.fromScale(0.5, 0.5)
-	PillHalo.Size = UDim2.fromOffset(14, 14)
-	PillHalo.BackgroundColor3 = StatusDot.BackgroundColor3
-	PillHalo.BackgroundTransparency = 0.72
-	PillHalo.BorderSizePixel = 0
-	PillHalo.ZIndex = PillLayer.ZIndex
-	PillHalo.Parent = StatusDot
-	Core.Corner(PillHalo, 999)
+	local SegLabels = {}
+	local SegDivs = {}
+	for Idx = 1, 4 do
+		if Idx > 1 then
+			local Div = Instance.new("Frame")
+			Div.Name = "Sep" .. tostring(Idx)
+			Div.LayoutOrder = Idx * 2 - 1
+			Div.Size = UDim2.fromOffset(1, 13)
+			Div.BackgroundColor3 = DexUI.Tone("Line2")
+			Div.BackgroundTransparency = 0.25
+			Div.BorderSizePixel = 0
+			Div.ZIndex = PillLayer.ZIndex + 1
+			Div.Parent = PillLayer
+			SegDivs[Idx] = Div
+		end
+		local Seg = Instance.new("TextLabel")
+		Seg.Name = "Seg" .. tostring(Idx)
+		Seg.LayoutOrder = Idx * 2
+		Seg.BackgroundTransparency = 1
+		Seg.AutomaticSize = Enum.AutomaticSize.X
+		Seg.Size = UDim2.fromOffset(0, 20)
+		Seg.FontFace = (Idx == 4) and DexUI.Theme.FontRegular or DexUI.Theme.Font
+		Seg.Text = ""
+		Seg.TextColor3 = (Idx == 4) and DexUI.Theme.TextDim or DexUI.Theme.Text
+		Seg.TextSize = (Idx == 4) and 12 or 13
+		Seg.TextYAlignment = Enum.TextYAlignment.Center
+		Seg.ZIndex = PillLayer.ZIndex + 1
+		Seg.Parent = PillLayer
+		SegLabels[Idx] = Seg
+	end
 
-	local PillLogo = Instance.new("ImageLabel")
-	PillLogo.Name = "Logo"
-	PillLogo.BackgroundTransparency = 1
-	PillLogo.AnchorPoint = Vector2.new(0, 0.5)
-	PillLogo.Position = UDim2.new(0, 26, 0.5, 0)
-	PillLogo.Size = UDim2.fromOffset(18, 18)
-	PillLogo.ScaleType = Enum.ScaleType.Fit
-	PillLogo.Image = tostring(Opts.Icon or "")
-	PillLogo.ZIndex = PillLayer.ZIndex + 1
-	PillLogo.Parent = PillLayer
-	Core.Corner(PillLogo, 999)
+	local FallbackCompact = Instance.new("TextLabel")
+	FallbackCompact.Name = "CompactText"
+	FallbackCompact.LayoutOrder = 2
+	FallbackCompact.BackgroundTransparency = 1
+	FallbackCompact.AutomaticSize = Enum.AutomaticSize.X
+	FallbackCompact.Size = UDim2.fromOffset(0, 20)
+	FallbackCompact.FontFace = DexUI.Theme.Font
+	FallbackCompact.Text = tostring(Opts.CompactText or "Script Status")
+	FallbackCompact.TextColor3 = DexUI.Theme.Text
+	FallbackCompact.TextSize = 13
+	FallbackCompact.Visible = false
+	FallbackCompact.ZIndex = PillLayer.ZIndex + 1
+	FallbackCompact.Parent = PillLayer
 
-	local PillText = Instance.new("TextLabel")
-	PillText.Name = "CompactText"
-	PillText.BackgroundTransparency = 1
-	PillText.AnchorPoint = Vector2.new(0, 0.5)
-	PillText.Position = UDim2.new(0, 50, 0.5, 0)
-	PillText.Size = UDim2.new(1, -122, 1, 0)
-	PillText.FontFace = DexUI.Theme.Font
-	PillText.Text = tostring(Opts.CompactText or Opts.Title or "Script Status")
-	PillText.TextColor3 = DexUI.Theme.Text
-	Core.Role(PillText, "Text")
-	PillText.TextSize = 11
-	PillText.TextTruncate = Enum.TextTruncate.AtEnd
-	PillText.TextXAlignment = Enum.TextXAlignment.Left
-	PillText.ZIndex = PillLayer.ZIndex + 1
-	PillText.Parent = PillLayer
-
-	local PillBadge = Instance.new("Frame")
-	PillBadge.Name = "Badge"
-	PillBadge.AnchorPoint = Vector2.new(1, 0.5)
-	PillBadge.Position = UDim2.new(1, -8, 0.5, 0)
-	PillBadge.AutomaticSize = Enum.AutomaticSize.X
-	PillBadge.Size = UDim2.fromOffset(0, 19)
-	PillBadge.BackgroundColor3 = BadgeCustomColor or DexUI.Theme.Accent
-	PillBadge.BackgroundTransparency = 0.84
-	PillBadge.BorderSizePixel = 0
-	PillBadge.ZIndex = PillLayer.ZIndex + 1
-	PillBadge.Parent = PillLayer
-	Core.Corner(PillBadge, 999)
-	local PillBadgeStroke = Core.Stroke(PillBadge, BadgeCustomColor or DexUI.Theme.Accent, 1, 0.55)
-	local PillBadgePad = Instance.new("UIPadding")
-	PillBadgePad.PaddingLeft = UDim.new(0, 7)
-	PillBadgePad.PaddingRight = UDim.new(0, 7)
-	PillBadgePad.Parent = PillBadge
-	local PillBadgeLbl = Instance.new("TextLabel")
-	PillBadgeLbl.BackgroundTransparency = 1
-	PillBadgeLbl.AutomaticSize = Enum.AutomaticSize.X
-	PillBadgeLbl.Size = UDim2.fromOffset(0, 19)
-	PillBadgeLbl.FontFace = DexUI.Theme.Font
-	PillBadgeLbl.Text = tostring(Opts.Badge or "Live")
-	PillBadgeLbl.TextColor3 = BadgeCustomColor or DexUI.Theme.Glow or DexUI.Theme.Accent
-	PillBadgeLbl.TextSize = 10
-	PillBadgeLbl.ZIndex = PillLayer.ZIndex + 2
-	PillBadgeLbl.Parent = PillBadge
-
-	-- Expanded Card Layer
+	-- Expanded Card (clean Dex UI layout, no logo, no stop button)
 	local CardLayer = Instance.new("Frame")
 	CardLayer.Name = "Expanded"
 	CardLayer.BackgroundTransparency = 1
 	CardLayer.Size = UDim2.fromScale(1, 1)
 	CardLayer.Visible = IsExpanded
-	CardLayer.ZIndex = Shell.ZIndex + 3
+	CardLayer.ZIndex = Shell.ZIndex + 2
 	CardLayer.Parent = Shell
 
 	local CardPad = Instance.new("UIPadding")
-	CardPad.PaddingTop = UDim.new(0, 10)
-	CardPad.PaddingBottom = UDim.new(0, 9)
-	CardPad.PaddingLeft = UDim.new(0, 12)
-	CardPad.PaddingRight = UDim.new(0, 12)
+	CardPad.PaddingTop = UDim.new(0, 11)
+	CardPad.PaddingBottom = UDim.new(0, 11)
+	CardPad.PaddingLeft = UDim.new(0, 14)
+	CardPad.PaddingRight = UDim.new(0, 14)
 	CardPad.Parent = CardLayer
 
 	local Header = Instance.new("Frame")
 	Header.Name = "Header"
 	Header.BackgroundTransparency = 1
-	Header.Size = UDim2.new(1, 0, 0, 26)
+	Header.Size = UDim2.new(1, 0, 0, 24)
 	Header.ZIndex = CardLayer.ZIndex + 1
 	Header.Parent = CardLayer
 
-	local CardLogo = Instance.new("ImageLabel")
-	CardLogo.Name = "Logo"
-	CardLogo.BackgroundTransparency = 1
-	CardLogo.AnchorPoint = Vector2.new(0, 0.5)
-	CardLogo.Position = UDim2.new(0, 0, 0.5, 0)
-	CardLogo.Size = UDim2.fromOffset(22, 22)
-	CardLogo.ScaleType = Enum.ScaleType.Fit
-	CardLogo.Image = tostring(Opts.Icon or "")
-	CardLogo.ZIndex = Header.ZIndex + 1
-	CardLogo.Parent = Header
-	Core.Corner(CardLogo, 999)
+	local HeaderDot = Instance.new("Frame")
+	HeaderDot.AnchorPoint = Vector2.new(0, 0.5)
+	HeaderDot.Position = UDim2.new(0, 0, 0.5, 0)
+	HeaderDot.Size = UDim2.fromOffset(7, 7)
+	HeaderDot.BackgroundColor3 = GetStatusColor(StatusKind)
+	HeaderDot.BorderSizePixel = 0
+	HeaderDot.ZIndex = Header.ZIndex + 1
+	HeaderDot.Parent = Header
+	Core.Corner(HeaderDot, 999)
 
 	local TitleLbl = Instance.new("TextLabel")
 	TitleLbl.Name = "Title"
 	TitleLbl.BackgroundTransparency = 1
 	TitleLbl.AnchorPoint = Vector2.new(0, 0.5)
-	TitleLbl.Position = UDim2.new(0, 29, 0.5, 0)
-	TitleLbl.Size = UDim2.new(0, 120, 1, 0)
+	TitleLbl.Position = UDim2.new(0, 15, 0.5, 0)
 	TitleLbl.AutomaticSize = Enum.AutomaticSize.X
+	TitleLbl.Size = UDim2.fromOffset(0, 22)
 	TitleLbl.FontFace = DexUI.Theme.Font
 	TitleLbl.Text = tostring(Opts.Title or "Script Status")
 	TitleLbl.TextColor3 = DexUI.Theme.Text
 	Core.Role(TitleLbl, "Text")
-	TitleLbl.TextSize = 13
+	TitleLbl.TextSize = 14
 	TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
 	TitleLbl.ZIndex = Header.ZIndex + 1
 	TitleLbl.Parent = Header
-
-	local TitleGrad = nil
-	if DexUI._Vfx and type(DexUI._Vfx.AnimTextGrad) == "function" then
-		TitleGrad = DexUI._Vfx.AnimTextGrad(TitleLbl, 3.6, 0)
-	end
 
 	local RightWrap = Instance.new("Frame")
 	RightWrap.Name = "Right"
@@ -9100,55 +9130,26 @@ function DexUI:CreateDynamicIsland(Opts)
 	RightList.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	RightList.VerticalAlignment = Enum.VerticalAlignment.Center
 	RightList.SortOrder = Enum.SortOrder.LayoutOrder
-	RightList.Padding = UDim.new(0, 6)
+	RightList.Padding = UDim.new(0, 8)
 	RightList.Parent = RightWrap
 
-	local UptimeLbl = Instance.new("TextLabel")
-	UptimeLbl.Name = "Uptime"
-	UptimeLbl.LayoutOrder = 1
-	UptimeLbl.BackgroundTransparency = 1
-	UptimeLbl.AutomaticSize = Enum.AutomaticSize.X
-	UptimeLbl.Size = UDim2.fromOffset(0, 20)
-	UptimeLbl.FontFace = DexUI.Theme.FontRegular
-	UptimeLbl.Text = tostring(Opts.Uptime or "00:00")
-	UptimeLbl.TextColor3 = DexUI.Theme.TextDim
-	Core.Role(UptimeLbl, "TextDim")
-	UptimeLbl.TextSize = 10
-	UptimeLbl.ZIndex = RightWrap.ZIndex + 1
-	UptimeLbl.Parent = RightWrap
-
-	local StopBtn = nil
-	if OnStop then
-		StopBtn = Instance.new("TextButton")
-		StopBtn.Name = "StopTween"
-		StopBtn.LayoutOrder = 2
-		StopBtn.AutoButtonColor = false
-		StopBtn.Text = ""
-		StopBtn.Size = UDim2.fromOffset(22, 22)
-		StopBtn.BackgroundColor3 = DexUI.Theme.Danger
-		StopBtn.BackgroundTransparency = 0.82
-		StopBtn.BorderSizePixel = 0
-		StopBtn.ZIndex = RightWrap.ZIndex + 2
-		StopBtn.Parent = RightWrap
-		Core.Corner(StopBtn, 7)
-		Core.Stroke(StopBtn, DexUI.Theme.Danger, 1, 0.52)
-		local StopSq = Instance.new("Frame")
-		StopSq.AnchorPoint = Vector2.new(0.5, 0.5)
-		StopSq.Position = UDim2.fromScale(0.5, 0.5)
-		StopSq.Size = UDim2.fromOffset(8, 8)
-		StopSq.BackgroundColor3 = DexUI.Theme.Danger
-		StopSq.BorderSizePixel = 0
-		StopSq.ZIndex = StopBtn.ZIndex + 1
-		StopSq.Parent = StopBtn
-		Core.Corner(StopSq, 2)
-		Jan:Add(StopBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
-			OnStop()
-		end)))
-	end
+	local TierLbl = Instance.new("TextLabel")
+	TierLbl.Name = "Tier"
+	TierLbl.LayoutOrder = 1
+	TierLbl.BackgroundTransparency = 1
+	TierLbl.AutomaticSize = Enum.AutomaticSize.X
+	TierLbl.Size = UDim2.fromOffset(0, 20)
+	TierLbl.FontFace = DexUI.Theme.FontRegular
+	TierLbl.Text = TierText
+	TierLbl.TextColor3 = DexUI.Theme.TextDim
+	Core.Role(TierLbl, "TextDim")
+	TierLbl.TextSize = 12
+	TierLbl.ZIndex = RightWrap.ZIndex + 1
+	TierLbl.Parent = RightWrap
 
 	local ChevronImg = Instance.new("ImageLabel")
 	ChevronImg.Name = "Chevron"
-	ChevronImg.LayoutOrder = 3
+	ChevronImg.LayoutOrder = 2
 	ChevronImg.BackgroundTransparency = 1
 	ChevronImg.Size = UDim2.fromOffset(14, 14)
 	ChevronImg.Image = Core.ResolveIcon("chevron-up")
@@ -9159,32 +9160,25 @@ function DexUI:CreateDynamicIsland(Opts)
 
 	local Divider = Instance.new("Frame")
 	Divider.Name = "Divider"
-	Divider.BackgroundColor3 = DexUI.Theme.Accent
-	Divider.BackgroundTransparency = 0.65
+	Divider.BackgroundColor3 = DexUI.Tone("Line")
+	Divider.BackgroundTransparency = 0
 	Divider.BorderSizePixel = 0
 	Divider.Position = UDim2.fromOffset(0, 31)
 	Divider.Size = UDim2.new(1, 0, 0, 1)
 	Divider.ZIndex = CardLayer.ZIndex + 1
 	Divider.Parent = CardLayer
-	local DivGrad = Instance.new("UIGradient")
-	DivGrad.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.85),
-		NumberSequenceKeypoint.new(0.5, 0.1),
-		NumberSequenceKeypoint.new(1, 0.85),
-	})
-	DivGrad.Parent = Divider
 
 	local Grid = Instance.new("Frame")
 	Grid.Name = "StatsGrid"
 	Grid.BackgroundTransparency = 1
-	Grid.Position = UDim2.fromOffset(0, 38)
-	Grid.Size = UDim2.new(1, 0, 0, 74)
+	Grid.Position = UDim2.fromOffset(0, 39)
+	Grid.Size = UDim2.new(1, 0, 1, -39)
 	Grid.ZIndex = CardLayer.ZIndex + 1
 	Grid.Parent = CardLayer
 
 	local GridLayout = Instance.new("UIGridLayout")
-	GridLayout.CellPadding = UDim2.fromOffset(6, 5)
-	GridLayout.CellSize = UDim2.new(0.333, -4, 0, 34)
+	GridLayout.CellPadding = UDim2.fromOffset(7, 7)
+	GridLayout.CellSize = UDim2.new(0.333, -5, 0.5, -4)
 	GridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	GridLayout.FillDirection = Enum.FillDirection.Horizontal
 	GridLayout.Parent = Grid
@@ -9195,27 +9189,27 @@ function DexUI:CreateDynamicIsland(Opts)
 		Tile.Name = "Tile" .. tostring(Idx)
 		Tile.LayoutOrder = Idx
 		Tile.BackgroundColor3 = DexUI.Tone("Well")
-		Tile.BackgroundTransparency = 0.24
+		Tile.BackgroundTransparency = 0.25
 		Tile.BorderSizePixel = 0
 		Tile.ZIndex = Grid.ZIndex + 1
 		Tile.Parent = Grid
 		Core.Corner(Tile, 9)
-		local TileStroke = Core.Stroke(Tile, DexUI.Tone("Line2"), 1, 0.52)
+		local TileStroke = Core.Stroke(Tile, DexUI.Tone("Line2"), 1, 0.5)
 		local TilePad = Instance.new("UIPadding")
-		TilePad.PaddingTop = UDim.new(0, 4)
-		TilePad.PaddingBottom = UDim.new(0, 3)
-		TilePad.PaddingLeft = UDim.new(0, 8)
-		TilePad.PaddingRight = UDim.new(0, 6)
+		TilePad.PaddingTop = UDim.new(0, 6)
+		TilePad.PaddingBottom = UDim.new(0, 5)
+		TilePad.PaddingLeft = UDim.new(0, 9)
+		TilePad.PaddingRight = UDim.new(0, 7)
 		TilePad.Parent = Tile
 		local Lbl = Instance.new("TextLabel")
 		Lbl.Name = "Label"
 		Lbl.BackgroundTransparency = 1
-		Lbl.Size = UDim2.new(1, 0, 0, 12)
+		Lbl.Size = UDim2.new(1, 0, 0, 13)
 		Lbl.FontFace = DexUI.Theme.FontRegular
 		Lbl.Text = "-"
 		Lbl.TextColor3 = DexUI.Theme.TextDim
 		Core.Role(Lbl, "TextDim")
-		Lbl.TextSize = 9
+		Lbl.TextSize = 10
 		Lbl.TextTruncate = Enum.TextTruncate.AtEnd
 		Lbl.TextXAlignment = Enum.TextXAlignment.Left
 		Lbl.ZIndex = Tile.ZIndex + 1
@@ -9223,13 +9217,13 @@ function DexUI:CreateDynamicIsland(Opts)
 		local Val = Instance.new("TextLabel")
 		Val.Name = "Value"
 		Val.BackgroundTransparency = 1
-		Val.Position = UDim2.fromOffset(0, 12)
-		Val.Size = UDim2.new(1, 0, 0, 15)
+		Val.Position = UDim2.fromOffset(0, 14)
+		Val.Size = UDim2.new(1, 0, 0, 18)
 		Val.FontFace = DexUI.Theme.Font
 		Val.Text = "-"
 		Val.TextColor3 = DexUI.Theme.Text
 		Core.Role(Val, "Text")
-		Val.TextSize = 11
+		Val.TextSize = 13
 		Val.TextTruncate = Enum.TextTruncate.AtEnd
 		Val.TextXAlignment = Enum.TextXAlignment.Left
 		Val.ZIndex = Tile.ZIndex + 1
@@ -9237,108 +9231,52 @@ function DexUI:CreateDynamicIsland(Opts)
 		Tiles[Idx] = { Frame = Tile, Stroke = TileStroke, Label = Lbl, Value = Val, CustomColor = nil }
 	end
 
-	local Footer = Instance.new("Frame")
-	Footer.Name = "Footer"
-	Footer.BackgroundTransparency = 1
-	Footer.AnchorPoint = Vector2.new(0, 1)
-	Footer.Position = UDim2.new(0, 0, 1, 0)
-	Footer.Size = UDim2.new(1, 0, 0, 16)
-	Footer.ZIndex = CardLayer.ZIndex + 1
-	Footer.Parent = CardLayer
-
-	local FooterDot = Instance.new("Frame")
-	FooterDot.AnchorPoint = Vector2.new(0, 0.5)
-	FooterDot.Position = UDim2.new(0, 2, 0.5, 0)
-	FooterDot.Size = UDim2.fromOffset(6, 6)
-	FooterDot.BackgroundColor3 = GetStatusColor(StatusKind)
-	FooterDot.BorderSizePixel = 0
-	FooterDot.ZIndex = Footer.ZIndex + 1
-	FooterDot.Parent = Footer
-	Core.Corner(FooterDot, 999)
-
-	local FooterLbl = Instance.new("TextLabel")
-	FooterLbl.Name = "FooterText"
-	FooterLbl.BackgroundTransparency = 1
-	FooterLbl.AnchorPoint = Vector2.new(0, 0.5)
-	FooterLbl.Position = UDim2.new(0, 14, 0.5, 0)
-	FooterLbl.Size = UDim2.new(1, -14, 1, 0)
-	FooterLbl.FontFace = DexUI.Theme.FontRegular
-	FooterLbl.Text = tostring(Opts.Footer or "Script Status")
-	FooterLbl.TextColor3 = DexUI.Theme.TextDim
-	Core.Role(FooterLbl, "TextDim")
-	FooterLbl.TextSize = 10
-	FooterLbl.TextTruncate = Enum.TextTruncate.AtEnd
-	FooterLbl.TextXAlignment = Enum.TextXAlignment.Left
-	FooterLbl.ZIndex = Footer.ZIndex + 1
-	FooterLbl.Parent = Footer
-
-	local VfxActive
-	VfxActive = function()
-		return DexUI.Config.VfxEnabled ~= false
-	end
-
 	local ApplyTheme
 	ApplyTheme = function()
 		if IsDestroyed or not Wrap.Parent then return end
 		local Th = DexUI.Theme
 		local GlowCol = Th.Glow or Th.Accent
-		local ObsBg = GetObsBg()
-		Shell.BackgroundColor3 = ObsBg
-		ShellGrad.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Th.Surface:Lerp(Th.Background, 0.35)),
-			ColorSequenceKeypoint.new(0.55, ObsBg),
-			ColorSequenceKeypoint.new(1, Th.Background),
-		})
-		Divider.BackgroundColor3 = Th.Accent
-		Halo.ImageColor3 = GlowCol
-		Halo.Visible = VfxActive()
-		if SheenClip then SheenClip.Visible = VfxActive() end
-		if SheenBeam then SheenBeam.BackgroundColor3 = GlowCol end
-		PillText.FontFace = Th.Font
-		PillText.TextColor3 = Th.Text
+		Shell.BackgroundColor3 = GetBaseBg()
+		Divider.BackgroundColor3 = DexUI.Tone("Line")
 		TitleLbl.FontFace = Th.Font
 		TitleLbl.TextColor3 = Th.Text
-		UptimeLbl.FontFace = Th.FontRegular
-		UptimeLbl.TextColor3 = Th.TextDim
-		FooterLbl.FontFace = Th.FontRegular
-		FooterLbl.TextColor3 = Th.TextDim
+		TierLbl.FontFace = Th.FontRegular
+		TierLbl.TextColor3 = Th.TextDim
 		ChevronImg.ImageColor3 = Th.TextDim
+		FallbackCompact.FontFace = Th.Font
+		FallbackCompact.TextColor3 = Th.Text
+		if SheenClip then SheenClip.Visible = VfxActive() end
+		if SheenBeam then SheenBeam.BackgroundColor3 = GlowCol end
 		local StCol = GetStatusColor(StatusKind)
 		StatusDot.BackgroundColor3 = StCol
-		PillHalo.BackgroundColor3 = StCol
-		FooterDot.BackgroundColor3 = StCol
-		local BCol = BadgeCustomColor or Th.Accent
-		PillBadge.BackgroundColor3 = BCol
-		PillBadgeStroke.Color = BCol
-		PillBadgeLbl.TextColor3 = BadgeCustomColor or GlowCol
-		PillBadgeLbl.FontFace = Th.Font
+		DotHalo.BackgroundColor3 = StCol
+		HeaderDot.BackgroundColor3 = StCol
 		if VfxActive() then
 			RimStroke.Color = Color3.new(1, 1, 1)
-			RimStroke.Thickness = 1.65
-			RimStroke.Transparency = 0.06
+			RimStroke.Thickness = 1.25
+			RimStroke.Transparency = 0.14
 			RimGrad.Enabled = true
 			RimGrad.Color = ColorSequence.new({
 				ColorSequenceKeypoint.new(0, GlowCol),
-				ColorSequenceKeypoint.new(0.32, Th.Accent),
-				ColorSequenceKeypoint.new(0.6, Th.AccentDeep or Th.Surface),
-				ColorSequenceKeypoint.new(0.85, GlowCol),
-				ColorSequenceKeypoint.new(1, Th.Accent),
+				ColorSequenceKeypoint.new(0.28, Th.Accent),
+				ColorSequenceKeypoint.new(0.55, DexUI.Tone("Line2")),
+				ColorSequenceKeypoint.new(0.82, DexUI.Tone("Line2")),
+				ColorSequenceKeypoint.new(1, GlowCol),
 			})
 		else
 			RimGrad.Enabled = false
-			RimStroke.Color = Th.Accent
-			RimStroke.Thickness = 1.15
-			RimStroke.Transparency = 0.42
+			RimStroke.Color = DexUI.Tone("Line2")
+			RimStroke.Thickness = 1
+			RimStroke.Transparency = 0.25
 		end
-		if TitleGrad then
-			TitleGrad.Enabled = VfxActive()
-			TitleGrad.Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Th.Text),
-				ColorSequenceKeypoint.new(0.42, Th.Text),
-				ColorSequenceKeypoint.new(0.52, GlowCol),
-				ColorSequenceKeypoint.new(0.62, Th.Text),
-				ColorSequenceKeypoint.new(1, Th.Text),
-			})
+		for Idx = 2, 4 do
+			if SegDivs[Idx] then SegDivs[Idx].BackgroundColor3 = DexUI.Tone("Line2") end
+		end
+		for Idx = 1, 4 do
+			local Seg = SegLabels[Idx]
+			local Data = SegmentData[Idx]
+			Seg.FontFace = (Data and Data.Dim) and Th.FontRegular or Th.Font
+			Seg.TextColor3 = (Data and Data.Color) or ((Data and Data.Dim) and Th.TextDim or Th.Text)
 		end
 		for Idx = 1, #Tiles do
 			local Tile = Tiles[Idx]
@@ -9355,7 +9293,7 @@ function DexUI:CreateDynamicIsland(Opts)
 	GetTargetSize = function()
 		local PW, PH, CW, CH, TY = GetDims()
 		if IsExpanded then
-			return CW, CH, 22, TY
+			return CW, CH, 14, TY
 		end
 		return PW, PH, math.floor(PH / 2), TY
 	end
@@ -9369,19 +9307,13 @@ function DexUI:CreateDynamicIsland(Opts)
 	ApplyLayout = function(Animate)
 		if IsDestroyed or not Wrap.Parent then return end
 		local W, H, Radius, TY = GetTargetSize()
-		if not HasCustomPos then
-			local GoalPos = UDim2.new(0.5, 0, 0, TY)
-			if Animate then
-				Core.Tween(Wrap, { Position = GoalPos }, 0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-			else
-				Wrap.Position = GoalPos
-			end
-		end
+		local GoalPos = UDim2.new(0.5, 0, 0, TY)
+		Wrap.Position = GoalPos
 		if Animate then
 			local Style = IsExpanded and Enum.EasingStyle.Back or Enum.EasingStyle.Quint
-			local Dur = IsExpanded and 0.28 or 0.22
+			local Dur = IsExpanded and 0.26 or 0.2
 			Core.Tween(Wrap, { Size = UDim2.fromOffset(W, H) }, Dur, Style, Enum.EasingDirection.Out)
-			Core.Tween(ShellCorner, { CornerRadius = UDim.new(0, Radius) }, 0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+			Core.Tween(ShellCorner, { CornerRadius = UDim.new(0, Radius) }, 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 		else
 			Wrap.Size = UDim2.fromOffset(W, H)
 			ShellCorner.CornerRadius = UDim.new(0, Radius)
@@ -9407,13 +9339,11 @@ function DexUI:CreateDynamicIsland(Opts)
 				end
 				if not VfxActive() then return end
 				AnimClock += Dt
-				RimGrad.Rotation = (AnimClock * 62) % 360
-				local Breathe = (math.sin(AnimClock * 2.4) + 1) * 0.5
-				Halo.ImageTransparency = 0.52 + Breathe * 0.28
-				local DotPulse = (math.sin(AnimClock * 3.1) + 1) * 0.5
-				local HaloSz = math.floor(11 + DotPulse * 6 + 0.5)
-				PillHalo.Size = UDim2.fromOffset(HaloSz, HaloSz)
-				PillHalo.BackgroundTransparency = 0.58 + DotPulse * 0.34
+				RimGrad.Rotation = (AnimClock * 42) % 360
+				local Pulse = (math.sin(AnimClock * 2.6) + 1) * 0.5
+				local Sz = math.floor(10 + Pulse * 5 + 0.5)
+				DotHalo.Size = UDim2.fromOffset(Sz, Sz)
+				DotHalo.BackgroundTransparency = 0.65 + Pulse * 0.28
 			end))
 		elseif not ShouldRun and AnimConn then
 			AnimConn:Disconnect()
@@ -9421,53 +9351,10 @@ function DexUI:CreateDynamicIsland(Opts)
 		end
 	end
 
-	local Dragging = false
-	local DragInput = nil
-	local StartMouse = Vector2.zero
-	local StartPos = Wrap.Position
-
-	Jan:Add(Shell.InputBegan:Connect(Core.SafeSignalFn(function(Input)
-		if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-			if StopBtn and IsExpanded and StopBtn.Parent then
-				local Ap = StopBtn.AbsolutePosition
-				local As = StopBtn.AbsoluteSize
-				if Input.Position.X >= Ap.X and Input.Position.X <= Ap.X + As.X and Input.Position.Y >= Ap.Y and Input.Position.Y <= Ap.Y + As.Y then
-					return
-				end
-			end
-			Dragging = true
-			DragMoved = false
-			DragInput = Input
-			StartMouse = Vector2.new(Input.Position.X, Input.Position.Y)
-			StartPos = Wrap.Position
-		end
-	end)))
-
-	Jan:Add(UserInputService.InputChanged:Connect(Core.SafeSignalFn(function(Input)
-		if not Dragging or (Input.UserInputType ~= Enum.UserInputType.MouseMovement and Input ~= DragInput) then return end
-		local Delta = Vector2.new(Input.Position.X - StartMouse.X, Input.Position.Y - StartMouse.Y)
-		if Delta.Magnitude > 5 then
-			DragMoved = true
-			HasCustomPos = true
-		end
-		if DragMoved and Wrap.Parent then
-			Wrap.Position = UDim2.new(StartPos.X.Scale, StartPos.X.Offset + Delta.X, StartPos.Y.Scale, StartPos.Y.Offset + Delta.Y)
-		end
-	end)))
-
-	Jan:Add(UserInputService.InputEnded:Connect(Core.SafeSignalFn(function(Input)
-		if Input == DragInput or Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-			if Dragging then
-				Dragging = false
-				DragInput = nil
-				if not DragMoved then
-					IsExpanded = not IsExpanded
-					ApplyLayout(true)
-				else
-					NotifyVis()
-				end
-			end
-		end
+	-- Locked position: click/tap only toggles collapse <-> expand
+	Jan:Add(Shell.Activated:Connect(Core.SafeSignalFn(function()
+		IsExpanded = not IsExpanded
+		ApplyLayout(true)
 	end)))
 
 	if DexUI.ThemeChanged and type(DexUI.ThemeChanged.Connect) == "function" then
@@ -9490,12 +9377,12 @@ function DexUI:CreateDynamicIsland(Opts)
 				ApplyTheme()
 				ApplyLayout(false)
 				Wrap.Visible = true
-				WrapScale.Scale = 0.86
-				Core.Tween(WrapScale, { Scale = 1 }, 0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+				WrapScale.Scale = 0.9
+				Core.Tween(WrapScale, { Scale = 1 }, 0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 				SyncAnimLoop()
 			else
 				SyncAnimLoop()
-				Core.Tween(WrapScale, { Scale = 0.86 }, 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+				Core.Tween(WrapScale, { Scale = 0.9 }, 0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 				Core.SafeDelay(0.15, function()
 					if not IsVisible and not IsDestroyed and Wrap.Parent then
 						Wrap.Visible = false
@@ -9516,47 +9403,58 @@ function DexUI:CreateDynamicIsland(Opts)
 			local S = tostring(Txt or "")
 			if TitleLbl.Text ~= S then TitleLbl.Text = S end
 		end,
+		SetSegments = function(_, List)
+			if type(List) ~= "table" then return end
+			FallbackCompact.Visible = false
+			local Th = DexUI.Theme
+			for Idx = 1, 4 do
+				local Seg = SegLabels[Idx]
+				local Div = SegDivs[Idx]
+				local Row = List[Idx]
+				if type(Row) == "table" and tostring(Row.Text or "") ~= "" then
+					SegmentData[Idx] = Row
+					local S = tostring(Row.Text)
+					if Seg.Text ~= S then Seg.Text = S end
+					Seg.FontFace = Row.Dim and Th.FontRegular or Th.Font
+					Seg.TextColor3 = Row.Color or (Row.Dim and Th.TextDim or Th.Text)
+					Seg.Visible = true
+					if Div then Div.Visible = true end
+				else
+					SegmentData[Idx] = nil
+					Seg.Visible = false
+					if Div then Div.Visible = false end
+				end
+			end
+		end,
 		SetCompact = function(_, Txt)
 			local S = tostring(Txt or "")
-			if PillText.Text ~= S then PillText.Text = S end
+			FallbackCompact.Text = S
+			FallbackCompact.Visible = true
+			for Idx = 1, 4 do
+				SegLabels[Idx].Visible = false
+				if SegDivs[Idx] then SegDivs[Idx].Visible = false end
+			end
 		end,
 		SetText = function(_, Txt)
-			local S = tostring(Txt or "")
-			if PillText.Text ~= S then PillText.Text = S end
+			Handle:SetCompact(Txt)
 		end,
-		SetBadge = function(_, Txt, Col)
+		SetBadge = function(_, Txt)
 			local S = tostring(Txt or "")
-			if PillBadgeLbl.Text ~= S then PillBadgeLbl.Text = S end
-			BadgeCustomColor = Col
-			local BCol = Col or DexUI.Theme.Accent
-			PillBadge.BackgroundColor3 = BCol
-			PillBadgeStroke.Color = BCol
-			PillBadgeLbl.TextColor3 = Col or DexUI.Theme.Glow or DexUI.Theme.Accent
-		end,
-		SetStatus = function(_, Kind, FooterTxt)
-			StatusKind = tostring(Kind or "info")
-			local StCol = GetStatusColor(StatusKind)
-			StatusDot.BackgroundColor3 = StCol
-			PillHalo.BackgroundColor3 = StCol
-			FooterDot.BackgroundColor3 = StCol
-			if FooterTxt ~= nil then
-				local S = tostring(FooterTxt)
-				if FooterLbl.Text ~= S then FooterLbl.Text = S end
-			end
+			if TierLbl.Text ~= S then TierLbl.Text = S end
 		end,
 		SetUptime = function(_, Txt)
 			local S = tostring(Txt or "")
-			if UptimeLbl.Text ~= S then UptimeLbl.Text = S end
+			if TierLbl.Text ~= S then TierLbl.Text = S end
 		end,
-		SetFooter = function(_, Txt)
-			local S = tostring(Txt or "")
-			if FooterLbl.Text ~= S then FooterLbl.Text = S end
+		SetStatus = function(_, Kind)
+			StatusKind = tostring(Kind or "info")
+			local StCol = GetStatusColor(StatusKind)
+			StatusDot.BackgroundColor3 = StCol
+			DotHalo.BackgroundColor3 = StCol
+			HeaderDot.BackgroundColor3 = StCol
 		end,
-		SetGameIcon = function(_, Icon)
-			local S = tostring(Icon or "")
-			PillLogo.Image = S
-			CardLogo.Image = S
-		end,
+		SetFooter = function() end,
+		SetGameIcon = function() end,
 		SetItems = function(_, List)
 			if type(List) ~= "table" then return end
 			for Idx = 1, #Tiles do
@@ -9582,7 +9480,7 @@ function DexUI:CreateDynamicIsland(Opts)
 			return IsVisible
 		end,
 		GetBottomOffset = function()
-			if not IsVisible or HasCustomPos then return 0 end
+			if not IsVisible then return 0 end
 			local _, _, _, _, TY = GetDims()
 			local _, H = GetTargetSize()
 			return TY + H
