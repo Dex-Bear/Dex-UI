@@ -2168,7 +2168,7 @@ do
 		end
 		VfxStateCheckAt = os.clock()
 		VfxVisTicks = 0
-		Vfx.Conn = RunService.Heartbeat:Connect(function(dt)
+		Vfx.Conn = RunService.Heartbeat:Connect(Core.SafeSignalFn(function(dt)
 			local nowClk = os.clock()
 			if nowClk - VfxStateCheckAt >= 0.45 then
 				VfxStateCheckAt = nowClk
@@ -2271,7 +2271,7 @@ do
 					end
 				end
 			end
-		end)
+		end))
 	end
 	Vfx.StartTicker = Fn.StartTicker
 
@@ -4619,9 +4619,9 @@ do
 				Fn.ApplyTypographyObj(obj)
 			end
 		end
-		DexUI._Vfx.FontConn = DexUI._Root.DescendantAdded:Connect(onAdd)
+		DexUI._Vfx.FontConn = DexUI._Root.DescendantAdded:Connect(Core.SafeSignalFn(onAdd))
 		if DexUI._OverlayRoot then
-			LibJanitor:Add(DexUI._OverlayRoot.DescendantAdded:Connect(onAdd))
+			LibJanitor:Add(DexUI._OverlayRoot.DescendantAdded:Connect(Core.SafeSignalFn(onAdd)))
 		end
 	end
 
@@ -4885,9 +4885,9 @@ GlobalScale.Name = "GlobalScale"
 GlobalScale.Scale = Core.ComputeUIScale()
 GlobalScale.Parent = DexUI._Root
 
-DexUI._Root.DescendantAdded:Connect(function()
+DexUI._Root.DescendantAdded:Connect(Core.SafeSignalFn(function()
 	TreeDirty = true
-end)
+end))
 
 function Core.GetUIScale()
 	return GlobalScale.Scale
@@ -5019,14 +5019,14 @@ function Core.MakePopupBackdrop(onClose)
 	backdrop.Size = UDim2.fromScale(4, 4)
 	backdrop.ZIndex = Z.Backdrop
 	backdrop.Parent = DexUI._Root
-	backdrop.InputBegan:Connect(function(input)
+	backdrop.InputBegan:Connect(Core.SafeSignalFn(function(input)
 		if
 			input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch
 		then
 			onClose()
 		end
-	end)
+	end))
 	return backdrop
 end
 
@@ -5057,25 +5057,25 @@ function Core.MakeOverlayBackdrop(onClose)
 	vig.ZIndex = Z.Modal - 4
 	vig.Parent = backdrop
 
-	backdrop.InputBegan:Connect(function(input)
+	backdrop.InputBegan:Connect(Core.SafeSignalFn(function(input)
 		if
 			input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch
 		then
 			onClose()
 		end
-	end)
+	end))
 	return backdrop, vig
 end
 
-LibJanitor:Add(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+LibJanitor:Add(UserInputService.InputBegan:Connect(Core.SafeSignalFn(function(input, gameProcessed)
 	if gameProcessed then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.Escape and ActivePopupClose then
 		Core.CloseAnyOpenPopup()
 	end
-end))
+end)))
 
 local KeybindCapturing = false
 
@@ -5620,14 +5620,14 @@ function DexUI:Notify(opts)
 			btn.MouseLeave:Connect(function()
 				Core.Tween(btn, { BackgroundTransparency = 0.85 }, 0.12)
 			end)
-			btn.MouseButton1Click:Connect(function()
+			btn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 				if action.Callback then
 					Core.SafeSpawn(action.Callback)
 				end
 				if action.DismissOnClick ~= false then
 					dismiss()
 				end
-			end)
+			end))
 
 			table.insert(actionButtons, { Button = btn, Stroke = btnStroke, Label = lbl })
 		end
@@ -5815,9 +5815,9 @@ function DexUI:Notify(opts)
 	closeHit.MouseLeave:Connect(function()
 		Core.Tween(closeIc, { ImageColor3 = DexUI.Theme.TextDim, ImageTransparency = 0.35 }, 0.12)
 	end)
-	closeHit.MouseButton1Click:Connect(function()
+	closeHit.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		dismiss()
-	end)
+	end))
 
 	function Fn.startNotification()
 		if dismissed or not slot.Parent then
@@ -6208,14 +6208,14 @@ function DexUI:Confirm(opts)
 		end
 	end
 
-	jan:Add(cancelBtn.MouseButton1Click:Connect(function()
+	jan:Add(cancelBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		Fn.close(false)
-	end))
-	jan:Add(confirmBtn.MouseButton1Click:Connect(function()
+	end)))
+	jan:Add(confirmBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		Fn.close(true)
-	end))
+	end)))
 
-	jan:Add(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	jan:Add(UserInputService.InputBegan:Connect(Core.SafeSignalFn(function(input, gameProcessed)
 		if gameProcessed or closed then
 			return
 		end
@@ -6224,7 +6224,7 @@ function DexUI:Confirm(opts)
 		elseif input.KeyCode == Enum.KeyCode.Escape then
 			Fn.close(false)
 		end
-	end))
+	end)))
 
 	Core.Tween(backdrop, { BackgroundTransparency = 0.48 }, 0.2)
 	Core.Tween(vig, { ImageTransparency = 0.45 }, 0.2)
@@ -6422,14 +6422,14 @@ function DexUI:Modal(opts)
 			end))
 		end
 
-		jan:Add(box.Focused:Connect(function()
+		jan:Add(box.Focused:Connect(Core.SafeSignalFn(function()
 			Core.Tween(fieldStroke, { Color = DexUI.Theme.Accent, Transparency = 0.22 }, 0.18)
 			Core.Tween(fieldFrame, { BackgroundTransparency = 0.08 }, 0.18)
-		end))
-		jan:Add(box.FocusLost:Connect(function()
+		end)))
+		jan:Add(box.FocusLost:Connect(Core.SafeSignalFn(function()
 			Core.Tween(fieldStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.82 }, 0.18)
 			Core.Tween(fieldFrame, { BackgroundTransparency = 0.25 }, 0.18)
-		end))
+		end)))
 
 		local entry = { Type = field.Type, Box = box, Multiline = isTextarea }
 		fieldBoxes[field.Key or i] = entry
@@ -6511,21 +6511,21 @@ function DexUI:Modal(opts)
 		end
 	end
 
-	jan:Add(cancelBtn.MouseButton1Click:Connect(function()
+	jan:Add(cancelBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		Fn.close(false)
-	end))
-	jan:Add(confirmBtn.MouseButton1Click:Connect(function()
+	end)))
+	jan:Add(confirmBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		Fn.close(true)
-	end))
+	end)))
 
-	jan:Add(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	jan:Add(UserInputService.InputBegan:Connect(Core.SafeSignalFn(function(input, gameProcessed)
 		if gameProcessed or closed then
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.Escape then
 			Fn.close(false)
 		end
-	end))
+	end)))
 
 	Core.Tween(backdrop, { BackgroundTransparency = 0.48 }, 0.2)
 	Core.Tween(vig, { ImageTransparency = 0.45 }, 0.2)
@@ -6552,7 +6552,7 @@ function DexUI:Modal(opts)
 
 	for index, entry in fieldOrder do
 		if entry.Box and not entry.Multiline then
-			jan:Add(entry.Box.FocusLost:Connect(function(enterPressed)
+			jan:Add(entry.Box.FocusLost:Connect(Core.SafeSignalFn(function(enterPressed)
 				if not enterPressed or closed then
 					return
 				end
@@ -6562,7 +6562,7 @@ function DexUI:Modal(opts)
 				else
 					Fn.close(true)
 				end
-			end))
+			end)))
 		end
 	end
 
@@ -6632,7 +6632,7 @@ function Core.SetupSmoothDrag(frame, handle, janitor, extraHandles)
 		if dragConn then
 			return
 		end
-		dragConn = RunService.RenderStepped:Connect(function(dt)
+		dragConn = RunService.RenderStepped:Connect(Core.SafeSignalFn(function(dt)
 			if not frame.Parent or (not dragging and not settling) then
 				Fn.stopDragFollow()
 				return
@@ -6649,7 +6649,7 @@ function Core.SetupSmoothDrag(frame, handle, janitor, extraHandles)
 
 			local s = Core.GetUIScale()
 			frame.Position = UDim2.fromOffset(math.round(currentPosition.X / s), math.round(currentPosition.Y / s))
-		end)
+		end))
 	end
 
 	function Fn.beginDrag(input)
@@ -6671,12 +6671,12 @@ function Core.SetupSmoothDrag(frame, handle, janitor, extraHandles)
 		Fn.ensureDragFollow()
 	end
 
-	janitor:Add(handle.InputBegan:Connect(Fn.beginDrag))
+	janitor:Add(handle.InputBegan:Connect(Core.SafeSignalFn(Fn.beginDrag)))
 	for _, extra in extraHandles or {} do
-		janitor:Add(extra.InputBegan:Connect(Fn.beginDrag))
+		janitor:Add(extra.InputBegan:Connect(Core.SafeSignalFn(Fn.beginDrag)))
 	end
 
-	janitor:Add(UserInputService.InputChanged:Connect(function(input)
+	janitor:Add(UserInputService.InputChanged:Connect(Core.SafeSignalFn(function(input)
 		if not dragging then
 			return
 		end
@@ -6690,9 +6690,9 @@ function Core.SetupSmoothDrag(frame, handle, janitor, extraHandles)
 			return
 		end
 		targetPosition = Fn.clampToScreen(Vector2.new(input.Position.X, input.Position.Y) - mouseOffset)
-	end))
+	end)))
 
-	janitor:Add(UserInputService.InputEnded:Connect(function(input)
+	janitor:Add(UserInputService.InputEnded:Connect(Core.SafeSignalFn(function(input)
 		if
 			input == activeInput
 			or (
@@ -6704,7 +6704,7 @@ function Core.SetupSmoothDrag(frame, handle, janitor, extraHandles)
 			dragging = false
 			activeInput = nil
 		end
-	end))
+	end)))
 
 	return api
 end
@@ -6717,7 +6717,7 @@ function Core.SetupResize(frame, handle, janitor, opts)
 	local resizing = false
 	local startSize, startTopLeft, startInput, activeInput
 
-	janitor:Add(handle.InputBegan:Connect(function(input)
+	janitor:Add(handle.InputBegan:Connect(Core.SafeSignalFn(function(input)
 		if
 			input.UserInputType ~= Enum.UserInputType.MouseButton1
 			and input.UserInputType ~= Enum.UserInputType.Touch
@@ -6732,9 +6732,9 @@ function Core.SetupResize(frame, handle, janitor, opts)
 		startSize = frame.AbsoluteSize
 		startTopLeft = frame.AbsolutePosition
 		startInput = Vector2.new(input.Position.X, input.Position.Y)
-	end))
+	end)))
 
-	janitor:Add(UserInputService.InputChanged:Connect(function(input)
+	janitor:Add(UserInputService.InputChanged:Connect(Core.SafeSignalFn(function(input)
 		if not resizing then
 			return
 		end
@@ -6765,9 +6765,9 @@ function Core.SetupResize(frame, handle, janitor, opts)
 		if onResize then
 			onResize(frame.Size, false)
 		end
-	end))
+	end)))
 
-	janitor:Add(UserInputService.InputEnded:Connect(function(input)
+	janitor:Add(UserInputService.InputEnded:Connect(Core.SafeSignalFn(function(input)
 		if not resizing then
 			return
 		end
@@ -6785,7 +6785,7 @@ function Core.SetupResize(frame, handle, janitor, opts)
 				onResize(frame.Size, true)
 			end
 		end
-	end))
+	end)))
 end
 
 local DRAG_THRESHOLD = 6
@@ -7047,7 +7047,7 @@ function Core.AddEmptyState(scroll, overlayParent, janitor)
 		emptyState.Visible = not hasContent
 	end
 
-	janitor:Add(scroll.ChildAdded:Connect(Fn.update))
+	janitor:Add(scroll.ChildAdded:Connect(Core.SafeSignalFn(Fn.update)))
 	janitor:Add(scroll.ChildRemoved:Connect(Fn.update))
 	Fn.update()
 
@@ -7214,11 +7214,11 @@ function DexUI:CreateWindow(opts)
 			Core.Tween(btnStroke, { Color = DexUI.Theme.Accent, Transparency = 0.86 }, 0.12)
 			Core.Tween(ic, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
 		end))
-		jan:Add(btn.MouseButton1Click:Connect(function()
+		jan:Add(btn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 			if DexUI._Vfx and DexUI._Vfx.PopScale then
 				DexUI._Vfx.PopScale(btn, 0.9)
 			end
-		end))
+		end)))
 		return btn
 	end
 
@@ -7629,7 +7629,7 @@ function DexUI:CreateWindow(opts)
 			Fn.showGrip(false)
 			Fn.hideGripLater(1)
 		end))
-		jan:Add(handle.InputBegan:Connect(function(input)
+		jan:Add(handle.InputBegan:Connect(Core.SafeSignalFn(function(input)
 			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 				gripHeld += 1
 				Fn.showGrip(true)
@@ -7642,7 +7642,7 @@ function DexUI:CreateWindow(opts)
 					end
 				end)
 			end
-		end))
+		end)))
 	end
 	jan:Add(main.MouseEnter:Connect(function()
 		if not IsMobileDevice then
@@ -7652,12 +7652,12 @@ function DexUI:CreateWindow(opts)
 	jan:Add(main.MouseLeave:Connect(function()
 		Fn.hideGripLater(0.8)
 	end))
-	jan:Add(main.InputBegan:Connect(function(input)
+	jan:Add(main.InputBegan:Connect(Core.SafeSignalFn(function(input)
 		if input.UserInputType == Enum.UserInputType.Touch then
 			Fn.showGrip(false)
 			Fn.hideGripLater(2.5)
 		end
-	end))
+	end)))
 	edge.Visible = true
 	local restAlpha = DexUI._Vfx and DexUI._Vfx.WindowRestAlpha() or 0.08
 	Core.Tween(main, { BackgroundTransparency = restAlpha }, 0.55, Enum.EasingStyle.Exponential)
@@ -7822,7 +7822,7 @@ function DexUI:CreateWindow(opts)
 		jan:Add(self._acrylic)
 	end
 
-	jan:Add(closeBtn.MouseButton1Click:Connect(function()
+	jan:Add(closeBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		DexUI:Confirm({
 			Title = "Close Window",
 			Text = "This unloads the interface completely: every panel, button and background task is removed "
@@ -7837,23 +7837,23 @@ function DexUI:CreateWindow(opts)
 				end
 			end,
 		})
-	end))
+	end)))
 
-	jan:Add(minBtn.MouseButton1Click:Connect(function()
+	jan:Add(minBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		if self._state == "collapsed" then
 			self:Expand()
 		else
 			self:Collapse()
 		end
-	end))
-	jan:Add(fullBtn.MouseButton1Click:Connect(function()
+	end)))
+	jan:Add(fullBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		self:ToggleFullscreen()
-	end))
-	jan:Add(searchBtn.MouseButton1Click:Connect(function()
+	end)))
+	jan:Add(searchBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		self:_OpenSearch()
-	end))
+	end)))
 
-	jan:Add(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	jan:Add(UserInputService.InputBegan:Connect(Core.SafeSignalFn(function(input, gameProcessed)
 		if gameProcessed or KeybindCapturing then
 			return
 		end
@@ -7867,7 +7867,7 @@ function DexUI:CreateWindow(opts)
 		if ctrlDown and input.KeyCode == Enum.KeyCode.K then
 			self:_OpenSearch()
 		end
-	end))
+	end)))
 
 	local toggleKey = opts.ToggleKeybind
 	if toggleKey == nil then
@@ -7875,7 +7875,7 @@ function DexUI:CreateWindow(opts)
 	end
 	self._toggleKey = toggleKey
 
-	jan:Add(UserInputService.InputBegan:Connect(function(input)
+	jan:Add(UserInputService.InputBegan:Connect(Core.SafeSignalFn(function(input)
 		if KeybindCapturing or not self._toggleKey then
 			return
 		end
@@ -7885,7 +7885,7 @@ function DexUI:CreateWindow(opts)
 		if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode == self._toggleKey then
 			self:ToggleVisibility()
 		end
-	end))
+	end)))
 
 	if toggleKey and not IsMobileDevice then
 		DexUI:Notify({
@@ -7914,6 +7914,7 @@ function Window:IsOpen()
 end
 
 function Window:Destroy()
+	Core.RestoreIdentity()
 	if self._destroyed then
 		return
 	end
@@ -8021,6 +8022,7 @@ function Window:GetToggleKey()
 end
 
 function Window:ToggleVisibility()
+	Core.RestoreIdentity()
 	if self._destroyed or self._busy then
 		return
 	end
@@ -8032,6 +8034,7 @@ function Window:ToggleVisibility()
 end
 
 function Window:GetWindowScale()
+	Core.RestoreIdentity()
 	local existing = self._gui:FindFirstChild("WindowFxScale")
 	if existing then
 		return existing
@@ -8053,6 +8056,7 @@ function Window:SetChromeVisible(visible)
 end
 
 function Window:Collapse()
+	Core.RestoreIdentity()
 	if self._destroyed or self._busy or self._state ~= "open" then
 		return
 	end
@@ -8079,6 +8083,7 @@ function Window:Collapse()
 end
 
 function Window:Expand()
+	Core.RestoreIdentity()
 	if self._destroyed or self._busy or self._state ~= "collapsed" then
 		return
 	end
@@ -8112,6 +8117,7 @@ function Window:Expand()
 end
 
 function Window:Close()
+	Core.RestoreIdentity()
 	if self._destroyed or self._busy or (self._state ~= "open" and self._state ~= "collapsed") then
 		return
 	end
@@ -8142,6 +8148,7 @@ function Window:Close()
 end
 
 function Window:Open()
+	Core.RestoreIdentity()
 	if self._destroyed or self._busy or self._state ~= "closed" then
 		return
 	end
@@ -8855,7 +8862,7 @@ function Window:AddFloatingButton(opts)
 		end
 		Core.Tween(ringStroke, { Transparency = 0.15 }, 0.18)
 	end))
-	jan:Add(clickBtn.InputBegan:Connect(function(input)
+	jan:Add(clickBtn.InputBegan:Connect(Core.SafeSignalFn(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragStart = input.Position
 			frameStart = holder.Position
@@ -8864,8 +8871,8 @@ function Window:AddFloatingButton(opts)
 				Core.Tween(scale, { Scale = 0.92 }, 0.1)
 			end
 		end
-	end))
-	jan:Add(UserInputService.InputChanged:Connect(function(input)
+	end)))
+	jan:Add(UserInputService.InputChanged:Connect(Core.SafeSignalFn(function(input)
 		if not dragStart or DexUI.Config.FloatingLocked == true then
 			return
 		end
@@ -8882,8 +8889,8 @@ function Window:AddFloatingButton(opts)
 				)
 			end
 		end
-	end))
-	jan:Add(UserInputService.InputEnded:Connect(function(input)
+	end)))
+	jan:Add(UserInputService.InputEnded:Connect(Core.SafeSignalFn(function(input)
 		if not dragStart then
 			return
 		end
@@ -8901,7 +8908,7 @@ function Window:AddFloatingButton(opts)
 				end
 			end
 		end
-	end))
+	end)))
 
 	local handle
 	handle = {
@@ -10030,11 +10037,11 @@ function Window:AddDockButton(opts)
 		Core.Tween(btn, { BackgroundTransparency = 0.95 }, 0.12)
 		Core.Tween(icon, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
 	end))
-	jan:Add(btn.MouseButton1Click:Connect(function()
+	jan:Add(btn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		if opts.Callback then
 			Core.SafeSpawn(opts.Callback)
 		end
-	end))
+	end)))
 
 	return {
 		Instance = btn,
@@ -10293,7 +10300,7 @@ do
 			img.ImageColor3 = DexUI.Theme.TextDim
 			Core.Role(img, "TextDim")
 		end)
-		btn.MouseButton1Click:Connect(onClick)
+		btn.MouseButton1Click:Connect(Core.SafeSignalFn(onClick))
 		return btn
 	end
 
@@ -10511,9 +10518,9 @@ do
 				end
 			end)
 			row.MouseLeave:Connect(Ui.Paint)
-			row.MouseButton1Click:Connect(function()
+			row.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 				Ui.Choose(guide.Key)
-			end)
+			end))
 			rows[guide.Key] = row
 		end
 
@@ -10703,9 +10710,9 @@ function Window:AddDefaultCreditsPanel(opts)
 		closeIcon.ImageColor3 = DexUI.Theme.TextDim
 		Core.Role(closeIcon, "TextDim")
 	end)
-	closeBtn.MouseButton1Click:Connect(function()
+	closeBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		panel.Close()
-	end)
+	end))
 
 	local divider = Instance.new("Frame")
 	divider.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -10948,7 +10955,7 @@ function Window:AddDefaultCreditsPanel(opts)
 			Core.Role(linkBtn, "Glow")
 			local lbStroke = Core.Stroke(linkBtn, DexUI.Theme.Accent, 1, 0.5)
 			Core.Role(lbStroke, "Accent")
-			linkBtn.MouseButton1Click:Connect(function()
+			linkBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 				if DexUI._Vfx and DexUI._Vfx.SpawnRipple then
 					DexUI._Vfx.SpawnRipple(linkBtn, DexUI.Theme.Glow or DexUI.Theme.Accent)
 				end
@@ -10958,7 +10965,7 @@ function Window:AddDefaultCreditsPanel(opts)
 					end
 				end)
 				DexUI:Notify({ Title = credit.Name or "Credits", Text = "Copied " .. tostring(copyTarget), Type = "success", Duration = 2.5 })
-			end)
+			end))
 		end
 	end
 
@@ -11223,7 +11230,7 @@ function Window:AddTab(nameOrOpts)
 			end
 		end))
 
-		jan:Add(tabButton.MouseButton1Click:Connect(Fn.selectTab))
+		jan:Add(tabButton.MouseButton1Click:Connect(Core.SafeSignalFn(Fn.selectTab)))
 
 		jan:Add(tabButton.MouseEnter:Connect(function()
 			if self._currentTab ~= tabObj then
@@ -11606,7 +11613,7 @@ function Window:_OpenSearch()
 		Core.Tween(closeStroke, { Transparency = 0.85 }, 0.12)
 		Core.Tween(closeIcon, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
 	end)
-	closeBtn.MouseButton1Click:Connect(Fn.closeSearch)
+	closeBtn.MouseButton1Click:Connect(Core.SafeSignalFn(Fn.closeSearch))
 
 	local box = Instance.new("TextBox")
 	box.Name = "SearchBox"
@@ -11908,9 +11915,9 @@ function Window:_OpenSearch()
 				Core.Tween(accentBar, { BackgroundTransparency = 1 }, 0.12)
 				Core.Tween(arrowIcon, { ImageColor3 = DexUI.Theme.TextDim, ImageTransparency = 0.5 }, 0.12)
 			end)
-			row.MouseButton1Click:Connect(function()
+			row.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 				Fn.activate(entry)
-			end)
+			end))
 		end
 
 		local resultsH = math.min(#matches > 0 and (#matches * (ROW_H + 3) + 12) or 0, MAX_RESULTS_H)
@@ -11949,11 +11956,11 @@ function Window:_OpenSearch()
 		end)
 	end)
 
-	focusConn = box.FocusLost:Connect(function(enterPressed)
+	focusConn = box.FocusLost:Connect(Core.SafeSignalFn(function(enterPressed)
 		if enterPressed and lastMatches[1] then
 			Fn.activate(lastMatches[1])
 		end
-	end)
+	end))
 
 	Fn.rebuild("")
 
@@ -12561,15 +12568,15 @@ function Tab:AddSubTab(nameOrOpts)
 	end))
 
 	local downPos = nil
-	jan:Add(btn.InputBegan:Connect(function(input)
+	jan:Add(btn.InputBegan:Connect(Core.SafeSignalFn(function(input)
 		if
 			input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch
 		then
 			downPos = input.Position
 		end
-	end))
-	jan:Add(btn.InputEnded:Connect(function(input)
+	end)))
+	jan:Add(btn.InputEnded:Connect(Core.SafeSignalFn(function(input)
 		if
 			(input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch)
 			and downPos
@@ -12579,7 +12586,7 @@ function Tab:AddSubTab(nameOrOpts)
 			end
 			downPos = nil
 		end
-	end))
+	end)))
 
 	if opts.Lock then
 		sub:BindLock(opts.Lock)
@@ -12733,7 +12740,7 @@ function Core.AttachLockApi(api, opts)
 		badge.ZIndex = blocker.ZIndex + 1
 		badge.Parent = blocker
 
-		blocker.MouseButton1Click:Connect(function()
+		blocker.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 			DexUI:Notify({
 				Title = api.Label or "Locked",
 				Text = state.reason or "This feature is locked.",
@@ -12756,7 +12763,7 @@ function Core.AttachLockApi(api, opts)
 					end
 				end)
 			end
-		end)
+		end))
 
 		blocker.MouseEnter:Connect(function()
 			Core.Tween(badge, { ImageColor3 = DexUI.Theme.Accent, Size = UDim2.fromOffset(20, 20) }, 0.12)
@@ -13237,9 +13244,9 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 	toggleButton.MouseLeave:Connect(function()
 		Core.Tween(chevron, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
 	end)
-	toggleButton.MouseButton1Click:Connect(function()
+	toggleButton.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		Fn.apply(not collapsed, true)
-	end)
+	end))
 
 	if opts.Collapsed == true then
 		Core.SafeDefer(function()
@@ -13762,10 +13769,10 @@ function Core.BuildStarRow(parent, layoutOrder, maxStars, starColor, starSize, d
 		button.MouseLeave:Connect(function()
 			Fn.paint()
 		end)
-		button.MouseButton1Click:Connect(function()
+		button.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 			selected = i
 			Fn.paint()
-		end)
+		end))
 
 		stars[i] = button
 	end
@@ -14137,12 +14144,12 @@ function Core.BuildFeedbackRow(parent, layoutOrder, rowH, placeholder, buttonIco
 	box.ZIndex = Z.Content + 2
 	box.Parent = pill
 
-	box.Focused:Connect(function()
+	box.Focused:Connect(Core.SafeSignalFn(function()
 		Core.Tween(pillStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
-	end)
-	box.FocusLost:Connect(function()
+	end))
+	box.FocusLost:Connect(Core.SafeSignalFn(function()
 		Core.Tween(pillStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.9 }, 0.18)
-	end)
+	end))
 
 	local sendBtn = Instance.new("TextButton")
 	sendBtn.Name = "Send"
@@ -14221,7 +14228,7 @@ function Tab:AddRating(opts)
 	local feedback = Core.BuildFeedbackRow(card, 3, 26, opts.Placeholder, opts.ButtonIcon)
 
 	local clearOnSubmit = opts.ClearOnSubmit ~= false
-	feedback.SendBtn.MouseButton1Click:Connect(function()
+	feedback.SendBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		local selected = starBar.Get()
 		if selected <= 0 then
 			starBar.Nudge()
@@ -14239,7 +14246,7 @@ function Tab:AddRating(opts)
 			feedback.Box.Text = ""
 			starBar.Set(opts.Default or 0)
 		end
-	end)
+	end))
 
 	return {
 		Instance = card,
@@ -14300,7 +14307,7 @@ function Tab:AddButton(idxOrOpts, maybeOpts)
 		Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
 		Core.Tween(chev, { ImageColor3 = DexUI.Theme.TextDim, Position = UDim2.new(1, -16, 0.5, 0) }, 0.18)
 	end)
-	click.MouseButton1Click:Connect(function()
+	click.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		local vfx = DexUI._Vfx
 		if vfx and vfx.SpawnRipple then
 			vfx.SpawnRipple(card, DexUI.Theme.Accent)
@@ -14319,7 +14326,7 @@ function Tab:AddButton(idxOrOpts, maybeOpts)
 		if opts.Callback then
 			Core.SafeSpawn(opts.Callback)
 		end
-	end)
+	end))
 
 	return {
 		Instance = card,
@@ -14454,7 +14461,7 @@ function Tab:AddCard(opts)
 			Core.Tween(card, { BackgroundTransparency = vfx and vfx.CardRestAlpha() or 0.26 }, 0.18)
 			Core.Tween(chev, { ImageColor3 = DexUI.Theme.TextDim, Position = UDim2.new(1, -16, 0.5, 0) }, 0.18)
 		end)
-		click.MouseButton1Click:Connect(function()
+		click.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 			local vfx = DexUI._Vfx
 			if vfx and vfx.SpawnRipple then
 				vfx.SpawnRipple(card, DexUI.Theme.Accent)
@@ -14466,7 +14473,7 @@ function Tab:AddCard(opts)
 				end
 			end)
 			Core.SafeSpawn(opts.Callback)
-		end)
+		end))
 	end
 
 	if hasButton then
@@ -14503,7 +14510,7 @@ function Tab:AddCard(opts)
 			Core.Tween(footerBtn, { BackgroundTransparency = 0.85 }, 0.12)
 			Core.Tween(footerStroke, { Transparency = 0.85 }, 0.12)
 		end)
-		footerBtn.MouseButton1Click:Connect(function()
+		footerBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 			Core.Tween(footerBtn, { BackgroundTransparency = 0.55 }, 0.08)
 			Core.SafeDelay(0.08, function()
 				if footerBtn.Parent then
@@ -14513,7 +14520,7 @@ function Tab:AddCard(opts)
 			if opts.ButtonCallback then
 				Core.SafeSpawn(opts.ButtonCallback)
 			end
-		end)
+		end))
 	end
 
 	local ratingBar
@@ -14575,7 +14582,7 @@ function Tab:AddCard(opts)
 		local feedback = Core.BuildFeedbackRow(ratingBody, 3, RATING_INPUT_H, ratingOpts.Placeholder, ratingOpts.ButtonIcon)
 
 		local clearOnSubmit = ratingOpts.ClearOnSubmit ~= false
-		feedback.SendBtn.MouseButton1Click:Connect(function()
+		feedback.SendBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 			local sel = starBar.Get()
 			if sel <= 0 then
 				starBar.Nudge()
@@ -14593,7 +14600,7 @@ function Tab:AddCard(opts)
 				feedback.Box.Text = ""
 				starBar.Set(ratingOpts.Default or 0)
 			end
-		end)
+		end))
 
 		ratingBar = {
 			Get = function()
@@ -15095,7 +15102,7 @@ function Tab:AddLoadoutGroup(opts)
 	btn.MouseLeave:Connect(function()
 		Core.Tween(btn, { BackgroundTransparency = 0.92 }, 0.12)
 	end)
-	btn.MouseButton1Click:Connect(function()
+	btn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		Core.Tween(btn, { BackgroundTransparency = 0.7 }, 0.08)
 		Core.SafeDelay(0.08, function()
 			if btn.Parent then
@@ -15105,7 +15112,7 @@ function Tab:AddLoadoutGroup(opts)
 		if opts.Callback then
 			Core.SafeSpawn(opts.Callback)
 		end
-	end)
+	end))
 
 	return {
 		Instance = card,
@@ -16054,7 +16061,7 @@ function Tab:AddSystemInfoGrid(opts)
 
 	local frames = 0
 	local lastFpsUpdate = os.clock()
-	self._janitor:Add(RunService.Heartbeat:Connect(function()
+	self._janitor:Add(RunService.Heartbeat:Connect(Core.SafeSignalFn(function()
 		if not (grid.Instance.Visible and self._group and self._group.Visible and self._window and self._window._state == "open") then
 			frames = 0
 			lastFpsUpdate = os.clock()
@@ -16068,7 +16075,7 @@ function Tab:AddSystemInfoGrid(opts)
 			frames = 0
 			lastFpsUpdate = now
 		end
-	end))
+	end)))
 
 	local alive = true
 	self._janitor:Add(function()
@@ -16471,7 +16478,7 @@ function Tab:AddLeaderboard(opts)
 		return name:sub(1, letters) .. stars
 	end
 
-	jan:Add(revealBtn.MouseButton1Click:Connect(function()
+	jan:Add(revealBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		revealMe = not revealMe
 		revealIcon.Image = Core.ResolveIcon(revealMe and "eye" or "eye-off")
 		DexUI:Notify({
@@ -16481,7 +16488,7 @@ function Tab:AddLeaderboard(opts)
 			Type = "info",
 			Duration = 3,
 		})
-	end))
+	end)))
 
 	local alive = true
 	jan:Add(function()
@@ -16602,7 +16609,7 @@ function Tab:AddGradientCard(opts)
 			Core.Tween(veil, { BackgroundTransparency = 1 }, 0.18)
 			Core.Tween(chev, { Position = UDim2.new(1, -14, 0.5, 0) }, 0.18)
 		end)
-		click.MouseButton1Click:Connect(function()
+		click.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 			Core.Tween(veil, { BackgroundTransparency = 0.8 }, 0.08)
 			Core.SafeDelay(0.08, function()
 				if veil.Parent then
@@ -16610,7 +16617,7 @@ function Tab:AddGradientCard(opts)
 				end
 			end)
 			Core.SafeSpawn(opts.Callback)
-		end)
+		end))
 	end
 
 	return {
@@ -16749,7 +16756,7 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 	end
 
 	local locked = opts.Locked == true
-	click.MouseButton1Click:Connect(function()
+	click.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		if locked then
 			return
 		end
@@ -16773,7 +16780,7 @@ function Tab:AddToggle(idxOrOpts, maybeOpts)
 			end)
 		end
 		Fn.fireChanged(state)
-	end)
+	end))
 
 	card.MouseEnter:Connect(function()
 		if not locked then
@@ -17197,7 +17204,7 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 			valueBox.SelectionStart = 1
 		end
 
-		jan:Add(valueClick.MouseButton1Click:Connect(SubFn.openValueBox))
+		jan:Add(valueClick.MouseButton1Click:Connect(Core.SafeSignalFn(SubFn.openValueBox)))
 		jan:Add(valueClick.MouseEnter:Connect(function()
 			Core.Tween(valueClick, { BackgroundTransparency = 0.93 }, MOTION.Fast)
 			Core.Tween(valueLabel, { TextColor3 = DexUI.Theme.Text }, MOTION.Fast)
@@ -17206,9 +17213,9 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 			Core.Tween(valueClick, { BackgroundTransparency = 1 }, MOTION.Fast)
 			Core.Tween(valueLabel, { TextColor3 = DexUI.Theme.TextDim }, MOTION.Fast)
 		end))
-		jan:Add(valueBox.FocusLost:Connect(function(enterPressed)
+		jan:Add(valueBox.FocusLost:Connect(Core.SafeSignalFn(function(enterPressed)
 			SubFn.closeValueBox(enterPressed ~= false)
-		end))
+		end)))
 	end
 
 	moveTo = function(newValue, animated)
@@ -17285,7 +17292,7 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		end
 	end))
 
-	jan:Add(hitBox.InputBegan:Connect(function(input)
+	jan:Add(hitBox.InputBegan:Connect(Core.SafeSignalFn(function(input)
 		if
 			input.UserInputType ~= Enum.UserInputType.MouseButton1
 			and input.UserInputType ~= Enum.UserInputType.Touch
@@ -17316,9 +17323,9 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 			Fn.setVisual(visualAlpha, false)
 		end)
 		jan:Add(followConn)
-	end))
+	end)))
 
-	jan:Add(UserInputService.InputChanged:Connect(function(input)
+	jan:Add(UserInputService.InputChanged:Connect(Core.SafeSignalFn(function(input)
 		if not dragging or ActiveSliderOwner ~= sliderOwner then
 			return
 		end
@@ -17332,9 +17339,9 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		then
 			Fn.updateFromX(input.Position.X)
 		end
-	end))
+	end)))
 
-	jan:Add(UserInputService.InputEnded:Connect(function(input)
+	jan:Add(UserInputService.InputEnded:Connect(Core.SafeSignalFn(function(input)
 		if not dragging or ActiveSliderOwner ~= sliderOwner then
 			return
 		end
@@ -17354,7 +17361,7 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		targetAlpha = Core.SafeAlpha(value, min, max)
 		visualAlpha = targetAlpha
 		Fn.setVisual(targetAlpha, true, 0.12)
-	end))
+	end)))
 
 	api = {
 		Instance = card,
@@ -17995,7 +18002,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 							end
 						end)
 
-						optBtn.MouseButton1Click:Connect(function()
+						optBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 							if isMulti then
 								selected[id] = (not selected[id]) or nil
 								Fn.refreshOptionVisual(id)
@@ -18007,7 +18014,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 								Fn.fireChanged(Fn.getValueOut())
 								Fn.closePopup()
 							end
-						end)
+						end))
 					end
 				end
 			end
@@ -18067,7 +18074,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		)
 
 		local lastCardPos, lastCardSize, lastWinPos, lastWinSize
-		followConn = RunService.RenderStepped:Connect(function()
+		followConn = RunService.RenderStepped:Connect(Core.SafeSignalFn(function()
 			if not popupFrame or not card.Parent then
 				return
 			end
@@ -18094,17 +18101,17 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 				ownerTab and ownerTab._window and ownerTab._window._content
 			)
 			popupFrame.Position = UDim2.fromOffset(nx, ny)
-		end)
+		end))
 		jan:Add(followConn)
 	end
 
-	click.MouseButton1Click:Connect(function()
+	click.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		if popupOpen then
 			Fn.closePopup()
 		else
 			Fn.openPopup()
 		end
-	end)
+	end))
 
 	card.MouseEnter:Connect(function()
 		local vfx = DexUI._Vfx
@@ -18348,24 +18355,24 @@ function Tab:AddTextbox(idxOrOpts, maybeOpts)
 	cardClick.Size = UDim2.fromScale(1, 1)
 	cardClick.ZIndex = Z.Content + 1
 	cardClick.Parent = card
-	self._janitor:Add(cardClick.MouseButton1Click:Connect(function()
+	self._janitor:Add(cardClick.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		if box.Parent then
 			box:CaptureFocus()
 		end
-	end))
+	end)))
 
-	self._janitor:Add(box.Focused:Connect(function()
+	self._janitor:Add(box.Focused:Connect(Core.SafeSignalFn(function()
 		Core.Tween(pillStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
 		Core.Tween(pill, { BackgroundTransparency = 0.82 }, 0.18)
-	end))
+	end)))
 
-	self._janitor:Add(box.FocusLost:Connect(function(enterPressed)
+	self._janitor:Add(box.FocusLost:Connect(Core.SafeSignalFn(function(enterPressed)
 		Core.Tween(pillStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
 		Core.Tween(pill, { BackgroundTransparency = 0.9 }, 0.18)
 		if opts.Finished ~= false then
 			Fn.fireChanged(box.Text, enterPressed)
 		end
-	end))
+	end)))
 
 	api = {
 		Instance = card,
@@ -18447,14 +18454,14 @@ function Core.MiniField(parent, label, width, zBase)
 	box.ZIndex = zBase + 3
 	box.Parent = field
 
-	box.Focused:Connect(function()
+	box.Focused:Connect(Core.SafeSignalFn(function()
 		Core.Tween(fieldStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
 		Core.Tween(field, { BackgroundTransparency = 0.84 }, 0.18)
-	end)
-	box.FocusLost:Connect(function()
+	end))
+	box.FocusLost:Connect(Core.SafeSignalFn(function()
 		Core.Tween(fieldStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
 		Core.Tween(field, { BackgroundTransparency = 0.92 }, 0.18)
-	end)
+	end))
 
 	return holder, box
 end
@@ -18671,7 +18678,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		Fn.applyColor(true)
 	end
 
-	jan:Add(UserInputService.InputChanged:Connect(function(input)
+	jan:Add(UserInputService.InputChanged:Connect(Core.SafeSignalFn(function(input)
 		if not popupFrame then
 			return
 		end
@@ -18694,9 +18701,9 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		if draggingAlpha then
 			Fn.updateAlpha(input.Position)
 		end
-	end))
+	end)))
 
-	jan:Add(UserInputService.InputEnded:Connect(function(input)
+	jan:Add(UserInputService.InputEnded:Connect(Core.SafeSignalFn(function(input)
 		if
 			input == colorInput
 			or (
@@ -18711,7 +18718,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			draggingSV, draggingHue, draggingAlpha = false, false, false
 			colorInput = nil
 		end
-	end))
+	end)))
 
 	function Fn.requestCloseFromBackdrop()
 		if draggingSV or draggingHue or draggingAlpha then
@@ -18921,7 +18928,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			Core.Corner(alphaCursor, 3)
 			Core.Stroke(alphaCursor, Color3.new(0, 0, 0), 1, 0.4)
 
-			alphaBar.InputBegan:Connect(function(input)
+			alphaBar.InputBegan:Connect(Core.SafeSignalFn(function(input)
 				if
 					input.UserInputType == Enum.UserInputType.MouseButton1
 					or input.UserInputType == Enum.UserInputType.Touch
@@ -18933,7 +18940,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 					colorInput = input
 					Fn.updateAlpha(input.Position)
 				end
-			end)
+			end))
 		end
 
 		local hexHolder, hexRef = Core.MiniField(popupFrame, "HEX", innerW, Z.Popup)
@@ -18998,14 +19005,14 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		local cancelBtn = SubFn.MakeButton("Cancel", 0, halfW, false)
 		local doneBtn = SubFn.MakeButton("Done", halfW + 10, halfW, true)
 
-		cancelBtn.Activated:Connect(function()
+		cancelBtn.Activated:Connect(Core.SafeSignalFn(function()
 			hue, sat, val, alphaVal = originalHue, originalSat, originalVal, originalAlpha
 			Fn.applyColor(true)
 			Fn.closePopup()
-		end)
-		doneBtn.Activated:Connect(Fn.closePopup)
+		end))
+		doneBtn.Activated:Connect(Core.SafeSignalFn(Fn.closePopup))
 
-		svBox.InputBegan:Connect(function(input)
+		svBox.InputBegan:Connect(Core.SafeSignalFn(function(input)
 			if
 				input.UserInputType == Enum.UserInputType.MouseButton1
 				or input.UserInputType == Enum.UserInputType.Touch
@@ -19017,9 +19024,9 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 				colorInput = input
 				Fn.updateSV(input.Position)
 			end
-		end)
+		end))
 
-		hueBar.InputBegan:Connect(function(input)
+		hueBar.InputBegan:Connect(Core.SafeSignalFn(function(input)
 			if
 				input.UserInputType == Enum.UserInputType.MouseButton1
 				or input.UserInputType == Enum.UserInputType.Touch
@@ -19031,7 +19038,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 				colorInput = input
 				Fn.updateHue(input.Position)
 			end
-		end)
+		end))
 
 		hexBox:GetPropertyChangedSignal("Text"):Connect(function()
 			if syncingHex then
@@ -19045,7 +19052,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			end
 		end)
 
-		hexBox.FocusLost:Connect(function()
+		hexBox.FocusLost:Connect(Core.SafeSignalFn(function()
 			local clean = hexBox.Text:gsub("#", "")
 			if #clean == 3 then
 				clean = clean:sub(1, 1):rep(2) .. clean:sub(2, 2):rep(2) .. clean:sub(3, 3):rep(2)
@@ -19059,7 +19066,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 				end
 			end
 			Fn.syncFields()
-		end)
+		end))
 
 		function SubFn.filterDigits(b)
 			b:GetPropertyChangedSignal("Text"):Connect(function()
@@ -19080,9 +19087,9 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			hue, sat, val = Color3.toHSV(Color3.fromRGB(r, g, b))
 			Fn.applyColor(true)
 		end
-		rBox.FocusLost:Connect(SubFn.onRGBCommit)
-		gBox.FocusLost:Connect(SubFn.onRGBCommit)
-		bBox.FocusLost:Connect(SubFn.onRGBCommit)
+		rBox.FocusLost:Connect(Core.SafeSignalFn(SubFn.onRGBCommit))
+		gBox.FocusLost:Connect(Core.SafeSignalFn(SubFn.onRGBCommit))
+		bBox.FocusLost:Connect(Core.SafeSignalFn(SubFn.onRGBCommit))
 
 		Fn.syncFields()
 
@@ -19093,7 +19100,7 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 		Core.Tween(popupStroke, { Transparency = 0.7 }, MOTION.Normal, MOTION.Style, MOTION.Direction)
 
 		local lastCardPos, lastCardSize, lastWinPos, lastWinSize
-		followConn = RunService.RenderStepped:Connect(function()
+		followConn = RunService.RenderStepped:Connect(Core.SafeSignalFn(function()
 			if not popupFrame or not card.Parent then
 				return
 			end
@@ -19110,17 +19117,17 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			local nx, ny =
 				Core.ComputePopupPosition(mainWindow, card, popupW, popupH, self._window and self._window._content)
 			popupFrame.Position = UDim2.fromOffset(nx, ny)
-		end)
+		end))
 		jan:Add(followConn)
 	end
 
-	click.MouseButton1Click:Connect(function()
+	click.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		if popupOpen then
 			Fn.closePopup()
 		else
 			Fn.openPopup()
 		end
-	end)
+	end))
 
 	card.MouseEnter:Connect(function()
 		local vfx = DexUI._Vfx
@@ -19323,7 +19330,7 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 		Core.Tween(pillStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
 		Core.Tween(pill, { BackgroundTransparency = 0.82 }, 0.18)
 
-		listenConn = UserInputService.InputBegan:Connect(function(input)
+		listenConn = UserInputService.InputBegan:Connect(Core.SafeSignalFn(function(input)
 			if os.clock() - listenAt < 0.08 then
 				return
 			end
@@ -19353,11 +19360,11 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 				Fn.stopListening()
 				Fn.fireKeyChanged(currentKey)
 			end
-		end)
+		end))
 		jan:Add(listenConn)
 	end
 
-	click.MouseButton1Click:Connect(Fn.startListening)
+	click.MouseButton1Click:Connect(Core.SafeSignalFn(Fn.startListening))
 
 	function Fn.inputMatches(input)
 		if not currentKey then
@@ -19372,7 +19379,7 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 		return false
 	end
 
-	jan:Add(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	jan:Add(UserInputService.InputBegan:Connect(Core.SafeSignalFn(function(input, gameProcessed)
 		if listening or KeybindCapturing or gameProcessed then
 			return
 		end
@@ -19401,9 +19408,9 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 				end
 			end
 		end
-	end))
+	end)))
 
-	jan:Add(UserInputService.InputEnded:Connect(function(input)
+	jan:Add(UserInputService.InputEnded:Connect(Core.SafeSignalFn(function(input)
 		if hasStateMode and bindMode == "Hold" and holding and Fn.inputMatches(input) then
 			holding = false
 			activeState = false
@@ -19411,7 +19418,7 @@ function Tab:AddKeybind(idxOrOpts, maybeOpts)
 				Core.SafeSpawn(opts.Callback, false)
 			end
 		end
-	end))
+	end)))
 
 	card.MouseEnter:Connect(function()
 		local vfx = DexUI._Vfx
@@ -19752,7 +19759,7 @@ function Tab:AddConsole(opts)
 		autoScroll = atBottom
 	end))
 
-	copyBtn.MouseButton1Click:Connect(function()
+	copyBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 		local setclipboard = Core.hasFn("setclipboard")
 		if not setclipboard then
 			return
@@ -19776,7 +19783,7 @@ function Tab:AddConsole(opts)
 				Core.Tween(copyIcon, { ImageColor3 = DexUI.Theme.TextDim }, 0.18)
 			end
 		end)
-	end)
+	end))
 
 	function Fn.clearLogs()
 		for _, entry in logs do
@@ -19787,7 +19794,7 @@ function Tab:AddConsole(opts)
 		emptyState.Visible = true
 	end
 
-	clearBtn.MouseButton1Click:Connect(Fn.clearLogs)
+	clearBtn.MouseButton1Click:Connect(Core.SafeSignalFn(Fn.clearLogs))
 
 	if opts.AutoCapture ~= false then
 		local LogService = game:GetService("LogService")
@@ -20082,7 +20089,7 @@ function Tab:AddTable(opts)
 		for ci, col in columns do
 			local cellBtn = colHead:FindFirstChild("Col" .. ci)
 			if cellBtn then
-				cellBtn.MouseButton1Click:Connect(function()
+				cellBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 					if sortState.Key == col.Key then
 						sortState.Asc = not sortState.Asc
 					else
@@ -20098,7 +20105,7 @@ function Tab:AddTable(opts)
 						info.Lbl.TextColor3 = (key == sortState.Key) and DexUI.Theme.Text or DexUI.Theme.TextDim
 					end
 					Fn.applySort()
-				end)
+				end))
 			end
 		end
 	end
@@ -20286,12 +20293,12 @@ function Tab:AddCardGrid(opts)
 		searchBox.ZIndex = Z.Content + 2
 		searchBox.Parent = searchPill
 
-		searchBox.Focused:Connect(function()
+		searchBox.Focused:Connect(Core.SafeSignalFn(function()
 			Core.Tween(searchStroke, { Color = DexUI.Theme.Accent, Transparency = 0.3 }, 0.18)
-		end)
-		searchBox.FocusLost:Connect(function()
+		end))
+		searchBox.FocusLost:Connect(Core.SafeSignalFn(function()
 			Core.Tween(searchStroke, { Color = Color3.new(1, 1, 1), Transparency = 0.88 }, 0.18)
-		end)
+		end))
 	end
 
 	local currentSort = opts.DefaultSort or sorts[1]
@@ -20601,12 +20608,12 @@ function Tab:AddCardGrid(opts)
 			button.MouseLeave:Connect(function()
 				Core.Tween(button, { BackgroundTransparency = 1 }, 0.12)
 			end)
-			button.MouseButton1Click:Connect(function()
+			button.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 				SubFn.closeMenu()
 				if action.Callback then
 					Core.SafeSpawn(action.Callback)
 				end
-			end)
+			end))
 		end
 	end
 
@@ -20708,9 +20715,9 @@ function Tab:AddCardGrid(opts)
 			actionClick.Size = UDim2.fromScale(1, 1)
 			actionClick.ZIndex = Z.Content + 8
 			actionClick.Parent = actionBadge
-			actionClick.MouseButton1Click:Connect(function()
+			actionClick.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 				item.Callback()
-			end)
+			end))
 		end
 
 		if hasSecondaryAction then
@@ -20744,9 +20751,9 @@ function Tab:AddCardGrid(opts)
 			secondaryClick.Size = UDim2.fromScale(1, 1)
 			secondaryClick.ZIndex = Z.Content + 8
 			secondaryClick.Parent = secondaryBadge
-			secondaryClick.MouseButton1Click:Connect(function()
+			secondaryClick.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 				item.SecondaryCallback()
-			end)
+			end))
 		end
 
 		if hasMenuAction then
@@ -20780,9 +20787,9 @@ function Tab:AddCardGrid(opts)
 			menuClick.Size = UDim2.fromScale(1, 1)
 			menuClick.ZIndex = Z.Content + 8
 			menuClick.Parent = menuBadge
-			menuClick.MouseButton1Click:Connect(function()
+			menuClick.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 				Fn.openCardMenu(menuBadge, item.Menu)
-			end)
+			end))
 		end
 
 		local cursorY = 0
@@ -20905,9 +20912,9 @@ function Tab:AddCardGrid(opts)
 						Core.Tween(statIcon, { ImageColor3 = DexUI.Theme.TextDim }, 0.12)
 						Core.Tween(statLbl, { TextColor3 = DexUI.Theme.TextDim }, 0.12)
 					end)
-					statFrame.MouseButton1Click:Connect(function()
+					statFrame.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 						Core.SafeSpawn(stat.Callback)
-					end)
+					end))
 				end
 			end
 		end
@@ -20938,9 +20945,9 @@ function Tab:AddCardGrid(opts)
 				Core.Tween(cell, { BackgroundTransparency = 0.94 }, 0.12)
 				Core.Tween(cellStroke, { Transparency = 0.9 }, 0.12)
 			end)
-			click.MouseButton1Click:Connect(function()
+			click.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 				Core.SafeSpawn(item.Callback)
-			end)
+			end))
 		end
 
 		return cell
@@ -21067,7 +21074,7 @@ function Tab:AddCardGrid(opts)
 	end
 
 	for sortName, entry in sortButtons do
-		entry.Button.MouseButton1Click:Connect(function()
+		entry.Button.MouseButton1Click:Connect(Core.SafeSignalFn(function()
 			if currentSort == sortName then
 				return
 			end
@@ -21078,7 +21085,7 @@ function Tab:AddCardGrid(opts)
 				Core.Tween(otherEntry.Label, { TextColor3 = active and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.12)
 			end
 			Fn.refresh()
-		end)
+		end))
 	end
 
 	if opts.AutoLoad ~= false and opts.Fetch then
@@ -22521,9 +22528,9 @@ do
 			return
 		end
 		I18n.BoundRoots[rootGui] = true
-		rootGui.DescendantAdded:Connect(function(inst)
+		rootGui.DescendantAdded:Connect(Core.SafeSignalFn(function(inst)
 			I18n.BindObj(inst)
-		end)
+		end))
 		for _, inst in rootGui:GetDescendants() do
 			I18n.BindObj(inst)
 		end
