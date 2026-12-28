@@ -225,7 +225,7 @@ function Core.MakeSignal()
 			if #listeners == 0 then
 				return
 			end
-			for _, fn in ipairs(table.clone(listeners)) do
+			for _, fn in table.clone(listeners) do
 				Core.SafeSpawn(fn, ...)
 			end
 		end,
@@ -586,7 +586,7 @@ function Core.CreateWindowAcrylic(guiObject)
 			return
 		end
 		self.Destroyed = true
-		for _, connection in ipairs(self.Connections) do
+		for _, connection in self.Connections do
 			connection:Disconnect()
 		end
 		table.clear(self.Connections)
@@ -600,7 +600,7 @@ function Core.CreateWindowAcrylic(guiObject)
 		Core.RefreshAcrylicEffect()
 	end
 
-	for _, property in ipairs({ "AbsolutePosition", "AbsoluteSize", "Visible" }) do
+	for _, property in { "AbsolutePosition", "AbsoluteSize", "Visible" } do
 		table.insert(
 			controller.Connections,
 			guiObject:GetPropertyChangedSignal(property):Connect(function()
@@ -1015,7 +1015,7 @@ local THEME_ACCENTS = {
 
 DexUI.Themes = {}
 
-for _, entry in ipairs(THEME_ACCENTS) do
+for _, entry in THEME_ACCENTS do
 	local name, baseName, accent, partner = entry[1], entry[2], entry[3], entry[4]
 	local base = THEME_BASES[baseName]
 	local glass = Color3.new(accent.R * 0.16 + 0.84, accent.G * 0.16 + 0.84, accent.B * 0.16 + 0.84)
@@ -1032,7 +1032,7 @@ for _, entry in ipairs(THEME_ACCENTS) do
 	}
 end
 
-for key, value in pairs(DexUI.Themes.Dark) do
+for key, value in DexUI.Themes.Dark do
 	DexUI.Theme[key] = value
 end
 DexUI.ThemeName = "Dark"
@@ -1070,7 +1070,7 @@ function Core.Tween(instance, props, duration, style, direction)
 		ActiveTweens[instance] = owned
 	end
 
-	for property in pairs(props) do
+	for property in props do
 		local previous = owned[property]
 		if previous then
 			if previous.PlaybackState == Enum.PlaybackState.Playing then
@@ -1090,12 +1090,12 @@ function Core.Tween(instance, props, duration, style, direction)
 		props
 	)
 
-	for property in pairs(props) do
+	for property in props do
 		owned[property] = t
 	end
 
 	t.Completed:Once(function()
-		for property, tween in pairs(owned) do
+		for property, tween in owned do
 			if tween == t then
 				owned[property] = nil
 			end
@@ -1166,7 +1166,7 @@ DexUI.Unloaded = false
 
 function DexUI:GetThemeNames()
 	local names = {}
-	for name in pairs(DexUI.Themes) do
+	for name in DexUI.Themes do
 		table.insert(names, name)
 	end
 	table.sort(names)
@@ -1179,12 +1179,12 @@ function DexUI:ApplyPalette(palette, instant)
 	end
 
 	local old = {}
-	for _, key in ipairs(THEME_KEYS) do
+	for _, key in THEME_KEYS do
 		old[key] = DexUI.Theme[key]
 	end
 
 	local resolved = {}
-	for key, val in pairs(palette) do
+	for key, val in palette do
 		resolved[key] = val
 	end
 	if typeof(resolved.Accent) == "Color3" then
@@ -1207,7 +1207,7 @@ function DexUI:ApplyPalette(palette, instant)
 	end
 
 	local changed = {}
-	for _, key in ipairs(THEME_KEYS) do
+	for _, key in THEME_KEYS do
 		local newColor = resolved[key]
 		if typeof(newColor) == "Color3" and not Core.SameColor(newColor, old[key]) then
 			table.insert(changed, { key = key, from = old[key], to = newColor })
@@ -1229,7 +1229,7 @@ function DexUI:ApplyPalette(palette, instant)
 		function Fn.ColorKey(c)
 			return math.round(c.R * 255) * 65536 + math.round(c.G * 255) * 256 + math.round(c.B * 255)
 		end
-		for _, entry in ipairs(changed) do
+		for _, entry in changed do
 			changeMap[Fn.ColorKey(entry.from)] = entry
 		end
 
@@ -1282,21 +1282,21 @@ function DexUI:ApplyPalette(palette, instant)
 		end
 
 		local deadRoles = {}
-		for inst, role in pairs(RoleRegistry) do
+		for inst, role in RoleRegistry do
 			if inst.Parent then
 				Core.PaintRole(inst, role)
 			else
 				table.insert(deadRoles, inst)
 			end
 		end
-		for _, inst in ipairs(deadRoles) do
+		for _, inst in deadRoles do
 			RoleRegistry[inst] = nil
 		end
 
 		local deadProps = {}
-		for inst, props in pairs(PropRegistry) do
+		for inst, props in PropRegistry do
 			if inst.Parent then
-				for prop, key in pairs(props) do
+				for prop, key in props do
 					local color = DexUI.Theme[key]
 					if color then
 						if duration <= 0 then
@@ -1310,11 +1310,11 @@ function DexUI:ApplyPalette(palette, instant)
 				table.insert(deadProps, inst)
 			end
 		end
-		for _, inst in ipairs(deadProps) do
+		for _, inst in deadProps do
 			PropRegistry[inst] = nil
 		end
 
-		for _, inst in ipairs(root:GetDescendants()) do
+		for _, inst in root:GetDescendants() do
 			local role = inst:GetAttribute(ROLE_ATTR)
 			if role then
 				if not RoleRegistry[inst] or RoleRegistry[inst] ~= role then
@@ -1468,7 +1468,7 @@ function DexUI:CreateLock(opts)
 		table.insert(self._listeners, fn)
 		local connection = {
 			Disconnect = function()
-				for index, listener in ipairs(lock._listeners) do
+				for index, listener in lock._listeners do
 					if listener == fn then
 						table.remove(lock._listeners, index)
 						break
@@ -1488,7 +1488,7 @@ function DexUI:CreateLock(opts)
 			return self
 		end
 		self._unlocked = unlocked
-		for _, fn in ipairs(table.clone(self._listeners)) do
+		for _, fn in table.clone(self._listeners) do
 			Core.SafeSpawn(fn, unlocked, self:GetReason())
 		end
 		if opts.Notify ~= false then
@@ -1662,7 +1662,7 @@ function DexUI:SetLiquidGlass(enabled)
 	DexUI.Config.LiquidGlass = enabled
 
 	local seen = {}
-	for glass in pairs(LiquidGlassLayers) do
+	for glass in LiquidGlassLayers do
 		if glass.Parent then
 			seen[glass] = true
 			pcall(Core.ApplyLiquidGlass, glass, enabled)
@@ -1673,7 +1673,7 @@ function DexUI:SetLiquidGlass(enabled)
 
 	local root = DexUI._Root
 	if root then
-		for _, inst in ipairs(root:GetDescendants()) do
+		for _, inst in root:GetDescendants() do
 			if not seen[inst] and inst:IsA("GuiObject") and inst:GetAttribute(ROLE_ATTR) == "Glass" then
 				pcall(Core.ApplyLiquidGlass, inst, enabled)
 			end
@@ -2125,7 +2125,7 @@ do
 			return false
 		end
 		local hasOpen = false
-		for _, w in ipairs(DexUI._Windows) do
+		for _, w in DexUI._Windows do
 			if not w._destroyed and w._gui and w._gui.Visible and w._state == "open" then
 				hasOpen = true
 				break
@@ -2147,8 +2147,9 @@ do
 			or DexUI.Config.VfxTitleShimmer ~= false
 	end
 
-	local VfxVisCache = {}
-	local VfxInterval = IsMobileDevice and (1 / 16) or (1 / 24)
+	local VfxVisCache = setmetatable({}, { __mode = "k" })
+	local VfxVisTicks = 0
+	local VfxInterval = IsMobileDevice and (1 / 14) or (1 / 20)
 	local VfxStateCheckAt = 0
 	local IsVisCached
 	IsVisCached = function(obj)
@@ -2166,9 +2167,10 @@ do
 			return
 		end
 		VfxStateCheckAt = os.clock()
+		VfxVisTicks = 0
 		Vfx.Conn = RunService.Heartbeat:Connect(function(dt)
 			local nowClk = os.clock()
-			if nowClk - VfxStateCheckAt >= 0.25 then
+			if nowClk - VfxStateCheckAt >= 0.45 then
 				VfxStateCheckAt = nowClk
 				if not Fn.ShouldRunTicker() then
 					if Vfx.Conn then
@@ -2188,7 +2190,11 @@ do
 			Vfx.Clock += stepDt
 			local t = Vfx.Clock
 			local vfxOn = DexUI.Config.VfxEnabled ~= false
-			table.clear(VfxVisCache)
+			VfxVisTicks += 1
+			if VfxVisTicks >= 4 then
+				VfxVisTicks = 0
+				table.clear(VfxVisCache)
+			end
 
 			local allowGrad = vfxOn and DexUI.Config.VfxBorderSweep ~= false
 			if allowGrad then
@@ -2199,7 +2205,11 @@ do
 						table.remove(Vfx.Grads, i)
 					elseif IsVisCached(g.Parent) then
 						local s = math.sin(t * item.Speed + item.Phase)
-						g.Offset = Vector2.new(item.AmpX * s, item.AmpY * s)
+						local nx, ny = item.AmpX * s, item.AmpY * s
+						if math.abs(nx - (item.LastX or -99)) + math.abs(ny - (item.LastY or -99)) >= 0.005 then
+							item.LastX, item.LastY = nx, ny
+							g.Offset = Vector2.new(nx, ny)
+						end
 					end
 				end
 			end
@@ -2720,7 +2730,7 @@ do
 				{ x = 0.78, y = 0.72, s = 0.56, sp = 0.33, rx = 0.05, ry = 0.04, ph = 2.1 },
 				{ x = 0.62, y = 0.20, s = 0.36, sp = 0.51, rx = 0.03, ry = 0.05, ph = 4.2 },
 			}
-			for idx, sp in ipairs(orbSpecs) do
+			for idx, sp in orbSpecs do
 				local orb = Instance.new("ImageLabel")
 				orb.Name = "Bokeh" .. idx
 				orb.BackgroundTransparency = 1
@@ -2780,7 +2790,7 @@ do
 		if info.Bokehs then
 			local bAlpha = preset.BokehAlpha or 0.87
 			local dual = DexUI.Config.DualToneEnabled ~= false
-			for idx, orb in ipairs(info.Bokehs) do
+			for idx, orb in info.Bokehs do
 				orb.Visible = bokehOn and bAlpha < 0.99
 				orb.ImageColor3 = (dual and idx % 2 == 0) and acc or glow
 				orb.ImageTransparency = bAlpha
@@ -2789,7 +2799,7 @@ do
 
 		if info.Spores then
 			local dual = DexUI.Config.DualToneEnabled ~= false
-			for idx, sp in ipairs(info.Spores) do
+			for idx, sp in info.Spores do
 				sp.Visible = partOn
 				sp.ImageColor3 = (dual and idx % 2 == 0) and acc or glow
 			end
@@ -2979,24 +2989,24 @@ do
 	end
 
 	function Vfx.Repaint(instant)
-		for instance, spec in pairs(Vfx.Lines) do
+		for instance, spec in Vfx.Lines do
 			instance[spec.Property] = DexUI.Tone(spec.Kind)
 		end
-		for card, info in pairs(Vfx.Cards) do
+		for card, info in Vfx.Cards do
 			if card.Parent then
 				Vfx.PaintCard(info, instant)
 			else
 				Vfx.Cards[card] = nil
 			end
 		end
-		for main, info in pairs(Vfx.Stages) do
+		for main, info in Vfx.Stages do
 			if main.Parent then
 				Vfx.PaintStage(info, instant)
 			else
 				Vfx.Stages[main] = nil
 			end
 		end
-		for tile, tInfo in pairs(Vfx.Tiles) do
+		for tile, tInfo in Vfx.Tiles do
 			if tile.Parent then
 				local acc = DexUI.Theme.Accent
 				local glow = DexUI.Theme.Glow or acc
@@ -3017,13 +3027,13 @@ do
 				Vfx.Tiles[tile] = nil
 			end
 		end
-		for _, sw in ipairs(Vfx.Sweeps) do
+		for _, sw in Vfx.Sweeps do
 			if sw.Beam and sw.Beam.Parent then
 				sw.Beam.BackgroundColor3 = DexUI.Theme.Accent
 			end
 		end
 		local dualA, dualB = Vfx.DualColorPair()
-		for grad in pairs(Vfx.DualGrads) do
+		for grad in Vfx.DualGrads do
 			if grad and grad.Parent then
 				grad.Color = ColorSequence.new({
 					ColorSequenceKeypoint.new(0, dualA),
@@ -3033,7 +3043,7 @@ do
 				Vfx.DualGrads[grad] = nil
 			end
 		end
-		for card, renderFn in pairs(Vfx.ToggleRenderers) do
+		for card, renderFn in Vfx.ToggleRenderers do
 			if card and card.Parent then
 				pcall(renderFn)
 			else
@@ -3066,14 +3076,14 @@ do
 	end
 
 	function Fn.CleanupWorldLighting()
-		for _, n in ipairs({
+		for _, n in {
 			"DexUI_VfxBloom",
 			"DexUI_VfxBlur",
 			"DexUI_VfxRays",
 			"DexUI_VfxColor",
 			"DexUI_VfxDOF",
 			"DexUI_VfxAtmosphere",
-		}) do
+		} do
 			local eff = Lighting:FindFirstChild(n)
 			if eff then
 				pcall(function()
@@ -3393,12 +3403,12 @@ do
 		local rad = map[pick]
 		DexUI.Config.CornerStyle = pick
 		DexUI.Theme.CornerRadius = rad
-		for _, w in ipairs(DexUI._Windows) do
+		for _, w in DexUI._Windows do
 			if w._mainCorner then
 				w._mainCorner.CornerRadius = UDim.new(0, rad)
 			end
 			if w._stageInfo then
-				for _, child in ipairs({ w._stageInfo.Stage, w._stageInfo.Topo, w._stageInfo.Vignette, w._stageInfo.CustomBg }) do
+				for _, child in { w._stageInfo.Stage, w._stageInfo.Topo, w._stageInfo.Vignette, w._stageInfo.CustomBg } do
 					if child then
 						local c = child:FindFirstChildOfClass("UICorner")
 						if c then c.CornerRadius = UDim.new(0, rad) end
@@ -3425,7 +3435,7 @@ do
 
 	function DexUI:SetTabIndicatorStyle(style)
 		DexUI.Config.TabIndicatorStyle = tostring(style or "Clean")
-		for _, w in ipairs(DexUI._Windows) do
+		for _, w in DexUI._Windows do
 			if w._RefreshTabIndicatorStyle then
 				w:_RefreshTabIndicatorStyle()
 			end
@@ -3453,7 +3463,7 @@ do
 
 	function DexUI:SetWatermarkEnabled(enabled)
 		DexUI.Config.WatermarkEnabled = enabled ~= false
-		for _, w in ipairs(DexUI._Windows) do
+		for _, w in DexUI._Windows do
 			if w._watermark then
 				w._watermark.Visible = DexUI.Config.WatermarkEnabled
 			end
@@ -3497,7 +3507,7 @@ do
 			end
 		end
 		if type(DexUI._DynamicIslands) == "table" then
-			for isl in pairs(DexUI._DynamicIslands) do
+			for isl in DexUI._DynamicIslands do
 				if type(isl) == "table" and type(isl.ApplyConfig) == "function" then
 					pcall(isl.ApplyConfig, isl)
 				end
@@ -3508,7 +3518,7 @@ do
 
 	function DexUI:SetTopbarGameVisible(enabled)
 		DexUI.Config.ShowGameBadge = enabled ~= false
-		for _, w in ipairs(DexUI._Windows) do
+		for _, w in DexUI._Windows do
 			if w._gamePill then
 				w._gamePill.Visible = DexUI.Config.ShowGameBadge
 			end
@@ -3518,7 +3528,7 @@ do
 
 	function DexUI:SetSearchButtonVisible(enabled)
 		DexUI.Config.ShowSearchButton = enabled ~= false
-		for _, w in ipairs(DexUI._Windows) do
+		for _, w in DexUI._Windows do
 			if w._searchBtn then
 				w._searchBtn.Visible = DexUI.Config.ShowSearchButton
 			end
@@ -3615,7 +3625,7 @@ do
 	function DexUI:SetUiVfxList(selected)
 		local map = {}
 		if type(selected) == "table" then
-			for _, name in ipairs(selected) do
+			for _, name in selected do
 				map[tostring(name)] = true
 			end
 		end
@@ -3736,7 +3746,7 @@ do
 	function DexUI:SetWorldVfxList(selected)
 		WorldSelectedSet = {}
 		if type(selected) == "table" then
-			for _, name in ipairs(selected) do
+			for _, name in selected do
 				WorldSelectedSet[tostring(name)] = true
 			end
 		end
@@ -3775,7 +3785,7 @@ end
 
 local WHEEL_STEP = 56
 
-local function isGuiChainVisible(inst, rootBound)
+local isGuiChainVisible; isGuiChainVisible = function(inst, rootBound)
 	local cur = inst
 	while cur and cur ~= rootBound do
 		if cur:IsA("GuiObject") then
@@ -3792,13 +3802,13 @@ local function isGuiChainVisible(inst, rootBound)
 	return cur ~= nil and inst.AbsoluteSize.X > 2 and inst.AbsoluteSize.Y > 2
 end
 
-local function pointInsideGui(inst, mx, my)
+local pointInsideGui; pointInsideGui = function(inst, mx, my)
 	local pos = inst.AbsolutePosition
 	local sz = inst.AbsoluteSize
 	return mx >= pos.X and mx <= pos.X + sz.X and my >= pos.Y and my <= pos.Y + sz.Y
 end
 
-local function guiHierarchyScore(inst)
+local guiHierarchyScore; guiHierarchyScore = function(inst)
 	local score = (inst.ZIndex or 0) * 100
 	local depth = 0
 	local cur = inst
@@ -3821,7 +3831,7 @@ function Core.EnsureWheelGuard()
 	DexUI._WheelSurfaces = DexUI._WheelSurfaces or setmetatable({}, { __mode = "k" })
 
 	local actionName = "DexUI_WheelGuard_" .. HttpService:GenerateGUID(false):sub(1, 8)
-	local function onWheel(_, _, input)
+	local onWheel; onWheel = function(_, _, input)
 		if DexUI._Unloaded or not DexUI._Root then
 			return Enum.ContextActionResult.Pass
 		end
@@ -3836,7 +3846,7 @@ function Core.EnsureWheelGuard()
 		local bestSf, bestScore = nil, -1
 		local overSurface = false
 
-		for sf in pairs(DexUI._ScrollFrames) do
+		for sf in DexUI._ScrollFrames do
 			if sf.Parent and isGuiChainVisible(sf, root) and pointInsideGui(sf, mx, my) then
 				overSurface = true
 				if sf.ScrollingEnabled then
@@ -3850,7 +3860,7 @@ function Core.EnsureWheelGuard()
 		end
 
 		if not overSurface then
-			for _, win in ipairs(DexUI._Windows) do
+			for _, win in DexUI._Windows do
 				local gui = win and win._gui
 				if gui and gui.Parent and not win._destroyed and win._state ~= "closed" and isGuiChainVisible(gui, root) and pointInsideGui(gui, mx, my) then
 					overSurface = true
@@ -3869,7 +3879,7 @@ function Core.EnsureWheelGuard()
 		end
 
 		if not overSurface then
-			for surf in pairs(DexUI._WheelSurfaces) do
+			for surf in DexUI._WheelSurfaces do
 				if surf.Parent and isGuiChainVisible(surf, root) and pointInsideGui(surf, mx, my) then
 					overSurface = true
 					break
@@ -4059,7 +4069,7 @@ function DexUI:SetScrollbarsVisible(enabled)
 	DexUI.Config.ShowScrollbars = enabled == true
 	if DexUI._PagePaddings then
 		local padR = DexUI.Config.ShowScrollbars and 12 or 4
-		for pad in pairs(DexUI._PagePaddings) do
+		for pad in DexUI._PagePaddings do
 			if pad and pad.Parent then
 				pad.PaddingRight = UDim.new(0, padR)
 			else
@@ -4068,7 +4078,7 @@ function DexUI:SetScrollbarsVisible(enabled)
 		end
 	end
 	if DexUI._ScrollThumbs then
-		for th, refresh in pairs(DexUI._ScrollThumbs) do
+		for th, refresh in DexUI._ScrollThumbs do
 			if th and th.Parent then
 				pcall(refresh)
 			else
@@ -4210,16 +4220,16 @@ end
 function DexUI:GetIconPacks()
 	local list = { "Lucide", "Phosphor", "Phosphor-Filled", "Material", "SF" }
 	local seen = {}
-	for _, n in ipairs(list) do
+	for _, n in list do
 		seen[n] = true
 	end
-	for k in pairs(IconSources) do
+	for k in IconSources do
 		if not seen[k] then
 			seen[k] = true
 			table.insert(list, k)
 		end
 	end
-	for k, v in pairs(IconCache) do
+	for k, v in IconCache do
 		if v and not seen[k] then
 			seen[k] = true
 			table.insert(list, k)
@@ -4388,7 +4398,7 @@ end
 
 function DexUI:PreloadIcons(sources)
 	local list = sources or { DexUI.Config.DefaultIconPack or "Lucide" }
-	for _, src in ipairs(list) do
+	for _, src in list do
 		if IconCache[src] == nil then
 			Core.SafeSpawn(Core.LoadIconSource, src)
 		end
@@ -4646,7 +4656,7 @@ do
 		table.clear(MeasureCache)
 		Fn.EnsureTypographyHook()
 		if DexUI._Root then
-			for _, obj in ipairs(DexUI._Root:GetDescendants()) do
+			for _, obj in DexUI._Root:GetDescendants() do
 				Fn.ApplyTypographyObj(obj)
 			end
 		end
@@ -4661,7 +4671,7 @@ do
 		DexUI.Config.TextSizeOffset = math.clamp(math.round(tonumber(offset) or 0), -3, 6)
 		Fn.EnsureTypographyHook()
 		if DexUI._Root then
-			for _, obj in ipairs(DexUI._Root:GetDescendants()) do
+			for _, obj in DexUI._Root:GetDescendants() do
 				Fn.ApplyTypographyObj(obj)
 			end
 		end
@@ -4682,7 +4692,7 @@ do
 			return false
 		end
 		DexUI.Config.WindowSizePreset = name
-		for _, win in ipairs(DexUI._Windows or {}) do
+		for _, win in DexUI._Windows or {} do
 			if win and not win._destroyed and win.SetSize then
 				win:SetSize(target.X, target.Y)
 			end
@@ -4855,7 +4865,7 @@ function Core.ComputeUIScale()
 		local base = Core.ViewportSize().Y / UI_SCALE_BASELINE
 
 		if not IsMobileDevice then
-			for _, window in ipairs(DexUI._Windows or {}) do
+			for _, window in DexUI._Windows or {} do
 				if window._fullscreen and window._state ~= "closed" then
 
 					local view = Core.ViewportSize()
@@ -5159,7 +5169,7 @@ function Core.GetNotifyHolder()
 		end
 
 		local used, count = 0, 0
-		for _, child in ipairs(holder:GetChildren()) do
+		for _, child in holder:GetChildren() do
 			if child:IsA("GuiObject") and child.Visible and child:GetAttribute("DexToastActive") == true then
 				used += child.AbsoluteSize.Y + (count > 0 and 12 * s or 0)
 				count += 1
@@ -5572,7 +5582,7 @@ function DexUI:Notify(opts)
 		actionsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 		actionsLayout.Parent = actionsRow
 
-		for i, action in ipairs(actions) do
+		for i, action in actions do
 			local btn = Instance.new("TextButton")
 			btn.AutoButtonColor = false
 			btn.BackgroundColor3 = color
@@ -5773,7 +5783,7 @@ function DexUI:Notify(opts)
 			Core.Tween(barHolder, { BackgroundTransparency = 1 }, fadeTime)
 			Core.Tween(bar, { BackgroundTransparency = 1 }, fadeTime)
 		end
-		for _, ab in ipairs(actionButtons) do
+		for _, ab in actionButtons do
 			Core.Tween(ab.Button, { BackgroundTransparency = 1 }, fadeTime)
 			Core.Tween(ab.Stroke, { Transparency = 1 }, fadeTime)
 			Core.Tween(ab.Label, { TextTransparency = 1 }, fadeTime)
@@ -5832,7 +5842,7 @@ function DexUI:Notify(opts)
 		if subLabel then
 			Core.Tween(subLabel, { TextTransparency = 0.28 }, 0.22)
 		end
-		for _, ab in ipairs(actionButtons) do
+		for _, ab in actionButtons do
 			Core.Tween(ab.Button, { BackgroundTransparency = 0.85 }, 0.22)
 			Core.Tween(ab.Stroke, { Transparency = 0.6 }, 0.22)
 			Core.Tween(ab.Label, { TextTransparency = 0 }, 0.22)
@@ -6336,7 +6346,7 @@ function DexUI:Modal(opts)
 	local fieldBoxes = {}
 	local fieldOrder = {}
 
-	for i, field in ipairs(fields) do
+	for i, field in fields do
 		local isTextarea = field.Type == "textarea"
 		local labelH = field.Label and field.Label ~= "" and 16 or 0
 		local boxH = isTextarea and 60 or 36
@@ -6448,7 +6458,7 @@ function DexUI:Modal(opts)
 
 	function Fn.collectValues()
 		local values = {}
-		for key, entry in pairs(fieldBoxes) do
+		for key, entry in fieldBoxes do
 			if entry.Type == "tags" then
 				local list = {}
 				for piece in string.gmatch(entry.Box.Text, "[^,]+") do
@@ -6540,7 +6550,7 @@ function DexUI:Modal(opts)
 		end)
 	end
 
-	for index, entry in ipairs(fieldOrder) do
+	for index, entry in fieldOrder do
 		if entry.Box and not entry.Multiline then
 			jan:Add(entry.Box.FocusLost:Connect(function(enterPressed)
 				if not enterPressed or closed then
@@ -6662,7 +6672,7 @@ function Core.SetupSmoothDrag(frame, handle, janitor, extraHandles)
 	end
 
 	janitor:Add(handle.InputBegan:Connect(Fn.beginDrag))
-	for _, extra in ipairs(extraHandles or {}) do
+	for _, extra in extraHandles or {} do
 		janitor:Add(extra.InputBegan:Connect(Fn.beginDrag))
 	end
 
@@ -7027,7 +7037,7 @@ function Core.AddEmptyState(scroll, overlayParent, janitor)
 
 	function Fn.update()
 		local hasContent = false
-		for _, child in ipairs(scroll:GetChildren()) do
+		for _, child in scroll:GetChildren() do
 			local cn = child.ClassName
 			if cn ~= "UIListLayout" and cn ~= "UIPadding" then
 				hasContent = true
@@ -7611,7 +7621,7 @@ function DexUI:CreateWindow(opts)
 		end)
 	end
 
-	for _, handle in ipairs({ resizeHandle, gripHit }) do
+	for _, handle in { resizeHandle, gripHit } do
 		jan:Add(handle.MouseEnter:Connect(function()
 			Fn.showGrip(true)
 		end))
@@ -8034,7 +8044,7 @@ function Window:GetWindowScale()
 end
 
 function Window:SetChromeVisible(visible)
-	for _, key in ipairs({ "_tabBar", "_tabIndicatorLayer", "_divider", "_dock", "_resizeHandle", "_gripHandle" }) do
+	for _, key in { "_tabBar", "_tabIndicatorLayer", "_divider", "_dock", "_resizeHandle", "_gripHandle" } do
 		local obj = self[key]
 		if obj then
 			obj.Visible = visible
@@ -8237,7 +8247,7 @@ function Window:Refit()
 end
 
 RefitAllWindows = function()
-	for _, window in ipairs(DexUI._Windows) do
+	for _, window in DexUI._Windows do
 		pcall(window.Refit, window)
 	end
 end
@@ -8320,7 +8330,7 @@ end
 	function DexUI:SetFloatingVfxList(selected)
 		local map = {}
 		if type(selected) == "table" then
-			for _, name in ipairs(selected) do
+			for _, name in selected do
 				map[tostring(name)] = true
 			end
 		end
@@ -8330,7 +8340,7 @@ end
 		DexUI.Config.FloatingVfxRipple = map["Click Ripple"] == true
 		DexUI.Config.FloatingVfxBounce = map["Hover Bounce"] == true
 		DexUI.Config.FloatingVfxFloat = map["Idle Float"] == true
-		for btn in pairs(DexUI._FloatingButtons) do
+		for btn in DexUI._FloatingButtons do
 			if btn and btn._RefreshVfx then
 				btn:_RefreshVfx()
 			end
@@ -8341,7 +8351,7 @@ end
 	function DexUI:SetFloatingButtonSize(px)
 		local sz = math.clamp(math.round(tonumber(px) or 46), 34, 78)
 		DexUI.Config.FloatingButtonSize = sz
-		for btn in pairs(DexUI._FloatingButtons) do
+		for btn in DexUI._FloatingButtons do
 			if btn and btn.SetSize then
 				btn:SetSize(sz)
 			end
@@ -8351,7 +8361,7 @@ end
 
 	function DexUI:SetFloatingButtonShape(shape)
 		DexUI.Config.FloatingShape = tostring(shape or "Circle")
-		for btn in pairs(DexUI._FloatingButtons) do
+		for btn in DexUI._FloatingButtons do
 			if btn and btn.SetShape then
 				btn:SetShape(DexUI.Config.FloatingShape)
 			end
@@ -8361,7 +8371,7 @@ end
 
 	function DexUI:SetFloatingButtonStyle(style)
 		DexUI.Config.FloatingStyle = tostring(style or "Glass Gradient")
-		for btn in pairs(DexUI._FloatingButtons) do
+		for btn in DexUI._FloatingButtons do
 			if btn and btn.SetStyle then
 				btn:SetStyle(DexUI.Config.FloatingStyle)
 			end
@@ -8375,7 +8385,7 @@ end
 			n = n / 100
 		end
 		DexUI.Config.FloatingOpacity = math.clamp(n, 0, 0.92)
-		for btn in pairs(DexUI._FloatingButtons) do
+		for btn in DexUI._FloatingButtons do
 			if btn and btn._RefreshVfx then
 				btn:_RefreshVfx()
 			end
@@ -8385,7 +8395,7 @@ end
 
 	function DexUI:SetFloatingButtonStroke(px)
 		DexUI.Config.FloatingStrokeThickness = math.clamp(tonumber(px) or 2.2, 0, 4.5)
-		for btn in pairs(DexUI._FloatingButtons) do
+		for btn in DexUI._FloatingButtons do
 			if btn and btn._RefreshVfx then
 				btn:_RefreshVfx()
 			end
@@ -8399,7 +8409,7 @@ end
 	end
 
 	function DexUI:SetFloatingButtonPosition(preset)
-		for btn in pairs(DexUI._FloatingButtons) do
+		for btn in DexUI._FloatingButtons do
 			if btn and btn.SetPositionPreset then
 				btn:SetPositionPreset(preset)
 			end
@@ -8408,7 +8418,7 @@ end
 	end
 
 	function DexUI:SetFloatingButtonIcon(iconSpec)
-		for btn in pairs(DexUI._FloatingButtons) do
+		for btn in DexUI._FloatingButtons do
 			if btn and btn.SetIcon then
 				btn:SetIcon(iconSpec)
 			end
@@ -8418,7 +8428,7 @@ end
 
 	function DexUI:SetFloatingButtonLabel(text)
 		DexUI.Config.FloatingLabel = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-		for btn in pairs(DexUI._FloatingButtons) do
+		for btn in DexUI._FloatingButtons do
 			if btn and btn.SetLabel then
 				btn:SetLabel(DexUI.Config.FloatingLabel)
 			end
@@ -8766,8 +8776,8 @@ function Window:AddFloatingButton(opts)
 			})
 		end
 		if spinOn and not ringSpinConn then
-			local ringAccum = 0
-			local ringStep = IsMobileDevice and (1 / 16) or (1 / 24)
+			local ringAccum, lastDrawn = 0, -999
+			local ringStep = IsMobileDevice and (1 / 14) or (1 / 20)
 			ringSpinConn = RunService.Heartbeat:Connect(Core.SafeSignalFn(function(dt)
 				if not holder.Parent then
 					if ringSpinConn then
@@ -8784,6 +8794,8 @@ function Window:AddFloatingButton(opts)
 				local spd = tonumber(DexUI.Config.FloatingRingSpeed) or 92
 				if spd <= 0 then return end
 				ringAngle = (ringAngle + stepDt * spd) % 360
+				if math.abs(ringAngle - lastDrawn) < 0.75 then return end
+				lastDrawn = ringAngle
 				ringGrad.Rotation = ringAngle
 				if glowBg.Visible then
 					glowBg.ImageColor3 = dualA:Lerp(mixViolet, (math.sin(math.rad(ringAngle)) + 1) * 0.5)
@@ -9729,8 +9741,8 @@ function DexUI:CreateDynamicIsland(Opts)
 	SyncAnimLoop = function()
 		local ShouldRun = IsVisible and not IsDestroyed and Wrap.Parent ~= nil
 		if ShouldRun and not AnimConn then
-			local AnimAccum = 0
-			local AnimStep = IsMobileDevice and (1 / 16) or (1 / 24)
+			local AnimAccum, LastRot, LastAlpha = 0, -999, -1
+			local AnimStep = IsMobileDevice and (1 / 14) or (1 / 20)
 			local LastHaloSz = -1
 			AnimConn = RunService.Heartbeat:Connect(Core.SafeSignalFn(function(Dt)
 				if IsDestroyed or not Wrap.Parent or not IsVisible then
@@ -9741,8 +9753,8 @@ function DexUI:CreateDynamicIsland(Opts)
 					return
 				end
 				if not VfxActive() then return end
-				local DoFlow = DexUI.Config.MiniUiBorderFlow ~= false
-				local DoPulse = DexUI.Config.MiniUiPulse ~= false
+				local DoFlow = DexUI.Config.MiniUiBorderFlow ~= false and (PillLayer.Visible or CardLayer.Visible)
+				local DoPulse = DexUI.Config.MiniUiPulse ~= false and PillLayer.Visible
 				if not DoFlow and not DoPulse then return end
 				AnimAccum += Dt
 				if AnimAccum < AnimStep then return end
@@ -9750,7 +9762,11 @@ function DexUI:CreateDynamicIsland(Opts)
 				AnimAccum = 0
 				AnimClock += StepDt
 				if DoFlow then
-					RimGrad.Rotation = (AnimClock * 48) % 360
+					local Rot = math.floor(((AnimClock * 48) % 360) * 2) * 0.5
+					if Rot ~= LastRot then
+						LastRot = Rot
+						RimGrad.Rotation = Rot
+					end
 				end
 				if DoPulse then
 					local Pulse = (math.sin(AnimClock * 2.6) + 1) * 0.5
@@ -9759,8 +9775,10 @@ function DexUI:CreateDynamicIsland(Opts)
 						LastHaloSz = Sz
 						DotHalo.Size = UDim2.fromOffset(Sz, Sz)
 					end
-					if PillLayer.Visible then
-						DotHalo.BackgroundTransparency = 0.65 + Pulse * 0.28
+					local Alpha = 0.65 + Pulse * 0.28
+					if math.abs(Alpha - LastAlpha) >= 0.015 then
+						LastAlpha = Alpha
+						DotHalo.BackgroundTransparency = Alpha
 					end
 				end
 			end))
@@ -10726,7 +10744,7 @@ function Window:AddDefaultCreditsPanel(opts)
 	Core.AddScrollbar(scroll)
 	Core.AddContentScrollThumb(scroll, listLayout, panel.Instance, jan)
 
-	for i, credit in ipairs(CREDITS) do
+	for i, credit in CREDITS do
 		local row = Instance.new("Frame")
 		row.Name = credit.Name or ("Credit" .. i)
 		row.BackgroundColor3 = DexUI.Theme.Surface
@@ -11121,11 +11139,11 @@ function Window:AddTab(nameOrOpts)
 				end
 			end
 		end
-		for _, fn in ipairs(self._tabChangeListeners) do
+		for _, fn in self._tabChangeListeners do
 			Core.SafeSpawn(fn, tabObj)
 		end
 
-		for _, t in pairs(self._tabs) do
+		for _, t in self._tabs do
 			local isSelected = (t == tabObj)
 			Core.Tween(t._label, { TextColor3 = isSelected and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.26)
 			t._label:SetAttribute(ROLE_ATTR, isSelected and "Text" or "TextDim")
@@ -11162,7 +11180,7 @@ function Window:AddTab(nameOrOpts)
 			end
 		end
 
-		for _, t in pairs(self._tabs) do
+		for _, t in self._tabs do
 			if t ~= tabObj and t ~= previousTab and t._group.Visible then
 				t._group.Visible = false
 			end
@@ -11237,7 +11255,7 @@ function Window:SelectTab(nameOrIndex)
 	Core.CloseAnyOpenPopup()
 	if type(nameOrIndex) == "number" then
 		local visibleIdx = 0
-		for _, t in ipairs(self._tabs) do
+		for _, t in self._tabs do
 			if not t.Hidden then
 				visibleIdx += 1
 				if visibleIdx == nameOrIndex then
@@ -11252,7 +11270,7 @@ function Window:SelectTab(nameOrIndex)
 		end
 		return t
 	end
-	for _, t in ipairs(self._tabs) do
+	for _, t in self._tabs do
 		if t.Name == nameOrIndex then
 			t._select()
 			return t
@@ -11341,7 +11359,7 @@ function Window:JumpToElement(query)
 
 	local q = query:lower()
 	local best, bestScore = nil, 0
-	for _, entry in ipairs(self._searchIndex) do
+	for _, entry in self._searchIndex do
 		local title = tostring(entry.title or ""):lower()
 		if title == q then
 			best, bestScore = entry, math.huge
@@ -11761,7 +11779,7 @@ function Window:_OpenSearch()
 	end
 
 	function Fn.rebuild(query)
-		for _, child in ipairs(resultsHolder:GetChildren()) do
+		for _, child in resultsHolder:GetChildren() do
 			if child:IsA("TextButton") then
 				child:Destroy()
 			end
@@ -11770,7 +11788,7 @@ function Window:_OpenSearch()
 		local q = query:lower():match("^%s*(.-)%s*$")
 		local matches = {}
 		local totalIndexed = 0
-		for _, entry in ipairs(self_._searchIndex) do
+		for _, entry in self_._searchIndex do
 			if entry.instance and entry.instance.Parent and not (entry.tabObj and entry.tabObj._locked) then
 				totalIndexed = totalIndexed + 1
 				local pathStr = Core.SearchEntryPath(entry.tabObj)
@@ -11790,7 +11808,7 @@ function Window:_OpenSearch()
 		divider.Visible = (#matches > 0) or showEmpty
 
 		local fallbackSearchIcon = Core.ResolveIcon("search")
-		for i, entry in ipairs(matches) do
+		for i, entry in matches do
 			local row = Instance.new("TextButton")
 			row.Text = ""
 			row.AutoButtonColor = false
@@ -12416,7 +12434,7 @@ function Tab:AddSubTab(nameOrOpts)
 				Duration = 3.5,
 			})
 		end
-		for index, dx in ipairs({ 3, -2, 1, 0 }) do
+		for index, dx in { 3, -2, 1, 0 } do
 			Core.SafeDelay(index * 0.045, function()
 				if btn.Parent and bpad.Parent then
 					bpad.PaddingLeft = UDim.new(0, 7 + dx)
@@ -12609,7 +12627,7 @@ function Tab:SelectSubTab(idx)
 
 	self._syncSubIndicator(previous ~= nil)
 
-	for i, st in pairs(self._subTabs) do
+	for i, st in self._subTabs do
 		local sel = (i == idx)
 		st.Selected = sel
 		if not sel then
@@ -12621,7 +12639,7 @@ function Tab:SelectSubTab(idx)
 		end
 	end
 
-	for _, st in pairs(self._subTabs) do
+	for _, st in self._subTabs do
 		if st ~= target and st ~= previousSub and st.Group.Visible then
 			st.Group.Visible = false
 		end
@@ -12658,7 +12676,7 @@ function Tab:SelectSubTabByName(name)
 	if not self._subTabs then
 		return nil
 	end
-	for idx, st in pairs(self._subTabs) do
+	for idx, st in self._subTabs do
 		if st.Name == name then
 			if self:SelectSubTab(idx) == false then
 				return nil
@@ -12724,7 +12742,7 @@ function Core.AttachLockApi(api, opts)
 				Duration = 3,
 			})
 			local baseX = card.Position.X.Offset
-			for index, dx in ipairs({ 4, -3, 2, 0 }) do
+			for index, dx in { 4, -3, 2, 0 } do
 				Core.SafeDelay(index * 0.05, function()
 					if blocker.Parent then
 						Core.Tween(card, {
@@ -13100,7 +13118,7 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 	function Fn.members()
 		local list = {}
 		local started = false
-		for _, child in ipairs(page:GetChildren()) do
+		for _, child in page:GetChildren() do
 			if child == holder then
 				started = true
 			elseif started then
@@ -13122,13 +13140,13 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 		local scale = Core.GetUIScale()
 		if state then
 			if #hiddenByUs == 0 then
-				for _, child in ipairs(Fn.members()) do
+				for _, child in Fn.members() do
 					if child.Visible then
 						hiddenByUs[#hiddenByUs + 1] = child
 					end
 				end
 			end
-			for index, child in ipairs(hiddenByUs) do
+			for index, child in hiddenByUs do
 				if child.Parent then
 					local meta = childMeta[child]
 					if not meta then
@@ -13162,7 +13180,7 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 		else
 			local restore = table.clone(hiddenByUs)
 			table.clear(hiddenByUs)
-			for index, child in ipairs(restore) do
+			for index, child in restore do
 				if child.Parent then
 					local meta = childMeta[child] or { Auto = child.AutomaticSize, Clip = child.ClipsDescendants, Size = child.Size, LastH = nil }
 					if animate and index <= 14 then
@@ -13718,7 +13736,7 @@ function Core.BuildStarRow(parent, layoutOrder, maxStars, starColor, starSize, d
 
 	function Fn.paint(previewCount)
 		local count = previewCount or selected
-		for i, button in ipairs(stars) do
+		for i, button in stars do
 			local on = i <= count
 			button.Image = on and starFilled or starOutline
 			Core.Tween(button, { ImageColor3 = on and starColor or DexUI.Theme.TextDim }, 0.12)
@@ -13763,11 +13781,11 @@ function Core.BuildStarRow(parent, layoutOrder, maxStars, starColor, starSize, d
 			Fn.paint()
 		end,
 		Nudge = function()
-			for _, button in ipairs(stars) do
+			for _, button in stars do
 				Core.Tween(button, { Rotation = 8 }, 0.08)
 			end
 			Core.SafeDelay(0.06, function()
-				for _, button in ipairs(stars) do
+				for _, button in stars do
 					Core.Tween(button, { Rotation = 0 }, 0.12)
 				end
 			end)
@@ -13783,7 +13801,7 @@ function Core.NormalizeFeedbackText(text)
 		["\239\187\191"] = "",
 		["\194\173"] = "",
 	}
-	for char, replacement in pairs(invisibleChars) do
+	for char, replacement in invisibleChars do
 		text = text:gsub(char, replacement)
 	end
 	text = text:gsub("%s+", " ")
@@ -13811,7 +13829,7 @@ local FeedbackEvasionPatterns = {
 }
 
 function Core.DetectFeedbackEvasion(text)
-	for _, evasion in ipairs(FeedbackEvasionPatterns) do
+	for _, evasion in FeedbackEvasionPatterns do
 		if text:match(evasion.pattern) then
 			return true, evasion.name
 		end
@@ -13914,7 +13932,7 @@ function Core.SanitizeFeedbackText(text)
 	text = text:gsub("www%s*%.%s*[%w%-]+%s*%.%s*[%w]+", "[link removed]")
 	text = text:gsub("t[eE][lL][eE][gG][rR][aA][mM]%.?%s*[mM][eE]%s*/%s*[%w%-_]+", "[invite removed]")
 
-	for old, new in pairs(FeedbackAsciiMap) do
+	for old, new in FeedbackAsciiMap do
 		text = text:gsub(old, new)
 	end
 
@@ -14836,7 +14854,7 @@ function Tab:AddChangelogEntry(opts)
 	rowsLayout.Padding = UDim.new(0, ROW_GAP)
 	rowsLayout.Parent = rowsHolder
 
-	for i, change in ipairs(changes) do
+	for i, change in changes do
 		local Fn = {}
 		local kind = CHANGELOG_TYPES[change.Type] and change.Type or "Changed"
 		local meta = CHANGELOG_TYPES[kind]
@@ -15015,7 +15033,7 @@ function Tab:AddLoadoutGroup(opts)
 	rowLayout.Parent = iconsRow
 
 	local slotCount = math.max(1, #icons)
-	for i, iconAsset in ipairs(icons) do
+	for i, iconAsset in icons do
 		local slot = Instance.new("Frame")
 		slot.Name = "Slot" .. i
 		slot.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -15106,7 +15124,7 @@ function Tab:AddInfoGrid(opts)
 	local columns = opts.Columns or 2
 	local delta = math.max(0, tonumber(DexUI.Config.TextSizeOffset) or 0)
 	local hasAnyIcon = false
-	for _, it in ipairs(items) do
+	for _, it in items do
 		if it and it.Icon ~= nil and it.Icon ~= "" then
 			hasAnyIcon = true
 			break
@@ -15316,17 +15334,17 @@ function Tab:AddInfoGrid(opts)
 			return
 		end
 		local cellW = math.max(40, math.floor((w - GRID_GAP * (columns - 1)) / columns))
-		for _, c in ipairs(allChips) do
+		for _, c in allChips do
 			c.Size = UDim2.new(0, cellW, 1, 0)
 		end
-		for _, syncFn in ipairs(rowSyncFns) do
+		for _, syncFn in rowSyncFns do
 			syncFn()
 		end
 	end
 
 	function Fn.rebuild(list)
 		currentItems = type(list) == "table" and list or {}
-		for _, child in ipairs(grid:GetChildren()) do
+		for _, child in grid:GetChildren() do
 			if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
 				child:Destroy()
 			end
@@ -15338,7 +15356,7 @@ function Tab:AddInfoGrid(opts)
 		rowSyncFns = {}
 
 		local anyIcon = false
-		for _, it in ipairs(currentItems) do
+		for _, it in currentItems do
 			if it and it.Icon ~= nil and it.Icon ~= "" and it.Icon ~= false then
 				anyIcon = true
 				break
@@ -15376,7 +15394,7 @@ function Tab:AddInfoGrid(opts)
 				end
 				local s = math.max(0.1, Core.GetUIScale())
 				local maxH = chipH
-				for _, tw in ipairs(rowTextWraps) do
+				for _, tw in rowTextWraps do
 					local h = math.ceil(tw.AbsoluteSize.Y / s) + 14
 					if h > maxH then
 						maxH = h
@@ -15717,7 +15735,7 @@ function Tab:AddStockGrid(opts)
 	end
 
 	function Fn.clearRows()
-		for _, ch in ipairs(gridHolder:GetChildren()) do
+		for _, ch in gridHolder:GetChildren() do
 			if not ch:IsA("UIListLayout") then
 				ch:Destroy()
 			end
@@ -16282,7 +16300,7 @@ function Tab:AddLeaderboard(opts)
 
 	local rowFrames = {}
 	function Fn.clearRows()
-		for _, f in ipairs(rowFrames) do
+		for _, f in rowFrames do
 			f:Destroy()
 		end
 		table.clear(rowFrames)
@@ -16434,7 +16452,7 @@ function Tab:AddLeaderboard(opts)
 		Fn.clearRows()
 		emptyLabel.Visible = #items == 0
 
-		for i, item in ipairs(items) do
+		for i, item in items do
 			if i > limit then
 				break
 			end
@@ -16478,7 +16496,7 @@ function Tab:AddLeaderboard(opts)
 
 			local items, err = service:GetLeaderboard(limit)
 			if alive and container.Parent and items then
-				for _, item in ipairs(items) do
+				for _, item in items do
 					item.IsYou = item.Identity == service.Identity
 				end
 				Fn.renderRows(items)
@@ -17460,7 +17478,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		table.clear(optionItems)
 		table.clear(options)
 		if type(list) == "table" then
-			for _, raw in ipairs(list) do
+			for _, raw in list do
 				local label = Fn.optionText(raw)
 				if label ~= "" then
 					local id = #optionItems + 1
@@ -17473,14 +17491,14 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	Fn.rebuildOptions(opts.Options or {})
 
 	function Fn.findIdByValue(val)
-		for _, item in ipairs(optionItems) do
+		for _, item in optionItems do
 			if item.Raw == val then
 				return item.Id
 			end
 		end
 		local txt = Fn.optionText(val)
 		if txt ~= "" then
-			for _, item in ipairs(optionItems) do
+			for _, item in optionItems do
 				if item.Label == txt then
 					return item.Id
 				end
@@ -17493,7 +17511,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	if isMulti then
 		selected = {}
 		if type(opts.Default) == "table" then
-			for k, v in pairs(opts.Default) do
+			for k, v in opts.Default do
 				if type(k) == "number" then
 					local id = Fn.findIdByValue(v)
 					if id then
@@ -17531,7 +17549,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		if isMulti then
 			if isFluentMulti then
 				local map = {}
-				for _, item in ipairs(optionItems) do
+				for _, item in optionItems do
 					if selected[item.Id] then
 						map[item.Raw] = true
 					end
@@ -17539,7 +17557,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 				return map
 			end
 			local list = {}
-			for _, item in ipairs(optionItems) do
+			for _, item in optionItems do
 				if selected[item.Id] then
 					table.insert(list, item.Label)
 				end
@@ -17570,7 +17588,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	function Fn.formatValue()
 		if isMulti then
 			local count, firstLabel = 0, nil
-			for _, item in ipairs(optionItems) do
+			for _, item in optionItems do
 				if selected[item.Id] then
 					count += 1
 					if count == 1 then
@@ -17666,7 +17684,8 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 	click.Parent = card
 
 	local popupOpen = false
-	local popupFrame, popupBackdrop, followConn
+	local popupFrame, popupBackdrop, followConn, searchConn
+	local searchGen = 0
 	local scrollConns = {}
 	local optionButtons = {}
 
@@ -17678,6 +17697,11 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		Core.RegisterPopupClose(Fn.closePopup)
 		Core.Tween(chevron, { Rotation = 0 }, 0.18)
 
+		searchGen += 1
+		if searchConn then
+			searchConn:Disconnect()
+			searchConn = nil
+		end
 		if followConn then
 			followConn:Disconnect()
 			followConn = nil
@@ -17871,7 +17895,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 		})
 
 		function SubFn.renderList(filterQuery)
-			for _, child in ipairs(optionsHolder:GetChildren()) do
+			for _, child in optionsHolder:GetChildren() do
 				if child:IsA("GuiObject") then
 					child:Destroy()
 				end
@@ -17881,7 +17905,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 			local q = tostring(filterQuery or ""):lower()
 			local matched, totalMatched = 0, 0
 			local maxRender = 80
-			for _, item in ipairs(optionItems) do
+			for _, item in optionItems do
 				if q == "" or item.Label:lower():find(q, 1, true) then
 					totalMatched += 1
 					if matched < maxRender then
@@ -18013,12 +18037,20 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 			end
 		end
 
+		local lastSearchQ = ""
 		SubFn.renderList("")
 		if searchBox then
-			searchBox:GetPropertyChangedSignal("Text"):Connect(function()
-				if popupFrame and popupFrame.Parent then
-					SubFn.renderList(searchBox.Text)
-				end
+			searchConn = searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+				local qNow = searchBox.Text
+				if qNow == lastSearchQ then return end
+				lastSearchQ = qNow
+				searchGen += 1
+				local myGen = searchGen
+				task.delay(0.045, function()
+					if myGen == searchGen and popupFrame and popupFrame.Parent then
+						SubFn.renderList(qNow)
+					end
+				end)
 			end)
 		end
 
@@ -18091,7 +18123,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 			if isMulti then
 				if type(v) == "table" then
 					local hasBoolKeys = false
-					for k, stateVal in pairs(v) do
+					for k, stateVal in v do
 						if type(k) ~= "number" and type(stateVal) == "boolean" then
 							hasBoolKeys = true
 							break
@@ -18099,7 +18131,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 					end
 					if hasBoolKeys then
 						selected = {}
-						for rawKey, stateVal in pairs(v) do
+						for rawKey, stateVal in v do
 							local id = Fn.findIdByValue(rawKey)
 							if id then
 								selected[id] = stateVal == true or nil
@@ -18107,7 +18139,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 						end
 					else
 						selected = {}
-						for _, rawVal in ipairs(v) do
+						for _, rawVal in v do
 							local id = Fn.findIdByValue(rawVal)
 							if id then
 								selected[id] = true
@@ -18123,7 +18155,7 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 				selected = id
 			end
 			Fn.syncValuePill()
-			for _, item in ipairs(optionItems) do
+			for _, item in optionItems do
 				Fn.refreshOptionVisual(item.Id)
 			end
 			local outVal = Fn.getValueOut()
@@ -19067,6 +19099,10 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 			end
 			local cardPos, cardSize = card.AbsolutePosition, card.AbsoluteSize
 			local winPos, winSize = mainWindow.AbsolutePosition, mainWindow.AbsoluteSize
+			if not card.Visible or cardSize.Y <= 0 or cardPos.Y + cardSize.Y < winPos.Y + 40 or cardPos.Y > winPos.Y + winSize.Y - 10 then
+				Fn.closePopup()
+				return
+			end
 			if cardPos == lastCardPos and cardSize == lastCardSize and winPos == lastWinPos and winSize == lastWinSize then
 				return
 			end
@@ -19723,7 +19759,7 @@ function Tab:AddConsole(opts)
 		end
 
 		local lines = {}
-		for _, entry in ipairs(logs) do
+		for _, entry in logs do
 			local clean = entry.Text
 				:gsub("<font[^>]*>", "")
 				:gsub("</font>", "")
@@ -19743,7 +19779,7 @@ function Tab:AddConsole(opts)
 	end)
 
 	function Fn.clearLogs()
-		for _, entry in ipairs(logs) do
+		for _, entry in logs do
 			entry:Destroy()
 		end
 		table.clear(logs)
@@ -19785,7 +19821,7 @@ function Tab:AddTable(opts)
 	local striped = opts.Striped ~= false
 
 	local totalWeight = 0
-	for _, col in ipairs(columns) do
+	for _, col in columns do
 		col.Weight = col.Weight or 1
 		totalWeight = totalWeight + col.Weight
 	end
@@ -19874,7 +19910,7 @@ function Tab:AddTable(opts)
 	local sortState = { Key = nil, Asc = true }
 	local headerLabels = {}
 
-	for ci, col in ipairs(columns) do
+	for ci, col in columns do
 		local x0 = Fn.colX(ci)
 		local wFrac = col.Weight / totalWeight
 
@@ -19968,7 +20004,7 @@ function Tab:AddTable(opts)
 	local rowFrames = {}
 
 	function Fn.clearRowFrames()
-		for _, f in ipairs(rowFrames) do
+		for _, f in rowFrames do
 			f:Destroy()
 		end
 		table.clear(rowFrames)
@@ -19977,7 +20013,7 @@ function Tab:AddTable(opts)
 	function Fn.renderRows()
 		Fn.clearRowFrames()
 		emptyLabel.Visible = #currentRows == 0
-		for ri, row in ipairs(currentRows) do
+		for ri, row in currentRows do
 			local rowFrame = Instance.new("Frame")
 			rowFrame.Name = "Row" .. ri
 			rowFrame.BackgroundColor3 = Color3.new(1, 1, 1)
@@ -19988,7 +20024,7 @@ function Tab:AddTable(opts)
 			rowFrame.ZIndex = Z.Content + 2
 			rowFrame.Parent = scroll
 
-			for ci, col in ipairs(columns) do
+			for ci, col in columns do
 				local x0 = Fn.colX(ci)
 				local wFrac = col.Weight / totalWeight
 
@@ -20043,7 +20079,7 @@ function Tab:AddTable(opts)
 	end
 
 	if sortable then
-		for ci, col in ipairs(columns) do
+		for ci, col in columns do
 			local cellBtn = colHead:FindFirstChild("Col" .. ci)
 			if cellBtn then
 				cellBtn.MouseButton1Click:Connect(function()
@@ -20053,7 +20089,7 @@ function Tab:AddTable(opts)
 						sortState.Key = col.Key
 						sortState.Asc = true
 					end
-					for key, info in pairs(headerLabels) do
+					for key, info in headerLabels do
 						local arrow = ""
 						if key == sortState.Key then
 							arrow = sortState.Asc and "  \226\150\178" or "  \226\150\188"
@@ -20105,7 +20141,7 @@ function Core.Serialize(value)
 		local isArr = true
 		local n = #value
 		local count = 0
-		for k in pairs(value) do
+		for k in value do
 			count = count + 1
 			if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then
 				isArr = false
@@ -20122,7 +20158,7 @@ function Core.Serialize(value)
 			return out
 		end
 		local out = {}
-		for k, v in pairs(value) do
+		for k, v in value do
 			local sv = Core.Serialize(v)
 			if sv ~= nil then
 				out[tostring(k)] = sv
@@ -20149,7 +20185,7 @@ function Core.Deserialize(value)
 		return ok and result or nil
 	end
 	local out = {}
-	for k, v in pairs(value) do
+	for k, v in value do
 		out[k] = Core.Deserialize(v)
 	end
 	return out
@@ -20274,7 +20310,7 @@ function Tab:AddCardGrid(opts)
 		tabsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 		tabsLayout.Parent = tabsRow
 
-		for i, sortName in ipairs(sorts) do
+		for i, sortName in sorts do
 			local btn = Instance.new("TextButton")
 			btn.AutoButtonColor = false
 			btn.Text = ""
@@ -20523,7 +20559,7 @@ function Tab:AddCardGrid(opts)
 		popupLayout.SortOrder = Enum.SortOrder.LayoutOrder
 		popupLayout.Parent = actionsHolder
 
-		for i, action in ipairs(actions) do
+		for i, action in actions do
 			local button = Instance.new("TextButton")
 			button.Name = "Action" .. i
 			button.Text = ""
@@ -20818,7 +20854,7 @@ function Tab:AddCardGrid(opts)
 			statsLayout.SortOrder = Enum.SortOrder.LayoutOrder
 			statsLayout.Parent = statsRow
 
-			for i, stat in ipairs(item.Stats) do
+			for i, stat in item.Stats do
 				local statFrame = Instance.new(stat.Callback and "TextButton" or "Frame")
 				statFrame.BackgroundTransparency = 1
 				statFrame.AutomaticSize = Enum.AutomaticSize.X
@@ -20879,7 +20915,7 @@ function Tab:AddCardGrid(opts)
 		if item.Callback then
 			local hasInteractiveStat = false
 			if item.Stats then
-				for _, stat in ipairs(item.Stats) do
+				for _, stat in item.Stats do
 					if stat.Callback then
 						hasInteractiveStat = true
 					end
@@ -20914,7 +20950,7 @@ function Tab:AddCardGrid(opts)
 	local loadToken = 0
 
 	function Fn.clearGrid()
-		for _, child in ipairs(gridScroll:GetChildren()) do
+		for _, child in gridScroll:GetChildren() do
 			if child.Name == "GridCard" then
 				child:Destroy()
 			end
@@ -20934,7 +20970,7 @@ function Tab:AddCardGrid(opts)
 
 	function Fn.computeCellHeight(items)
 		local hasIcon, hasDesc, hasByline, hasStats = false, false, false, false
-		for _, item in ipairs(items) do
+		for _, item in items do
 			if item.Icon then
 				hasIcon = true
 			end
@@ -21002,7 +21038,7 @@ function Tab:AddCardGrid(opts)
 				gridLayout.CellSize = UDim2.new(gridLayout.CellSize.X.Scale, gridLayout.CellSize.X.Offset, 0, CELL_H)
 			end
 			showingCards = true
-			for i, item in ipairs(items) do
+			for i, item in items do
 				Fn.buildCard(item, math.min(i - 1, 8) * 0.035)
 			end
 
@@ -21030,13 +21066,13 @@ function Tab:AddCardGrid(opts)
 		end)
 	end
 
-	for sortName, entry in pairs(sortButtons) do
+	for sortName, entry in sortButtons do
 		entry.Button.MouseButton1Click:Connect(function()
 			if currentSort == sortName then
 				return
 			end
 			currentSort = sortName
-			for otherName, otherEntry in pairs(sortButtons) do
+			for otherName, otherEntry in sortButtons do
 				local active = otherName == currentSort
 				Core.Tween(otherEntry.Button, { BackgroundTransparency = active and 0.85 or 1 }, 0.12)
 				Core.Tween(otherEntry.Label, { TextColor3 = active and DexUI.Theme.Text or DexUI.Theme.TextDim }, 0.12)
@@ -21072,7 +21108,7 @@ end
 function DexUI:GetConfig()
 	local data = {}
 	local ignored = DexUI._ConfigPaths and DexUI._ConfigPaths.Ignore or {}
-	for flag, api in pairs(DexUI.Flags) do
+	for flag, api in DexUI.Flags do
 		if not ignored[flag] and api and api.Get then
 			local ok, value = pcall(api.Get, api)
 			if ok then
@@ -21090,7 +21126,7 @@ function DexUI:SetConfig(data, silent)
 	if type(data) ~= "table" then
 		return false
 	end
-	for flag, raw in pairs(data) do
+	for flag, raw in data do
 		local api = DexUI.Flags[flag]
 		if api and api.Set then
 			pcall(api.Set, api, Core.Deserialize(raw), silent ~= false)
@@ -21101,7 +21137,7 @@ end
 
 function DexUI:ListUIElements()
 	local out = {}
-	for flag, api in pairs(DexUI.Flags) do
+	for flag, api in DexUI.Flags do
 		local ok, value = pcall(api.Get)
 		table.insert(out, {
 			Flag = flag,
@@ -21174,7 +21210,7 @@ end
 function DexUI:SetIgnoreIndexes(list)
 	table.clear(DexUI._ConfigPaths.Ignore)
 	if type(list) == "table" then
-		for k, v in pairs(list) do
+		for k, v in list do
 			if type(k) == "number" and type(v) == "string" then
 				DexUI._ConfigPaths.Ignore[v] = true
 			elseif v == true and type(k) == "string" then
@@ -21185,7 +21221,7 @@ function DexUI:SetIgnoreIndexes(list)
 end
 
 function DexUI:IgnoreThemeSettings()
-	for _, flagName in ipairs({
+	for _, flagName in {
 		"InterfaceTheme",
 		"InterfaceAccent",
 		"InterfaceBackgroundTheme",
@@ -21209,7 +21245,7 @@ function DexUI:IgnoreThemeSettings()
 		"InterfaceFloatingButton",
 		"InterfaceFloatingSize",
 		"InterfaceFloatingVfx",
-	}) do
+	} do
 		DexUI._ConfigPaths.Ignore[flagName] = true
 	end
 end
@@ -21356,7 +21392,7 @@ function DexUI:ListConfigs()
 	end
 
 	local out = {}
-	for _, path in ipairs(files) do
+	for _, path in files do
 		if tostring(path):match("%.json$") then
 			local envelope = Core.ReadConfigFile(path)
 			if envelope then
@@ -21461,7 +21497,7 @@ function DexUI:ReadSettings(folder, fileName, targetTable)
 		return HttpService:JSONDecode(raw)
 	end)
 	if decOk and type(decoded) == "table" then
-		for k, v in pairs(decoded) do
+		for k, v in decoded do
 			out[k] = Core.Deserialize(v)
 		end
 		return out, true
@@ -21509,7 +21545,7 @@ function DexUI:BindSettings(opts)
 	local data = type(opts.Data) == "table" and opts.Data or {}
 	local ignore = {}
 	if type(opts.Ignore) == "table" then
-		for k, v in pairs(opts.Ignore) do
+		for k, v in opts.Ignore do
 			if type(k) == "number" and type(v) == "string" then
 				ignore[v] = true
 			elseif v == true and type(k) == "string" then
@@ -21536,7 +21572,7 @@ function DexUI:BindSettings(opts)
 end
 
 function Core.DestroyAllWindowJanitors()
-	for _, win in ipairs(DexUI._Windows) do
+	for _, win in DexUI._Windows do
 		win._destroyed = true
 		if win._janitor then
 			win._janitor:Destroy()
@@ -22064,7 +22100,7 @@ do
 		},
 	}
 
-	for _, sp in ipairs(I18n.Specs) do
+	for _, sp in I18n.Specs do
 		table.insert(I18n.Languages, sp.Label)
 		I18n.LangLabelSet[sp.Label] = true
 		if not I18n.CodeToLabel[sp.Code] then
@@ -22082,7 +22118,7 @@ do
 		if nativeOnly and nativeOnly ~= "" and not I18n.Lookup[string.lower(nativeOnly)] then
 			I18n.Lookup[string.lower(nativeOnly)] = sp
 		end
-		for _, al in ipairs(sp.Aliases) do
+		for _, al in sp.Aliases do
 			if not I18n.Lookup[string.lower(al)] then
 				I18n.Lookup[string.lower(al)] = sp
 			end
@@ -22176,7 +22212,7 @@ do
 			dst = {}
 			I18n.Dict[code] = dst
 		end
-		for k, v in pairs(tbl) do
+		for k, v in tbl do
 			if type(k) == "string" and type(v) == "string" and dst[k] == nil then
 				dst[k] = v
 			end
@@ -22248,7 +22284,7 @@ do
 				I18n.Failed[code] = true
 			elseif I18n.Active == code then
 				I18n.RefreshAll()
-				for _, fn in ipairs(I18n.Listeners) do
+				for _, fn in I18n.Listeners do
 					Core.SafeSpawn(fn, code, I18n.Mode)
 				end
 			end
@@ -22301,7 +22337,7 @@ do
 			I18n.Active = det
 			I18n.EnsureLocaleLoaded(det)
 			I18n.RefreshAll()
-			for _, fn in ipairs(I18n.Listeners) do
+			for _, fn in I18n.Listeners do
 				Core.SafeSpawn(fn, det, "Auto")
 			end
 		end
@@ -22488,7 +22524,7 @@ do
 		rootGui.DescendantAdded:Connect(function(inst)
 			I18n.BindObj(inst)
 		end)
-		for _, inst in ipairs(rootGui:GetDescendants()) do
+		for _, inst in rootGui:GetDescendants() do
 			I18n.BindObj(inst)
 		end
 	end
@@ -22514,7 +22550,7 @@ do
 		if justBound or next(I18n.Tracked) == nil then
 			return
 		end
-		for obj in pairs(I18n.Tracked) do
+		for obj in I18n.Tracked do
 			if obj and obj.Parent then
 				I18n.ApplyObj(obj)
 			else
@@ -22562,7 +22598,7 @@ do
 		I18n.EnsureLocaleLoaded(code)
 		if changed then
 			I18n.RefreshAll()
-			for _, fn in ipairs(I18n.Listeners) do
+			for _, fn in I18n.Listeners do
 				Core.SafeSpawn(fn, code, normMode)
 			end
 		end
@@ -22579,7 +22615,7 @@ do
 			dst = {}
 			I18n.Dict[norm] = dst
 		end
-		for k, v in pairs(dict) do
+		for k, v in dict do
 			if type(k) == "string" and type(v) == "string" then
 				dst[k] = v
 			end
