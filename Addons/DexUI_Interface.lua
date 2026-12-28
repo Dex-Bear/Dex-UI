@@ -219,16 +219,19 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 	local useSubTabs = (opts.UseSubTabs ~= false) and (type(tab.AddSubTab) == "function")
 	local appearanceTab = tab
 	local buttonHubTab = tab
+	local miniUiTab = tab
 	local effectsTab = tab
 	local layoutTab = tab
 	if useSubTabs then
 		appearanceTab = tab:AddSubTab({ Name = "Appearance", Icon = "palette" })
 		buttonHubTab = tab:AddSubTab({ Name = "Button Hub", Icon = "circle-dot" })
+		miniUiTab = tab:AddSubTab({ Name = "Mini UI", Icon = "layout-dashboard" })
 		effectsTab = tab:AddSubTab({ Name = "Effects", Icon = "sparkles" })
 		layoutTab = tab:AddSubTab({ Name = "Layout", Icon = "sliders-horizontal" })
 		self._SubTabGroups[tab] = {
 			Appearance = appearanceTab,
 			ButtonHub = buttonHubTab,
+			MiniUI = miniUiTab,
 			Effects = effectsTab,
 			Layout = layoutTab,
 		}
@@ -738,6 +741,23 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		end,
 	})
 
+	local floatingRingSpeedSlider = buttonHubTab:AddSlider({
+		Flag = "InterfaceFloatingRingSpeed",
+		Text = "Ring Spin Speed",
+		Description = "Rotation speed of the animated gradient border around Button Hub",
+		Icon = "gauge",
+		Min = 0,
+		Max = 220,
+		Increment = 4,
+		Default = (lib.Config and lib.Config.FloatingRingSpeed) or 92,
+		Suffix = "°/s",
+		Callback = function(val)
+			if type(lib.SetFloatingButtonRingSpeed) == "function" then
+				lib:SetFloatingButtonRingSpeed(val)
+			end
+		end,
+	})
+
 	local floatingPosDrop = buttonHubTab:AddDropdown({
 		Flag = "InterfaceFloatingPos",
 		Text = "Quick Anchor Position",
@@ -782,7 +802,160 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		end,
 	})
 
+	miniUiTab:AddSection({ Text = "Mini UI / Script Status", Icon = "layout-dashboard" })
+
+	local miniVisToggle = nil
+	if type(opts.SetMiniOverviewVisible) == "function" then
+		miniVisToggle = miniUiTab:AddToggle({
+			Flag = "InterfaceMiniVisible",
+			Text = "Show Mini Overview",
+			Description = "Shows the window-docked Script Status bar above Dex UI",
+			Icon = "layout-dashboard",
+			Default = type(opts.IsMiniOverviewVisible) == "function" and opts.IsMiniOverviewVisible() == true or false,
+			Callback = function(val)
+				opts.SetMiniOverviewVisible(val == true)
+			end,
+		})
+	end
+
+	local miniExpandToggle = miniUiTab:AddToggle({
+		Flag = "InterfaceMiniExpanded",
+		Text = "Expand Mini Overview",
+		Description = "Opens the 3x2 Script Status grid card by default",
+		Icon = "maximize-2",
+		Default = (lib.Config and lib.Config.MiniUiStartExpanded) == true,
+		Callback = function(val)
+			if type(lib.SetMiniUiConfig) == "function" then
+				lib:SetMiniUiConfig({ StartExpanded = val == true })
+			end
+			if type(lib._DynamicIslands) == "table" then
+				for isl in pairs(lib._DynamicIslands) do
+					if type(isl) == "table" and type(isl.SetExpanded) == "function" then
+						pcall(isl.SetExpanded, isl, val == true)
+					end
+				end
+			end
+		end,
+	})
+
+	local miniAlignDrop = miniUiTab:AddDropdown({
+		Flag = "InterfaceMiniTextAlign",
+		Text = "Mini UI Text Alignment",
+		Description = "Aligns label and value text inside all 6 status cells",
+		Icon = "align-center",
+		Options = { "Center", "Left" },
+		Default = (lib.Config and lib.Config.MiniUiTextAlign) or "Center",
+		Callback = function(val)
+			if val and type(lib.SetMiniUiConfig) == "function" then
+				lib:SetMiniUiConfig({ TextAlign = val })
+			end
+		end,
+	})
+
+	local miniScaleSlider = miniUiTab:AddSlider({
+		Flag = "InterfaceMiniScale",
+		Text = "Mini UI Scale",
+		Description = "Adjusts the size multiplier of the Script Status bar and card",
+		Icon = "scaling",
+		Min = 0.85,
+		Max = 1.25,
+		Increment = 0.05,
+		Default = (lib.Config and lib.Config.MiniUiScale) or 1,
+		Suffix = "x",
+		Callback = function(val)
+			if type(lib.SetMiniUiConfig) == "function" then
+				lib:SetMiniUiConfig({ Scale = val })
+			end
+		end,
+	})
+
+	local miniOpacitySlider = miniUiTab:AddSlider({
+		Flag = "InterfaceMiniOpacity",
+		Text = "Mini UI Transparency",
+		Description = "Adjusts dark glass translucency behind the Mini Overview",
+		Icon = "contrast",
+		Min = 0,
+		Max = 45,
+		Increment = 2,
+		Default = math.round(((lib.Config and lib.Config.MiniUiOpacity) or 0.04) * 100),
+		Suffix = "%",
+		Callback = function(val)
+			if type(lib.SetMiniUiConfig) == "function" then
+				lib:SetMiniUiConfig({ Opacity = val })
+			end
+		end,
+	})
+
+	local miniCornerSlider = miniUiTab:AddSlider({
+		Flag = "InterfaceMiniCorner",
+		Text = "Mini UI Corner Radius",
+		Description = "Adjusts outer roundness of the expanded Script Status card",
+		Icon = "square",
+		Min = 8,
+		Max = 22,
+		Increment = 1,
+		Default = (lib.Config and lib.Config.MiniUiCornerRadius) or 14,
+		Suffix = "px",
+		Callback = function(val)
+			if type(lib.SetMiniUiConfig) == "function" then
+				lib:SetMiniUiConfig({ CornerRadius = val })
+			end
+		end,
+	})
+
+	local miniBorderFlowToggle = miniUiTab:AddToggle({
+		Flag = "InterfaceMiniBorderFlow",
+		Text = "Mini UI Animated Border",
+		Description = "Rotates the glowing dual-accent rim around the Mini Overview",
+		Icon = "sparkles",
+		Default = not (lib.Config and lib.Config.MiniUiBorderFlow == false),
+		Callback = function(val)
+			if type(lib.SetMiniUiConfig) == "function" then
+				lib:SetMiniUiConfig({ BorderFlow = val == true })
+			end
+		end,
+	})
+
+	local miniSheenToggle = miniUiTab:AddToggle({
+		Flag = "InterfaceMiniSheen",
+		Text = "Mini UI Light Sheen",
+		Description = "Sweeps a soft specular highlight across the Script Status bar",
+		Icon = "sun",
+		Default = not (lib.Config and lib.Config.MiniUiSheen == false),
+		Callback = function(val)
+			if type(lib.SetMiniUiConfig) == "function" then
+				lib:SetMiniUiConfig({ Sheen = val == true })
+			end
+		end,
+	})
+
+	local miniPulseToggle = miniUiTab:AddToggle({
+		Flag = "InterfaceMiniPulse",
+		Text = "Mini UI Status Pulse",
+		Description = "Animates the glowing health dot beside FPS / Ping",
+		Icon = "activity",
+		Default = not (lib.Config and lib.Config.MiniUiPulse == false),
+		Callback = function(val)
+			if type(lib.SetMiniUiConfig) == "function" then
+				lib:SetMiniUiConfig({ Pulse = val == true })
+			end
+		end,
+	})
+
 	effectsTab:AddSection({ Text = "Interface Motion & VFX", Icon = "wand-sparkles" })
+
+	local watermarkToggle = effectsTab:AddToggle({
+		Flag = "InterfaceWatermark",
+		Text = "Dynamic Tab Watermark",
+		Description = "Displays a subtle oversized active-tab watermark behind content",
+		Icon = "type",
+		Default = not (lib.Config and lib.Config.WatermarkEnabled == false),
+		Callback = function(val)
+			if type(lib.SetWatermarkEnabled) == "function" then
+				lib:SetWatermarkEnabled(val == true)
+			end
+		end,
+	})
 
 	local vfxLayersDrop
 
@@ -792,7 +965,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		Description = "Switch visual fidelity vs performance across all window layers",
 		Icon = "wand-sparkles",
 		Options = uiVfxPresets,
-		Default = "Fluent Clean",
+		Default = "Studio Crisp",
 		Callback = function(val)
 			if syncingVfx or not val then
 				return
@@ -947,7 +1120,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		Description = "Typography applied across titles and interactive controls",
 		Icon = "type",
 		Options = fontNames,
-		Default = type(lib.GetFontName) == "function" and lib:GetFontName() or "Figtree",
+		Default = type(lib.GetFontName) == "function" and lib:GetFontName() or "FredokaOne",
 		Callback = function(val)
 			if val and type(lib.SetFont) == "function" then
 				lib:SetFont(val)
@@ -1281,10 +1454,27 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 			lib:SetFloatingButtonPosition("Reset Default")
 		end
 
+		floatingRingSpeedSlider:Set(92)
+		if miniVisToggle then miniVisToggle:Set(false) end
+		miniExpandToggle:Set(false)
+		miniAlignDrop:Set("Center")
+		miniScaleSlider:Set(1)
+		miniOpacitySlider:Set(4)
+		miniCornerSlider:Set(14)
+		miniBorderFlowToggle:Set(true)
+		miniSheenToggle:Set(true)
+		miniPulseToggle:Set(true)
+		if type(lib.SetMiniUiConfig) == "function" then
+			lib:SetMiniUiConfig({ Opacity = 4, Scale = 1, CornerRadius = 14, BorderFlow = true, Sheen = true, Pulse = true, TextAlign = "Center", StartExpanded = false })
+		end
+		watermarkToggle:Set(true)
+		if type(lib.SetWatermarkEnabled) == "function" then
+			lib:SetWatermarkEnabled(true)
+		end
 		syncingVfx = true
-		vfxPresetDrop:Set("Fluent Clean", true)
+		vfxPresetDrop:Set("Studio Crisp", true)
 		if type(lib.ApplyVfxPreset) == "function" then
-			lib:ApplyVfxPreset("Fluent Clean")
+			lib:ApplyVfxPreset("Studio Crisp")
 		end
 		vfxLayersDrop:Set(Core.CurrentUiVfxList(lib), true)
 		syncingVfx = false
@@ -1306,7 +1496,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		if type(lib.SetDefaultIconPack) == "function" then
 			lib:SetDefaultIconPack("Lucide")
 		end
-		fontDrop:Set("Figtree")
+		fontDrop:Set("FredokaOne")
 		textBoostSlider:Set(0)
 		winSizeDrop:Set("Standard")
 		autoScaleToggle:Set(true)
@@ -1352,6 +1542,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 	return {
 		AppearanceTab = appearanceTab,
 		ButtonHubTab = buttonHubTab,
+		MiniUiTab = miniUiTab,
 		EffectsTab = effectsTab,
 		LayoutTab = layoutTab,
 		ResetDefaults = Fn.ResetDefaults,
@@ -1607,6 +1798,9 @@ function InterfaceManager.Build(E)
 		Library = lib,
 		Window = window,
 		FloatingButton = E.FloatingButton,
+		MiniOverview = E.MiniOverview,
+		IsMiniOverviewVisible = E.IsMiniOverviewVisible,
+		SetMiniOverviewVisible = E.SetMiniOverviewVisible,
 		Settings = E.Settings,
 		SaveSettings = E.SaveSettings,
 		Notify = E.Notify,

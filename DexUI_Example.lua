@@ -786,7 +786,16 @@ InterfaceManager:SetSaveFolder("DexUI/specific-game")
 BugReportManager:AttachConsoleHook()
 BugReportManager:BuildBugReportSection(Tabs.BugReport)
 local InterfaceResult = InterfaceManager:BuildInterfaceSection(Tabs.Settings, {
-	FloatingButton = FloatingButton
+	FloatingButton = FloatingButton,
+	MiniOverview = MiniOverview,
+	IsMiniOverviewVisible = function()
+		return Options.ShowMiniOverview and Options.ShowMiniOverview.Value == true or false
+	end,
+	SetMiniOverviewVisible = function(Vis)
+		if Options.ShowMiniOverview and Options.ShowMiniOverview.SetValue then
+			Options.ShowMiniOverview:SetValue(Vis == true)
+		end
+	end,
 })
 local SettingsUtilityTab = InterfaceManager:BuildConfigSection(Tabs.Settings, {
 	OnResetDefaults = InterfaceResult and InterfaceResult.ResetDefaults

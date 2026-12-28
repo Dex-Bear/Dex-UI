@@ -302,25 +302,26 @@ DexUI.Config = {
 	BackgroundTheme = "None",
 	PatternOpacity = 0.65,
 	PatternScale = 1,
-	WindowOpacity = 0.04,
+	WindowOpacity = 0.08,
 	CustomBgImage = "",
 	CustomBgOpacity = 0.38,
-	CornerStyle = "Sleek",
-	CardStyle = "Clean",
-	TabIndicatorStyle = "Clean",
+	CornerStyle = "Rounded",
+	CardStyle = "Elevated Glass",
+	TabIndicatorStyle = "Dual Pill",
 	MotionSpeed = "Smooth",
 	MotionSpeedMultiplier = 1,
 	WindowShadowVisible = true,
 	ShowGameBadge = true,
 	ShowSearchButton = true,
+	WatermarkEnabled = true,
 	VfxEnabled = true,
-	VfxBorderSweep = false,
-	VfxSheen = false,
+	VfxBorderSweep = true,
+	VfxSheen = true,
 	VfxParticles = false,
 	VfxBokeh = false,
-	VfxGlow = false,
+	VfxGlow = true,
 	VfxTitleShimmer = false,
-	VfxRipples = false,
+	VfxRipples = true,
 	WorldVfxEnabled = false,
 	WorldBloom = 0.35,
 	WorldBlur = 0,
@@ -345,8 +346,17 @@ DexUI.Config = {
 	FloatingVfxRingSpin = true,
 	FloatingVfxPulse = true,
 	FloatingVfxHalo = true,
+	FloatingRingSpeed = 92,
 	FloatingLabel = "",
-	FontName = "Figtree",
+	MiniUiOpacity = 0.04,
+	MiniUiScale = 1,
+	MiniUiCornerRadius = 14,
+	MiniUiBorderFlow = true,
+	MiniUiSheen = true,
+	MiniUiPulse = true,
+	MiniUiTextAlign = "Center",
+	MiniUiStartExpanded = false,
+	FontName = "FredokaOne",
 	TextSizeOffset = 0,
 	WindowSizePreset = "Standard",
 }
@@ -823,14 +833,10 @@ function Core.LoadCustomFigtree()
 end
 
 function Core.LoadFonts()
-	local custom = Core.LoadCustomFigtree()
-	if custom and custom.Regular and custom.SemiBold then
-		return custom
-	end
-
+	local fredoka = Font.fromEnum(Enum.Font.FredokaOne)
 	return {
-		Regular = Font.fromEnum(Enum.Font.Gotham),
-		SemiBold = Font.fromEnum(Enum.Font.GothamSemibold),
+		Regular = fredoka,
+		SemiBold = fredoka,
 	}
 end
 
@@ -849,7 +855,7 @@ DexUI.Theme = {
 	Font = Fonts.SemiBold,
 	FontRegular = Fonts.Regular,
 
-	MeasureFont = Enum.Font.GothamSemibold,
+	MeasureFont = Enum.Font.FredokaOne,
 
 	CornerRadius = 10,
 	CornerRadiusSm = 8,
@@ -3416,6 +3422,61 @@ do
 		return DexUI.Config.WindowShadowVisible
 	end
 
+	function DexUI:SetWatermarkEnabled(enabled)
+		DexUI.Config.WatermarkEnabled = enabled ~= false
+		for _, w in ipairs(DexUI._Windows) do
+			if w._watermark then
+				w._watermark.Visible = DexUI.Config.WatermarkEnabled
+			end
+		end
+		return DexUI.Config.WatermarkEnabled
+	end
+
+	function DexUI:SetFloatingButtonRingSpeed(degPerSec)
+		local n = math.clamp(tonumber(degPerSec) or 92, 0, 220)
+		DexUI.Config.FloatingRingSpeed = n
+		return n
+	end
+
+	function DexUI:SetMiniUiConfig(patch)
+		if type(patch) == "table" then
+			if patch.Opacity ~= nil then
+				local v = tonumber(patch.Opacity) or 4
+				if v > 1 then v = v / 100 end
+				DexUI.Config.MiniUiOpacity = math.clamp(v, 0, 0.5)
+			end
+			if patch.Scale ~= nil then
+				DexUI.Config.MiniUiScale = math.clamp(tonumber(patch.Scale) or 1, 0.85, 1.25)
+			end
+			if patch.CornerRadius ~= nil then
+				DexUI.Config.MiniUiCornerRadius = math.clamp(math.round(tonumber(patch.CornerRadius) or 14), 8, 22)
+			end
+			if patch.BorderFlow ~= nil then
+				DexUI.Config.MiniUiBorderFlow = patch.BorderFlow == true
+			end
+			if patch.Sheen ~= nil then
+				DexUI.Config.MiniUiSheen = patch.Sheen == true
+			end
+			if patch.Pulse ~= nil then
+				DexUI.Config.MiniUiPulse = patch.Pulse == true
+			end
+			if patch.TextAlign == "Left" or patch.TextAlign == "Center" then
+				DexUI.Config.MiniUiTextAlign = patch.TextAlign
+			end
+			if patch.StartExpanded ~= nil then
+				DexUI.Config.MiniUiStartExpanded = patch.StartExpanded == true
+			end
+		end
+		if type(DexUI._DynamicIslands) == "table" then
+			for isl in pairs(DexUI._DynamicIslands) do
+				if type(isl) == "table" and type(isl.ApplyConfig) == "function" then
+					pcall(isl.ApplyConfig, isl)
+				end
+			end
+		end
+		return DexUI.Config
+	end
+
 	function DexUI:SetTopbarGameVisible(enabled)
 		DexUI.Config.ShowGameBadge = enabled ~= false
 		for _, w in ipairs(DexUI._Windows) do
@@ -3569,7 +3630,7 @@ do
 				"Click Ripples",
 			})
 		elseif preset == "Studio Crisp" then
-			return DexUI:SetUiVfxList({ "Light Sheen Sweep", "Top Edge Bevel", "Click Ripples" })
+			return DexUI:SetUiVfxList({ "Border Glow Sweep", "Light Sheen Sweep", "Top Edge Bevel", "Click Ripples" })
 		elseif preset == "Glass Ambient" then
 			return DexUI:SetUiVfxList({ "Floating Particles", "Ambient Bokeh Orbs", "Top Edge Bevel" })
 		elseif preset == "Minimal" then
@@ -4450,7 +4511,11 @@ do
 
 	function Fn.ResolveFontPair(name)
 		if name == "Figtree" then
-			return Fonts.Regular, Fonts.SemiBold, Enum.Font.GothamSemibold
+			local custom = Core.LoadCustomFigtree and Core.LoadCustomFigtree() or nil
+			if custom and custom.Regular and custom.SemiBold then
+				return custom.Regular, custom.SemiBold, Enum.Font.GothamSemibold
+			end
+			return Font.fromEnum(Enum.Font.Gotham), Font.fromEnum(Enum.Font.GothamSemibold), Enum.Font.GothamSemibold
 		end
 		if name == "Gotham" then
 			return Font.fromEnum(Enum.Font.Gotham), Font.fromEnum(Enum.Font.GothamBold), Enum.Font.GothamBold
@@ -4506,12 +4571,12 @@ do
 		if not DexUI._Vfx or DexUI._Vfx.FontConn or not DexUI._Root then
 			return
 		end
-		if DexUI.Config.FontName == "Figtree" and (DexUI.Config.TextSizeOffset or 0) == 0 then
+		if DexUI.Config.FontName == "FredokaOne" and (DexUI.Config.TextSizeOffset or 0) == 0 then
 			return
 		end
 		local onAdd
 		onAdd = function(obj)
-			if DexUI.Config.FontName ~= "Figtree" or (DexUI.Config.TextSizeOffset or 0) ~= 0 then
+			if DexUI.Config.FontName ~= "FredokaOne" or (DexUI.Config.TextSizeOffset or 0) ~= 0 then
 				Fn.ApplyTypographyObj(obj)
 			end
 		end
@@ -7385,6 +7450,32 @@ function DexUI:CreateWindow(opts)
 	divGrad.Parent = divider
 
 	local contentX = margin + tabWidth + 30
+	local watermark = Instance.new("TextLabel")
+	watermark.Name = "TabWatermark"
+	watermark.BackgroundTransparency = 1
+	watermark.AnchorPoint = Vector2.new(1, 1)
+	watermark.Position = UDim2.new(1, -(margin + 4), 1, -(margin - 4))
+	watermark.Size = UDim2.new(1, -contentX - margin, 0, 88)
+	watermark.FontFace = DexUI.Theme.Font
+	watermark.Text = ""
+	watermark.TextSize = 68
+	watermark.TextTransparency = 0.96
+	watermark.TextColor3 = DexUI.Theme.Accent
+	watermark.TextXAlignment = Enum.TextXAlignment.Right
+	watermark.TextYAlignment = Enum.TextYAlignment.Bottom
+	watermark.TextTruncate = Enum.TextTruncate.AtEnd
+	watermark.ClipsDescendants = false
+	watermark.Visible = DexUI.Config.WatermarkEnabled ~= false
+	watermark.ZIndex = Z.Window + 1
+	watermark.Parent = main
+	Core.Role(watermark, "Accent")
+	local wmStroke = Instance.new("UIStroke")
+	wmStroke.Color = DexUI.Theme.Accent
+	wmStroke.Thickness = 1.4
+	wmStroke.Transparency = 0.91
+	wmStroke.Parent = watermark
+	Core.Role(wmStroke, "Accent")
+
 	local content = Instance.new("Frame")
 	content.Name = "Content"
 	content.BackgroundTransparency = 1
@@ -7568,6 +7659,8 @@ function DexUI:CreateWindow(opts)
 		_useBlur = opts.UseBlur ~= false,
 		_defaultTabName = opts.DefaultTab,
 		_tabChangeListeners = {},
+		_watermark = watermark,
+		_watermarkStroke = wmStroke,
 	}, Window)
 
 	if DexUI._Vfx and DexUI._Vfx.AttachWindowStage then
@@ -8653,7 +8746,8 @@ function Window:AddFloatingButton(opts)
 					return
 				end
 				if not holder.Visible or DexUI.Config.FloatingVfxRingSpin == false then return end
-				ringAngle = (ringAngle + dt * 92) % 360
+				local spd = tonumber(DexUI.Config.FloatingRingSpeed) or 92
+				ringAngle = (ringAngle + dt * spd) % 360
 				ringGrad.Rotation = ringAngle
 				glowBg.ImageColor3 = dualA:Lerp(mixViolet, (math.sin(math.rad(ringAngle)) + 1) * 0.5)
 			end))
@@ -8901,24 +8995,25 @@ function DexUI:CreateDynamicIsland(Opts)
 		local ParSize = Parent.AbsoluteSize
 		if ParSize.X < 100 then ParSize = Vp end
 
+		local UserScale = math.clamp(tonumber(DexUI.Config.MiniUiScale) or 1, 0.85, 1.25)
 		if IsAnchoredOpen() then
 			local WinPos = AnchorGui.AbsolutePosition
 			local WinSize = AnchorGui.AbsoluteSize
-			local Ratio = math.clamp(WinSize.X / 740, 0.78, 1.38)
-			local PillW = math.clamp(math.round(352 * Ratio), 296, math.min(WinSize.X - 14, 500))
-			local PillH = math.round(36 * math.clamp(Ratio, 0.92, 1.18))
-			local CardW = math.clamp(math.round(398 * Ratio), 322, math.min(WinSize.X, 560))
-			local CardH = math.round(146 * math.clamp(Ratio, 0.92, 1.18))
+			local Ratio = math.clamp((WinSize.X / 740) * UserScale, 0.78, 1.42)
+			local PillW = math.clamp(math.round(356 * Ratio), 296, math.min(WinSize.X - 14, 520))
+			local PillH = math.round(38 * math.clamp(Ratio, 0.92, 1.2))
+			local CardW = math.clamp(math.round(414 * Ratio), 330, math.min(WinSize.X, 580))
+			local CardH = math.round(156 * math.clamp(Ratio, 0.92, 1.2))
 			local RelCx = (WinPos.X + WinSize.X * 0.5) - ParPos.X
 			local RelTopY = (WinPos.Y - ParPos.Y) - 8
 			return PillW, PillH, CardW, CardH, RelCx, RelTopY, ParSize, true, Ratio
 		end
 
-		local Ratio = Compact and 0.92 or 1
-		local PillW = Compact and math.min(312, math.max(244, Vp.X - 24)) or 352
-		local PillH = Compact and 34 or 36
-		local CardW = Compact and math.min(344, math.max(268, Vp.X - 24)) or 396
-		local CardH = Compact and 138 or 144
+		local Ratio = (Compact and 0.92 or 1) * UserScale
+		local PillW = Compact and math.min(320, math.max(250, Vp.X - 24)) or math.round(356 * UserScale)
+		local PillH = math.round((Compact and 35 or 38) * math.clamp(UserScale, 0.9, 1.2))
+		local CardW = Compact and math.min(352, math.max(276, Vp.X - 24)) or math.round(414 * UserScale)
+		local CardH = math.round((Compact and 146 or 154) * math.clamp(UserScale, 0.9, 1.2))
 		local TopY = Compact and 8 or 10
 		return PillW, PillH, CardW, CardH, ParSize.X * 0.5, TopY, ParSize, false, Ratio
 	end
@@ -8928,7 +9023,8 @@ function DexUI:CreateDynamicIsland(Opts)
 		local PW, PH, CW, CH, Cx, BaseY, ParSize, Docked, Ratio = GetDims()
 		local W = Expanded and CW or PW
 		local H = Expanded and CH or PH
-		local Radius = Expanded and math.round(14 * math.clamp(Ratio, 0.92, 1.14)) or math.floor(H / 2)
+		local BaseRad = math.clamp(tonumber(DexUI.Config.MiniUiCornerRadius) or 14, 8, 22)
+		local Radius = Expanded and math.round(BaseRad * math.clamp(Ratio, 0.92, 1.14)) or math.floor(H / 2)
 		if Docked then
 			local ClampedCx = math.clamp(Cx, W * 0.5 + 8, math.max(W * 0.5 + 8, ParSize.X - W * 0.5 - 8))
 			local ClampedBot = math.clamp(BaseY, H + 8, math.max(H + 8, ParSize.Y - 8))
@@ -9169,8 +9265,8 @@ function DexUI:CreateDynamicIsland(Opts)
 	CardLayer.Parent = Shell
 
 	local CardPad = Instance.new("UIPadding")
-	CardPad.PaddingTop = UDim.new(0, 11)
-	CardPad.PaddingBottom = UDim.new(0, 11)
+	CardPad.PaddingTop = UDim.new(0, 12)
+	CardPad.PaddingBottom = UDim.new(0, 12)
 	CardPad.PaddingLeft = UDim.new(0, 14)
 	CardPad.PaddingRight = UDim.new(0, 14)
 	CardPad.Parent = CardLayer
@@ -9264,18 +9360,21 @@ function DexUI:CreateDynamicIsland(Opts)
 	local Grid = Instance.new("Frame")
 	Grid.Name = "StatsGrid"
 	Grid.BackgroundTransparency = 1
-	Grid.Position = UDim2.fromOffset(0, 39)
-	Grid.Size = UDim2.new(1, 0, 1, -39)
+	Grid.Position = UDim2.fromOffset(0, 40)
+	Grid.Size = UDim2.new(1, 0, 1, -40)
 	Grid.ZIndex = CardLayer.ZIndex + 1
 	Grid.Parent = CardLayer
 
 	local GridLayout = Instance.new("UIGridLayout")
-	GridLayout.CellPadding = UDim2.fromOffset(7, 7)
-	GridLayout.CellSize = UDim2.new(0.333, -5, 0.5, -4)
+	GridLayout.CellPadding = UDim2.fromOffset(8, 8)
+	GridLayout.CellSize = UDim2.new(1 / 3, -6, 0.5, -4)
+	GridLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	GridLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 	GridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	GridLayout.FillDirection = Enum.FillDirection.Horizontal
 	GridLayout.Parent = Grid
 
+	local InitAlign = (DexUI.Config.MiniUiTextAlign == "Left") and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center
 	local Tiles = {}
 	for Idx = 1, 6 do
 		local Slot = Instance.new("Frame")
@@ -9295,31 +9394,40 @@ function DexUI:CreateDynamicIsland(Opts)
 		Tile.BorderSizePixel = 0
 		Tile.ZIndex = Slot.ZIndex + 1
 		Tile.Parent = Slot
-		Core.Corner(Tile, 9)
-		local TileStroke = Core.Stroke(Tile, DexUI.Tone("Line2"), 1, 0.5)
+		Core.Corner(Tile, 10)
+		local TileStroke = Core.Stroke(Tile, DexUI.Tone("Line2"), 1, 0.48)
 		local TilePad = Instance.new("UIPadding")
-		TilePad.PaddingTop = UDim.new(0, 6)
+		TilePad.PaddingTop = UDim.new(0, 5)
 		TilePad.PaddingBottom = UDim.new(0, 5)
-		TilePad.PaddingLeft = UDim.new(0, 9)
-		TilePad.PaddingRight = UDim.new(0, 7)
+		TilePad.PaddingLeft = UDim.new(0, 8)
+		TilePad.PaddingRight = UDim.new(0, 8)
 		TilePad.Parent = Tile
+		local TileList = Instance.new("UIListLayout")
+		TileList.FillDirection = Enum.FillDirection.Vertical
+		TileList.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		TileList.VerticalAlignment = Enum.VerticalAlignment.Center
+		TileList.SortOrder = Enum.SortOrder.LayoutOrder
+		TileList.Padding = UDim.new(0, 2)
+		TileList.Parent = Tile
 		local Lbl = Instance.new("TextLabel")
 		Lbl.Name = "Label"
+		Lbl.LayoutOrder = 1
 		Lbl.BackgroundTransparency = 1
 		Lbl.Size = UDim2.new(1, 0, 0, 14)
 		Lbl.FontFace = DexUI.Theme.FontRegular
 		Lbl.Text = "-"
 		Lbl.TextColor3 = DexUI.Theme.TextDim
 		Core.Role(Lbl, "TextDim")
-		Lbl.TextSize = 10
+		Lbl.TextSize = 11
 		Lbl.TextTruncate = Enum.TextTruncate.AtEnd
-		Lbl.TextXAlignment = Enum.TextXAlignment.Left
+		Lbl.TextXAlignment = InitAlign
+		Lbl.TextYAlignment = Enum.TextYAlignment.Center
 		Lbl.ZIndex = Tile.ZIndex + 1
 		Lbl.Parent = Tile
 		local Val = Instance.new("TextLabel")
 		Val.Name = "Value"
+		Val.LayoutOrder = 2
 		Val.BackgroundTransparency = 1
-		Val.Position = UDim2.fromOffset(0, 15)
 		Val.Size = UDim2.new(1, 0, 0, 19)
 		Val.FontFace = DexUI.Theme.Font
 		Val.Text = "-"
@@ -9327,7 +9435,8 @@ function DexUI:CreateDynamicIsland(Opts)
 		Core.Role(Val, "Text")
 		Val.TextSize = 13
 		Val.TextTruncate = Enum.TextTruncate.AtEnd
-		Val.TextXAlignment = Enum.TextXAlignment.Left
+		Val.TextXAlignment = InitAlign
+		Val.TextYAlignment = Enum.TextYAlignment.Center
 		Val.ZIndex = Tile.ZIndex + 1
 		Val.Parent = Tile
 		Tiles[Idx] = { Slot = Slot, Frame = Tile, Stroke = TileStroke, Label = Lbl, Value = Val, CustomColor = nil }
@@ -9360,6 +9469,7 @@ function DexUI:CreateDynamicIsland(Opts)
 		local GlowCol = Th.Glow or Th.Accent
 		local MixBlue = Th.Accent:Lerp(Color3.fromRGB(92, 138, 255), 0.52)
 		Shell.BackgroundColor3 = GetBaseBg()
+		Shell.BackgroundTransparency = math.clamp(tonumber(DexUI.Config.MiniUiOpacity) or 0.04, 0, 0.5)
 		Divider.BackgroundColor3 = DexUI.Tone("Line")
 		TitleLbl.FontFace = Th.Font
 		TitleLbl.TextColor3 = Th.Text
@@ -9369,13 +9479,19 @@ function DexUI:CreateDynamicIsland(Opts)
 		FallbackCompact.FontFace = Th.Font
 		FallbackCompact.TextColor3 = Th.Text
 		RevealFlash.BackgroundColor3 = GlowCol
-		if SheenClip then SheenClip.Visible = VfxActive() end
+		if SheenClip then SheenClip.Visible = VfxActive() and DexUI.Config.MiniUiSheen ~= false end
 		if SheenBeam then SheenBeam.BackgroundColor3 = GlowCol end
 		local StCol = GetStatusColor(StatusKind)
 		StatusDot.BackgroundColor3 = StCol
 		DotHalo.BackgroundColor3 = StCol
+		DotHalo.Visible = DexUI.Config.MiniUiPulse ~= false
 		HeaderDot.BackgroundColor3 = StCol
-		if VfxActive() then
+		local TileAlign = (DexUI.Config.MiniUiTextAlign == "Left") and Enum.TextXAlignment.Left or Enum.TextXAlignment.Center
+		for Idx = 1, #Tiles do
+			Tiles[Idx].Label.TextXAlignment = TileAlign
+			Tiles[Idx].Value.TextXAlignment = TileAlign
+		end
+		if VfxActive() and DexUI.Config.MiniUiBorderFlow ~= false then
 			RimStroke.Color = Color3.new(1, 1, 1)
 			RimStroke.Thickness = 1.35
 			RimStroke.Transparency = 0.1
@@ -9585,12 +9701,16 @@ function DexUI:CreateDynamicIsland(Opts)
 				end
 				if not VfxActive() then return end
 				AnimClock += Dt
-				RimGrad.Rotation = (AnimClock * 48) % 360
-				local Pulse = (math.sin(AnimClock * 2.6) + 1) * 0.5
-				local Sz = math.floor(10 + Pulse * 5 + 0.5)
-				DotHalo.Size = UDim2.fromOffset(Sz, Sz)
-				if PillLayer.Visible then
-					DotHalo.BackgroundTransparency = 0.65 + Pulse * 0.28
+				if DexUI.Config.MiniUiBorderFlow ~= false then
+					RimGrad.Rotation = (AnimClock * 48) % 360
+				end
+				if DexUI.Config.MiniUiPulse ~= false then
+					local Pulse = (math.sin(AnimClock * 2.6) + 1) * 0.5
+					local Sz = math.floor(10 + Pulse * 5 + 0.5)
+					DotHalo.Size = UDim2.fromOffset(Sz, Sz)
+					if PillLayer.Visible then
+						DotHalo.BackgroundTransparency = 0.65 + Pulse * 0.28
+					end
 				end
 			end))
 		elseif not ShouldRun and AnimConn then
@@ -9729,6 +9849,11 @@ function DexUI:CreateDynamicIsland(Opts)
 		end,
 		IsVisible = function()
 			return IsVisible
+		end,
+		ApplyConfig = function()
+			if IsDestroyed or not Wrap.Parent then return end
+			ApplyTheme()
+			FollowAnchorNow()
 		end,
 		IsDockedToWindow = function()
 			return IsAnchoredOpen()
@@ -10929,6 +11054,22 @@ function Window:AddTab(nameOrOpts)
 
 		local previousTab = self._currentTab
 		self._currentTab = tabObj
+		if self._watermark and self._watermark.Parent then
+			local nextWm = string.upper(tostring(tabObj.Name or ""))
+			self._watermark.Visible = DexUI.Config.WatermarkEnabled ~= false
+			if self._watermark.Visible and self._watermark.Text ~= nextWm then
+				local wmPad = DexUI.Theme.Margin
+				self._watermark.Text = nextWm
+				self._watermark.FontFace = DexUI.Theme.Font
+				self._watermark.Position = UDim2.new(1, -(wmPad - 14), 1, -(wmPad - 4))
+				self._watermark.TextTransparency = 1
+				if self._watermarkStroke then self._watermarkStroke.Transparency = 1 end
+				Core.Tween(self._watermark, { Position = UDim2.new(1, -(wmPad + 4), 1, -(wmPad - 4)), TextTransparency = 0.96 }, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+				if self._watermarkStroke then
+					Core.Tween(self._watermarkStroke, { Transparency = 0.91 }, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+				end
+			end
+		end
 		for _, fn in ipairs(self._tabChangeListeners) do
 			Core.SafeSpawn(fn, tabObj)
 		end
