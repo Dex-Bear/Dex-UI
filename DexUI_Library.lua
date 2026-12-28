@@ -293,7 +293,7 @@ local CameraConnections = {}
 local AcrylicShuttingDown = false
 
 DexUI.Config = {
-	Blur = true,
+	Blur = false,
 	MaxNotifications = 5,
 	LiquidGlass = false,
 	DualToneEnabled = false,
@@ -2147,89 +2147,118 @@ do
 			or DexUI.Config.VfxTitleShimmer ~= false
 	end
 
+	local VfxVisCache = {}
+	local VfxInterval = IsMobileDevice and (1 / 16) or (1 / 24)
+	local VfxStateCheckAt = 0
+	local IsVisCached
+	IsVisCached = function(obj)
+		local cached = VfxVisCache[obj]
+		if cached ~= nil then
+			return cached
+		end
+		local ok = Fn.IsActiveVisible(obj)
+		VfxVisCache[obj] = ok
+		return ok
+	end
+
 	function Fn.StartTicker()
 		if Vfx.Conn or not Fn.ShouldRunTicker() then
 			return
 		end
+		VfxStateCheckAt = os.clock()
 		Vfx.Conn = RunService.Heartbeat:Connect(function(dt)
-			if not Fn.ShouldRunTicker() then
-				if Vfx.Conn then
-					Vfx.Conn:Disconnect()
-					Vfx.Conn = nil
+			local nowClk = os.clock()
+			if nowClk - VfxStateCheckAt >= 0.25 then
+				VfxStateCheckAt = nowClk
+				if not Fn.ShouldRunTicker() then
+					if Vfx.Conn then
+						Vfx.Conn:Disconnect()
+						Vfx.Conn = nil
+					end
+					table.clear(VfxVisCache)
+					return
 				end
-				return
 			end
-			local vfxOn = DexUI.Config.VfxEnabled ~= false
 			Vfx.Accum += dt
-			if Vfx.Accum < (1 / 30) then
+			if Vfx.Accum < VfxInterval then
 				return
 			end
 			local stepDt = Vfx.Accum
 			Vfx.Accum = 0
 			Vfx.Clock += stepDt
 			local t = Vfx.Clock
+			local vfxOn = DexUI.Config.VfxEnabled ~= false
+			table.clear(VfxVisCache)
 
 			local allowGrad = vfxOn and DexUI.Config.VfxBorderSweep ~= false
-			for i = #Vfx.Grads, 1, -1 do
-				local item = Vfx.Grads[i]
-				local g = item.Grad
-				if not g or not g.Parent then
-					table.remove(Vfx.Grads, i)
-				elseif allowGrad and Fn.IsActiveVisible(g.Parent) then
-					local s = math.sin(t * item.Speed + item.Phase)
-					g.Offset = Vector2.new(item.AmpX * s, item.AmpY * s)
+			if allowGrad then
+				for i = #Vfx.Grads, 1, -1 do
+					local item = Vfx.Grads[i]
+					local g = item.Grad
+					if not g or not g.Parent then
+						table.remove(Vfx.Grads, i)
+					elseif IsVisCached(g.Parent) then
+						local s = math.sin(t * item.Speed + item.Phase)
+						g.Offset = Vector2.new(item.AmpX * s, item.AmpY * s)
+					end
 				end
 			end
 
 			local allowSheen = vfxOn and DexUI.Config.VfxSheen ~= false
-			for i = #Vfx.Sweeps, 1, -1 do
-				local item = Vfx.Sweeps[i]
-				local b = item.Beam
-				if not b or not b.Parent then
-					table.remove(Vfx.Sweeps, i)
-				elseif allowSheen and Fn.IsActiveVisible(b.Parent) then
-					local prog = (t * item.Speed + item.Phase) % 1
-					b.Position = UDim2.new(-0.4 + prog * 1.8, 0, 0.5, 0)
+			if allowSheen then
+				for i = #Vfx.Sweeps, 1, -1 do
+					local item = Vfx.Sweeps[i]
+					local b = item.Beam
+					if not b or not b.Parent then
+						table.remove(Vfx.Sweeps, i)
+					elseif IsVisCached(b.Parent) then
+						local prog = (t * item.Speed + item.Phase) % 1
+						b.Position = UDim2.new(-0.4 + prog * 1.8, 0, 0.5, 0)
+					end
 				end
 			end
 
 			local allowPart = vfxOn and DexUI.Config.VfxParticles ~= false
-			for i = #Vfx.Orbs, 1, -1 do
-				local item = Vfx.Orbs[i]
-				local o = item.Orb
-				if not o or not o.Parent then
-					table.remove(Vfx.Orbs, i)
-				elseif allowPart and Fn.IsActiveVisible(o) then
-					local bx = item.BaseX + math.sin(t * item.Speed + item.Phase) * item.RangeX
-					local by = item.BaseY + math.cos(t * item.Speed * 0.8 + item.Phase) * item.RangeY
-					o.Position = UDim2.fromScale(bx, by)
+			if allowPart then
+				for i = #Vfx.Orbs, 1, -1 do
+					local item = Vfx.Orbs[i]
+					local o = item.Orb
+					if not o or not o.Parent then
+						table.remove(Vfx.Orbs, i)
+					elseif IsVisCached(o) then
+						local bx = item.BaseX + math.sin(t * item.Speed + item.Phase) * item.RangeX
+						local by = item.BaseY + math.cos(t * item.Speed * 0.8 + item.Phase) * item.RangeY
+						o.Position = UDim2.fromScale(bx, by)
+					end
+				end
+
+				for i = #Vfx.Spores, 1, -1 do
+					local item = Vfx.Spores[i]
+					local sp = item.Obj
+					if not sp or not sp.Parent then
+						table.remove(Vfx.Spores, i)
+					elseif IsVisCached(sp) then
+						local prog = ((t * item.SpeedY) + item.Phase) % 1
+						local py = 1.06 - prog * 1.12
+						local px = item.BaseX + math.sin(t * item.FreqX + item.Phase * 6.28) * item.SwayX
+						sp.Position = UDim2.fromScale(px, py)
+						local edgeFade = math.sin(math.clamp(prog, 0, 1) * math.pi)
+						sp.ImageTransparency = math.clamp(1 - edgeFade * (1 - item.BaseAlpha), 0.25, 0.98)
+					end
 				end
 			end
 
-			for i = #Vfx.Spores, 1, -1 do
-				local item = Vfx.Spores[i]
-				local sp = item.Obj
-				if not sp or not sp.Parent then
-					table.remove(Vfx.Spores, i)
-				elseif allowPart and Fn.IsActiveVisible(sp) then
-					local prog = ((t * item.SpeedY) + item.Phase) % 1
-					local py = 1.06 - prog * 1.12
-					local px = item.BaseX + math.sin(t * item.FreqX + item.Phase * 6.28) * item.SwayX
-					sp.Position = UDim2.fromScale(px, py)
-					local edgeFade = math.sin(math.clamp(prog, 0, 1) * math.pi)
-					sp.ImageTransparency = math.clamp(1 - edgeFade * (1 - item.BaseAlpha), 0.25, 0.98)
-				end
-			end
-
-			for i = #Vfx.Waves, 1, -1 do
-				local item = Vfx.Waves[i]
-				local bar = item.Bar
-				if not bar or not bar.Parent then
-					table.remove(Vfx.Waves, i)
-				elseif Fn.IsActiveVisible(bar) then
-					local amp = 0.5 + 0.5 * math.sin(t * item.Speed + item.Phase)
-					local h = item.MinH + (item.MaxH - item.MinH) * amp
-					bar.Size = UDim2.fromOffset(item.Width, math.floor(h + 0.5))
+			if #Vfx.Waves > 0 then
+				for i = #Vfx.Waves, 1, -1 do
+					local item = Vfx.Waves[i]
+					local bar = item.Bar
+					if not bar or not bar.Parent then
+						table.remove(Vfx.Waves, i)
+					elseif IsVisCached(bar) then
+						local amp = 0.5 + 0.5 * math.sin(t * item.Speed + item.Phase)
+						local h = item.MinH + (item.MaxH - item.MinH) * amp
+						bar.Size = UDim2.fromOffset(item.Width, math.floor(h + 0.5))
+					end
 				end
 			end
 		end)
@@ -8737,6 +8766,8 @@ function Window:AddFloatingButton(opts)
 			})
 		end
 		if spinOn and not ringSpinConn then
+			local ringAccum = 0
+			local ringStep = IsMobileDevice and (1 / 16) or (1 / 24)
 			ringSpinConn = RunService.Heartbeat:Connect(Core.SafeSignalFn(function(dt)
 				if not holder.Parent then
 					if ringSpinConn then
@@ -8746,10 +8777,17 @@ function Window:AddFloatingButton(opts)
 					return
 				end
 				if not holder.Visible or DexUI.Config.FloatingVfxRingSpin == false then return end
+				ringAccum += dt
+				if ringAccum < ringStep then return end
+				local stepDt = ringAccum
+				ringAccum = 0
 				local spd = tonumber(DexUI.Config.FloatingRingSpeed) or 92
-				ringAngle = (ringAngle + dt * spd) % 360
+				if spd <= 0 then return end
+				ringAngle = (ringAngle + stepDt * spd) % 360
 				ringGrad.Rotation = ringAngle
-				glowBg.ImageColor3 = dualA:Lerp(mixViolet, (math.sin(math.rad(ringAngle)) + 1) * 0.5)
+				if glowBg.Visible then
+					glowBg.ImageColor3 = dualA:Lerp(mixViolet, (math.sin(math.rad(ringAngle)) + 1) * 0.5)
+				end
 			end))
 		elseif not spinOn and ringSpinConn then
 			ringSpinConn:Disconnect()
@@ -9691,6 +9729,9 @@ function DexUI:CreateDynamicIsland(Opts)
 	SyncAnimLoop = function()
 		local ShouldRun = IsVisible and not IsDestroyed and Wrap.Parent ~= nil
 		if ShouldRun and not AnimConn then
+			local AnimAccum = 0
+			local AnimStep = IsMobileDevice and (1 / 16) or (1 / 24)
+			local LastHaloSz = -1
 			AnimConn = RunService.Heartbeat:Connect(Core.SafeSignalFn(function(Dt)
 				if IsDestroyed or not Wrap.Parent or not IsVisible then
 					if AnimConn then
@@ -9700,14 +9741,24 @@ function DexUI:CreateDynamicIsland(Opts)
 					return
 				end
 				if not VfxActive() then return end
-				AnimClock += Dt
-				if DexUI.Config.MiniUiBorderFlow ~= false then
+				local DoFlow = DexUI.Config.MiniUiBorderFlow ~= false
+				local DoPulse = DexUI.Config.MiniUiPulse ~= false
+				if not DoFlow and not DoPulse then return end
+				AnimAccum += Dt
+				if AnimAccum < AnimStep then return end
+				local StepDt = AnimAccum
+				AnimAccum = 0
+				AnimClock += StepDt
+				if DoFlow then
 					RimGrad.Rotation = (AnimClock * 48) % 360
 				end
-				if DexUI.Config.MiniUiPulse ~= false then
+				if DoPulse then
 					local Pulse = (math.sin(AnimClock * 2.6) + 1) * 0.5
 					local Sz = math.floor(10 + Pulse * 5 + 0.5)
-					DotHalo.Size = UDim2.fromOffset(Sz, Sz)
+					if Sz ~= LastHaloSz then
+						LastHaloSz = Sz
+						DotHalo.Size = UDim2.fromOffset(Sz, Sz)
+					end
 					if PillLayer.Visible then
 						DotHalo.BackgroundTransparency = 0.65 + Pulse * 0.28
 					end

@@ -9,7 +9,7 @@ local Window = Library:CreateWindow{
 	Size = UDim2.fromOffset(640, 470),
 	Resize = true,
 	MinSize = Vector2.new(470, 360),
-	Acrylic = true,
+	Acrylic = false,
 	Theme = "Dark",
 	MinimizeKey = Enum.KeyCode.LeftControl
 }

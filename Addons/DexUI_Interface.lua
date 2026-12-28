@@ -528,7 +528,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		Text = "Acrylic Blur",
 		Description = "Applies semi-transparent backdrop depth behind the window",
 		Icon = "sparkles",
-		Default = settings["Interface Acrylic"] ~= false,
+		Default = settings["Interface Acrylic"] == true,
 		Callback = function(val)
 			if type(lib.SetBlurEnabled) == "function" then
 				lib:SetBlurEnabled(val == true)
