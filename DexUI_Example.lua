@@ -1,6 +1,47 @@
-local Library = loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/DexUI_Library.lua"))()
-local BugReportManager = loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/Addons/DexUI_BugReport.lua"))()
-local InterfaceManager = loadstring(game:HttpGetAsync("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/Addons/DexUI_Interface.lua"))()
+local FetchUrl
+FetchUrl = function(Url)
+	local Ok, Body = pcall(function()
+		return game:HttpGetAsync(Url)
+	end)
+	if Ok and type(Body) == "string" and #Body > 0 then
+		return Body
+	end
+	Ok, Body = pcall(function()
+		return game:HttpGet(Url)
+	end)
+	if Ok and type(Body) == "string" and #Body > 0 then
+		return Body
+	end
+	local Env = type(getgenv) == "function" and getgenv() or _G
+	local ReqFn = (type(Env) == "table" and (rawget(Env, "request") or rawget(Env, "http_request") or rawget(Env, "httprequest")))
+		or (type(request) == "function" and request)
+		or (type(http_request) == "function" and http_request)
+		or (type(httprequest) == "function" and httprequest)
+		or (type(http) == "table" and type(http.request) == "function" and http.request)
+	if type(ReqFn) == "function" then
+		local OkReq, Res = pcall(ReqFn, { Url = Url, Method = "GET" })
+		if OkReq and type(Res) == "table" and type(Res.Body) == "string" then
+			return Res.Body
+		elseif OkReq and type(Res) == "string" then
+			return Res
+		end
+	end
+	error("DexUI FetchUrl failed: " .. tostring(Url))
+end
+
+local LoadRemoteModule
+LoadRemoteModule = function(Url)
+	local Loader = (type(loadstring) == "function" and loadstring) or (type(load) == "function" and load)
+	local Chunk, Err = Loader(FetchUrl(Url))
+	if type(Chunk) ~= "function" then
+		error(tostring(Err))
+	end
+	return Chunk()
+end
+
+local Library = LoadRemoteModule("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/DexUI_Library.lua")
+local BugReportManager = LoadRemoteModule("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/Addons/DexUI_BugReport.lua")
+local InterfaceManager = LoadRemoteModule("https://raw.githubusercontent.com/Dex-Bear/Dex-UI/main/Addons/DexUI_Interface.lua")
 
 local Window = Library:CreateWindow{
 	Title = "Dex UI",
@@ -213,12 +254,17 @@ do
 				MiniOverview:SetVisible(true)
 				local Frames = 0
 				local Stamp = os.clock()
-				MiniConn = RunSvc.RenderStepped:Connect(function()
+				MiniConn = RunSvc.Heartbeat:Connect(function()
 					if not MiniOpen or Library.Unloaded then
 						if MiniConn then
 							MiniConn:Disconnect()
 							MiniConn = nil
 						end
+						return
+					end
+					if Window._state == "closed" then
+						Frames = 0
+						Stamp = os.clock()
 						return
 					end
 					Frames += 1
@@ -682,7 +728,7 @@ do
 		Fetch = function(req)
 			local q = tostring((req and req.Query) or ""):lower()
 			local out = {}
-			for _, item in ipairs(PresetsCatalog) do
+			for _, item in PresetsCatalog do
 				if q == "" or item.Title:lower():find(q, 1, true) or item.Description:lower():find(q, 1, true) then
 					table.insert(out, item)
 				end

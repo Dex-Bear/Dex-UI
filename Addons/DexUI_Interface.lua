@@ -95,7 +95,7 @@ function Core.GetConfigNames(lib)
 	if type(lib.ListConfigs) == "function" then
 		local list = lib:ListConfigs()
 		if type(list) == "table" then
-			for _, item in ipairs(list) do
+			for _, item in list do
 				local n = type(item) == "table" and (item.Name or item.FileName) or tostring(item)
 				if n and n ~= "" then
 					table.insert(names, n)
@@ -122,7 +122,7 @@ function Core.CurrentUiVfxList(lib)
 		["Title Shimmer"] = cfg.VfxTitleShimmer,
 		["Click Ripples"] = cfg.VfxRipples,
 	}
-	for _, name in ipairs(opts) do
+	for _, name in opts do
 		if flags[name] ~= false then
 			table.insert(selected, name)
 		end
@@ -145,7 +145,7 @@ function Core.CurrentFloatingVfxList(lib)
 		["Hover Bounce"] = cfg.FloatingVfxBounce ~= false,
 		["Idle Float"] = cfg.FloatingVfxFloat == true,
 	}
-	for _, name in ipairs(opts) do
+	for _, name in opts do
 		if flags[name] then
 			table.insert(selected, name)
 		end
@@ -192,7 +192,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 			btn.Gui.Visible = targetVis
 		end
 		if type(lib._FloatingButtons) == "table" then
-			for fBtn in pairs(lib._FloatingButtons) do
+			for fBtn in lib._FloatingButtons do
 				if type(fBtn) == "table" and type(fBtn.SetVisible) == "function" then
 					fBtn:SetVisible(targetVis)
 				end
@@ -329,6 +329,28 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 		end,
 	})
 
+	local colorAt, pendingColor = {}, {}
+	function Fn.ApplyColorSoon(setter, col)
+		local waiting = pendingColor[setter] ~= nil
+		if not waiting and os.clock() - (colorAt[setter] or -1) >= 0.1 then
+			colorAt[setter] = os.clock()
+			setter(lib, col)
+			return
+		end
+		pendingColor[setter] = col
+		if waiting then
+			return
+		end
+		task.delay(0.1, function()
+			local last = pendingColor[setter]
+			pendingColor[setter] = nil
+			colorAt[setter] = os.clock()
+			if last and not lib.Unloaded then
+				setter(lib, last, true)
+			end
+		end)
+	end
+
 	accentPicker = appearanceTab:AddColorPicker({
 		Flag = "InterfaceAccent",
 		Text = "Primary Accent",
@@ -340,7 +362,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 				return
 			end
 			if type(lib.SetAccent) == "function" then
-				lib:SetAccent(col)
+				Fn.ApplyColorSoon(lib.SetAccent, col)
 			end
 		end,
 	})
@@ -356,7 +378,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 				return
 			end
 			if type(lib.SetSecondaryAccent) == "function" then
-				lib:SetSecondaryAccent(col)
+				Fn.ApplyColorSoon(lib.SetSecondaryAccent, col)
 			end
 		end,
 	})
@@ -829,7 +851,7 @@ function InterfaceManager:BuildInterfaceSection(tab, opts)
 				lib:SetMiniUiConfig({ StartExpanded = val == true })
 			end
 			if type(lib._DynamicIslands) == "table" then
-				for isl in pairs(lib._DynamicIslands) do
+				for isl in lib._DynamicIslands do
 					if type(isl) == "table" and type(isl.SetExpanded) == "function" then
 						pcall(isl.SetExpanded, isl, val == true)
 					end
@@ -1742,7 +1764,7 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 		})
 
 		if type(opts.LogLines) == "table" then
-			for _, line in ipairs(opts.LogLines) do
+			for _, line in opts.LogLines do
 				logConsole:Log(tostring(line))
 			end
 		end
@@ -1755,15 +1777,19 @@ function InterfaceManager:BuildConfigSection(tab, opts)
 				local text = type(opts.LogLines) == "table" and table.concat(opts.LogLines, "\n") or ""
 				if text == "" and logConsole.Instance then
 					local out = {}
-					for _, d in ipairs(logConsole.Instance:GetDescendants()) do
+					for _, d in logConsole.Instance:GetDescendants() do
 						if d:IsA("TextLabel") and d.Name == "LogLine" then
 							table.insert(out, d.Text)
 						end
 					end
 					text = table.concat(out, "\n")
 				end
-				if type(setclipboard) == "function" and text ~= "" then
-					pcall(setclipboard, text)
+				local env = type(getgenv) == "function" and select(2, pcall(getgenv)) or _G
+				local copyFn = (type(env) == "table" and (rawget(env, "setclipboard") or rawget(env, "toclipboard") or rawget(env, "set_clipboard")))
+					or (type(setclipboard) == "function" and setclipboard)
+					or (type(toclipboard) == "function" and toclipboard)
+					or (type(set_clipboard) == "function" and set_clipboard)
+				if type(copyFn) == "function" and text ~= "" and pcall(copyFn, text) then
 					Fn.Notify("Activity Log", "Copied log output to clipboard", "success", "dex_log")
 				else
 					Fn.Notify("Activity Log", "No extra log buffer to copy", "info", "dex_log")

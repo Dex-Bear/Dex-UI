@@ -23,13 +23,13 @@ DexUI._Windows = {}
 DexUI.UseHiddenGui = true
 
 function Core.GetGlobalTable()
-	local ok, g = pcall(function()
-		if getgenv then
-			return getgenv()
+	if type(getgenv) == "function" then
+		local ok, g = pcall(getgenv)
+		if ok and type(g) == "table" then
+			return g
 		end
-		return _G
-	end)
-	return (ok and g) or _G
+	end
+	return _G
 end
 
 do
@@ -163,7 +163,7 @@ FlushLayoutQueue = function()
 			break
 		end
 		local fn = LayoutQueue[idx]
-		LayoutQueue[idx] = nil
+		LayoutQueue[idx] = false
 		if fn then
 			LayoutQueuedSet[fn] = nil
 			pcall(fn)
@@ -658,25 +658,90 @@ end
 local ASSETS_FOLDER = "DexUI/Assets"
 
 function Core.hasFn(name)
-	local ok, fn = pcall(function()
-		if getgenv then
-			local v = getgenv()[name]
-			if type(v) == "function" then
-				return v
+	local env = Core.GetGlobalTable()
+	if type(env) == "table" then
+		local okEnv, v = pcall(function()
+			local r = rawget(env, name)
+			if r ~= nil then
+				return r
 			end
+			return env[name]
+		end)
+		if okEnv and type(v) == "function" then
+			return v
 		end
-		if getfenv then
-			local v = getfenv(1)[name]
-			if type(v) == "function" then
-				return v
-			end
-		end
-		return _G[name]
+	end
+	local okG, vg = pcall(function()
+		return rawget(_G, name) or _G[name]
 	end)
-	if ok and type(fn) == "function" then
-		return fn
+	if okG and type(vg) == "function" then
+		return vg
 	end
 	return nil
+end
+
+function Core.ResolveRequestFn()
+	local env = Core.GetGlobalTable()
+	local fn = (type(env) == "table" and (rawget(env, "ExploitReq") or rawget(env, "request") or rawget(env, "http_request") or rawget(env, "httprequest")))
+		or (type(request) == "function" and request)
+		or (type(http_request) == "function" and http_request)
+		or (type(httprequest) == "function" and httprequest)
+		or (type(http) == "table" and type(http.request) == "function" and http.request)
+	return type(fn) == "function" and fn or nil
+end
+
+function Core.HttpGet(url)
+	local ok, body = pcall(function()
+		return game:HttpGet(url)
+	end)
+	if ok and type(body) == "string" and #body > 0 then
+		return true, body
+	end
+	ok, body = pcall(function()
+		return game:HttpGetAsync(url)
+	end)
+	if ok and type(body) == "string" and #body > 0 then
+		return true, body
+	end
+	local reqFn = Core.ResolveRequestFn()
+	if reqFn then
+		local okReq, res = pcall(reqFn, { Url = url, Method = "GET" })
+		if okReq and type(res) == "table" and type(res.Body) == "string" and res.Success ~= false then
+			local st = tonumber(res.StatusCode)
+			if not st or (st >= 200 and st < 300) then
+				return true, res.Body
+			end
+		elseif okReq and type(res) == "string" and #res > 0 then
+			return true, res
+		end
+	end
+	return false, nil
+end
+
+function Core.LoadChunk(code)
+	if type(code) ~= "string" then
+		return nil
+	end
+	local loader = Core.hasFn("loadstring")
+		or (type(loadstring) == "function" and loadstring)
+		or Core.hasFn("load")
+		or (type(load) == "function" and load)
+	if type(loader) ~= "function" then
+		return nil
+	end
+	local okFn, chunk = pcall(loader, code)
+	if okFn and type(chunk) == "function" then
+		return chunk
+	end
+	return nil
+end
+
+function Core.CopyClipboard(text)
+	local copyFn = Core.hasFn("setclipboard") or Core.hasFn("toclipboard") or Core.hasFn("set_clipboard")
+	if type(copyFn) ~= "function" then
+		return false
+	end
+	return pcall(copyFn, tostring(text))
 end
 
 local fn_isfolder = Core.hasFn("isfolder")
@@ -722,17 +787,12 @@ function Core.BumpRunCount()
 end
 
 function Core.GetExecutorName()
-	local ok, name, version = pcall(function()
-		if identifyexecutor then
-			return identifyexecutor()
+	local idFn = Core.hasFn("identifyexecutor") or Core.hasFn("getexecutorname")
+	if type(idFn) == "function" then
+		local ok, name, version = pcall(idFn)
+		if ok and name and name ~= "" then
+			return version and version ~= "" and (tostring(name) .. " " .. tostring(version)) or tostring(name)
 		end
-		if getexecutorname then
-			return getexecutorname()
-		end
-		return nil
-	end)
-	if ok and name and name ~= "" then
-		return version and version ~= "" and (tostring(name) .. " " .. tostring(version)) or tostring(name)
 	end
 	return "Unknown"
 end
@@ -753,7 +813,7 @@ function Core.LooksLikeFontFile(data)
 	if type(data) ~= "string" or #data < 4096 then
 		return false
 	end
-	local sig = data:sub(1, 4)
+	local sig = string.sub(data, 1, 4)
 	return sig == "\0\1\0\0" or sig == "OTTO" or sig == "true" or sig == "ttcf" or sig == "wOFF" or sig == "wOF2"
 end
 
@@ -775,9 +835,7 @@ function Core.DownloadFontFile(path, url)
 		pcall(fn_delfile, path)
 	end
 
-	local ok, body = pcall(function()
-		return game:HttpGet(url)
-	end)
+	local ok, body = Core.HttpGet(url)
 	if not ok or not Core.LooksLikeFontFile(body) then
 		return false
 	end
@@ -1123,7 +1181,7 @@ local ApplyLiquidGlassRef
 
 local RoleRegistry = setmetatable({}, { __mode = "k" })
 
-local PropRegistry = setmetatable({}, { __mode = "k" })
+local PropRegistry = {}
 local TreeDirty = true
 
 function Core.Role(instance, role)
@@ -1318,10 +1376,10 @@ function DexUI:ApplyPalette(palette, instant)
 		for _, inst in root:GetDescendants() do
 			local role = inst:GetAttribute(ROLE_ATTR)
 			if role then
-				if not RoleRegistry[inst] or RoleRegistry[inst] ~= role then
+				if RoleRegistry[inst] ~= role then
 					RoleRegistry[inst] = role
+					Core.PaintRole(inst, role)
 				end
-				Core.PaintRole(inst, role)
 			elseif TreeDirty and not PropRegistry[inst] then
 				if inst:IsA("TextLabel") or inst:IsA("TextButton") then
 					Fn.remap(inst, "BackgroundColor3")
@@ -2150,6 +2208,7 @@ do
 
 	local VfxVisCache = setmetatable({}, { __mode = "k" })
 	local VfxVisTicks = 0
+	local VfxVisDirty = false
 	local VfxInterval = IsMobileDevice and (1 / 14) or (1 / 20)
 	local VfxStateCheckAt = 0
 	local IsVisCached
@@ -2163,22 +2222,32 @@ do
 		return ok
 	end
 
+	function Vfx.BumpVis()
+		VfxVisDirty = true
+	end
+
+	function Vfx.StopIfIdle()
+		if Vfx.Conn and not Fn.ShouldRunTicker() then
+			Vfx.Conn:Disconnect()
+			Vfx.Conn = nil
+			table.clear(VfxVisCache)
+		end
+	end
+
 	function Fn.StartTicker()
 		if Vfx.Conn or not Fn.ShouldRunTicker() then
 			return
 		end
 		VfxStateCheckAt = os.clock()
 		VfxVisTicks = 0
+		VfxVisDirty = false
+		table.clear(VfxVisCache)
 		Vfx.Conn = RunService.Heartbeat:Connect(Core.SafeSignalFn(function(dt)
 			local nowClk = os.clock()
 			if nowClk - VfxStateCheckAt >= 0.45 then
 				VfxStateCheckAt = nowClk
 				if not Fn.ShouldRunTicker() then
-					if Vfx.Conn then
-						Vfx.Conn:Disconnect()
-						Vfx.Conn = nil
-					end
-					table.clear(VfxVisCache)
+					Vfx.StopIfIdle()
 					return
 				end
 			end
@@ -2192,7 +2261,8 @@ do
 			local t = Vfx.Clock
 			local vfxOn = DexUI.Config.VfxEnabled ~= false
 			VfxVisTicks += 1
-			if VfxVisTicks >= 4 then
+			if VfxVisDirty or VfxVisTicks >= 24 then
+				VfxVisDirty = false
 				VfxVisTicks = 0
 				table.clear(VfxVisCache)
 			end
@@ -4130,7 +4200,7 @@ local IconLoading = {}
 
 local TryLoadCachedIconPack
 TryLoadCachedIconPack = function(source)
-	if not (fn_isfile and fn_readfile and loadstring) then
+	if not (fn_isfile and fn_readfile) then
 		return nil
 	end
 	local path = ASSETS_FOLDER .. "/icons/" .. tostring(source) .. ".luau"
@@ -4142,8 +4212,8 @@ TryLoadCachedIconPack = function(source)
 	if not okRd or type(body) ~= "string" or #body < 16 then
 		return nil
 	end
-	local okFn, chunk = pcall(loadstring, body)
-	if not okFn or type(chunk) ~= "function" then
+	local chunk = Core.LoadChunk(body)
+	if not chunk then
 		return nil
 	end
 	local okRun, data = pcall(chunk)
@@ -4193,13 +4263,11 @@ function Core.LoadIconSource(source)
 	end
 
 	IconLoading[source] = true
-	local ok, body = pcall(function()
-		return game:HttpGet(url)
-	end)
+	local ok, body = Core.HttpGet(url)
 	local data = nil
-	if ok and type(body) == "string" and #body >= 16 and loadstring then
-		local okFn, chunk = pcall(loadstring, body)
-		if okFn and type(chunk) == "function" then
+	if ok and type(body) == "string" and #body >= 16 then
+		local chunk = Core.LoadChunk(body)
+		if chunk then
 			local okRun, tbl = pcall(chunk)
 			if okRun and type(tbl) == "table" then
 				data = tbl
@@ -4408,15 +4476,13 @@ end
 
 DexUI.RestoreIdentity = Core.RestoreIdentity
 
-function Core.GetRoot()
-	Core.RestoreIdentity()
-
+function Core.PickGuiParent()
 	local parent = PlayerGui
 	if DexUI.UseHiddenGui ~= false then
 		local hidden = Core.hasFn("gethui")
 		if hidden then
 			local ok, container = pcall(hidden)
-			if ok and container then
+			if ok and typeof(container) == "Instance" then
 				parent = container
 			end
 		end
@@ -4429,7 +4495,13 @@ function Core.GetRoot()
 			end)
 		end
 	end
+	return parent
+end
 
+function Core.GetRoot()
+	Core.RestoreIdentity()
+
+	local parent = Core.PickGuiParent()
 	local stale = parent:FindFirstChild("DexUI")
 	if stale then
 		pcall(function()
@@ -4471,24 +4543,7 @@ function Core.GetOverlayRoot()
 	if DexUI._OverlayRoot and DexUI._OverlayRoot.Parent then
 		return DexUI._OverlayRoot
 	end
-	local parent = PlayerGui
-	if DexUI.UseHiddenGui ~= false then
-		local hidden = Core.hasFn("gethui")
-		if hidden then
-			local ok, container = pcall(hidden)
-			if ok and container then
-				parent = container
-			end
-		end
-		if parent == PlayerGui then
-			pcall(function()
-				local cg = game:GetService("CoreGui")
-				if cg then
-					parent = cg
-				end
-			end)
-		end
-	end
+	local parent = Core.PickGuiParent()
 	local stale = parent:FindFirstChild("DexUI_Overlay")
 	if stale then
 		pcall(function()
@@ -4824,9 +4879,7 @@ do
 				end
 				local filePath = ASSETS_FOLDER .. "/img_" .. tostring(hash) .. ".png"
 				if not (fn_isfile and fn_isfile(filePath)) then
-					local ok, body = pcall(function()
-						return game:HttpGet(resolved)
-					end)
+					local ok, body = Core.HttpGet(resolved)
 					if not ok or type(body) ~= "string" or #body < 32 then
 						return
 					end
@@ -4886,9 +4939,9 @@ GlobalScale.Name = "GlobalScale"
 GlobalScale.Scale = Core.ComputeUIScale()
 GlobalScale.Parent = DexUI._Root
 
-DexUI._Root.DescendantAdded:Connect(Core.SafeSignalFn(function()
+DexUI._Root.DescendantAdded:Connect(function()
 	TreeDirty = true
-end))
+end)
 
 function Core.GetUIScale()
 	return GlobalScale.Scale
@@ -6970,6 +7023,7 @@ function Core.AddTitleDesc(card, x, rightReserve, title, description, baseHeight
 		local topPortion = math.max(baseHeight, blockH + 20)
 		lastTopPortion = topPortion
 		card.Size = UDim2.new(1, 0, 0, topPortion + extraBottom)
+		card:SetAttribute("DexUICardH", topPortion + extraBottom)
 
 		local top = math.floor((topPortion - blockH) / 2)
 		titleLabel.Position = UDim2.fromOffset(x, top)
@@ -8078,6 +8132,10 @@ function Window:Collapse()
 		Size = UDim2.new(gui.Size.X.Scale, gui.Size.X.Offset, 0, COLLAPSED_HEIGHT),
 	}, MOTION.Slow, MOTION.Style, MOTION.Direction)
 
+	if DexUI._Vfx and DexUI._Vfx.StopIfIdle then
+		DexUI._Vfx.StopIfIdle()
+	end
+
 	Core.SafeDelay(MOTION.Slow + 0.02, function()
 		self._busy = false
 	end)
@@ -8136,6 +8194,9 @@ function Window:Close()
 	local fx = self:GetWindowScale()
 	Core.Tween(fx, { Scale = 0.92 }, MOTION.Slow, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	Core.Tween(gui, { BackgroundTransparency = 1 }, MOTION.Slow, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	if DexUI._Vfx and DexUI._Vfx.StopIfIdle then
+		DexUI._Vfx.StopIfIdle()
+	end
 	Core.SafeDelay(MOTION.Slow + 0.02, function()
 		if self._destroyed then
 			return
@@ -10960,11 +11021,7 @@ function Window:AddDefaultCreditsPanel(opts)
 				if DexUI._Vfx and DexUI._Vfx.SpawnRipple then
 					DexUI._Vfx.SpawnRipple(linkBtn, DexUI.Theme.Glow or DexUI.Theme.Accent)
 				end
-				pcall(function()
-					if type(setclipboard) == "function" then
-						setclipboard(tostring(copyTarget))
-					end
-				end)
+				Core.CopyClipboard(copyTarget)
 				DexUI:Notify({ Title = credit.Name or "Credits", Text = "Copied " .. tostring(copyTarget), Type = "success", Duration = 2.5 })
 			end))
 		end
@@ -11199,6 +11256,9 @@ function Window:AddTab(nameOrOpts)
 				return
 			end
 			pageGroup.Visible = true
+			if DexUI._Vfx and DexUI._Vfx.BumpVis then
+				DexUI._Vfx.BumpVis()
+			end
 			pageGroup.Position = UDim2.fromOffset(direction * 18, 0)
 			Core.Tween(pageGroup, {
 				Position = UDim2.fromOffset(0, 0),
@@ -11211,6 +11271,9 @@ function Window:AddTab(nameOrOpts)
 				Position = UDim2.fromOffset(-direction * 18, 0),
 			}, TRANSITION_EXIT, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 			Core.SafeDelay(TRANSITION_EXIT, function()
+				if self._tabSwitchToken ~= myToken then
+					return
+				end
 				if g then
 					g.Visible = false
 				end
@@ -11326,6 +11389,12 @@ function Window:_JumpToSearchable(entry)
 		tabObj._parentTab:SelectSubTab(tabObj._subTabIdx)
 	elseif tabObj._select then
 		tabObj._select()
+	end
+
+	for _, section in tabObj._sectionList or {} do
+		if section:IsCollapsed() and section:Owns(inst) then
+			section:SetCollapsed(false, true)
+		end
 	end
 
 	Core.SafeDelay(0.6, function()
@@ -12658,6 +12727,9 @@ function Tab:SelectSubTab(idx)
 			return
 		end
 		target.Group.Visible = true
+		if DexUI._Vfx and DexUI._Vfx.BumpVis then
+			DexUI._Vfx.BumpVis()
+		end
 		target.Group.Position = UDim2.fromOffset(direction * 20, 0)
 		Core.Tween(target.Group, {
 			Position = UDim2.fromOffset(0, 0),
@@ -12670,6 +12742,9 @@ function Tab:SelectSubTab(idx)
 			Position = UDim2.fromOffset(-direction * 20, 0),
 		}, SUBTAB_EXIT, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
 		Core.SafeDelay(SUBTAB_EXIT, function()
+			if self._subTabSwitchToken ~= myToken then
+				return
+			end
 			if g then
 				g.Visible = false
 			end
@@ -12963,6 +13038,7 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 
 	local holder = Instance.new("Frame")
 	holder.Name = "Section"
+	holder:SetAttribute("DexUISection", true)
 	holder.BackgroundTransparency = 1
 	holder.Size = UDim2.new(1, 0, 0, 32)
 	holder.ZIndex = Z.Content
@@ -13073,10 +13149,12 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 	})
 	ruleGrad.Parent = rule
 
-	holder:SetAttribute("DexUISection", true)
 	local page = self._page
 	local collapsed = false
 	local hiddenByUs = {}
+	local hiddenSet = setmetatable({}, { __mode = "k" })
+	local childConn = nil
+	local owning = true
 	local animToken = 0
 	local childMeta = setmetatable({}, { __mode = "k" })
 
@@ -13089,6 +13167,7 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 	chevron.Size = UDim2.fromOffset(14, 14)
 	chevron.AnchorPoint = Vector2.new(0.5, 0.5)
 	chevron.Position = UDim2.new(1, -9, 0.5, 0)
+	chevron.Rotation = opts.Collapsed == true and -90 or 0
 	chevron.ZIndex = Z.Content + 1
 	chevron.Parent = holder
 
@@ -13098,7 +13177,7 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 		if not okP or not par then
 			return
 		end
-		local s = Core.GetUIScale()
+		local s = math.max(Core.GetUIScale(), 0.1)
 		local x0 = (row.AbsoluteSize.X / s) + 12
 		local x1 = (holder.AbsoluteSize.X / s) - 24
 		local w = math.max(0, x1 - x0)
@@ -13126,14 +13205,15 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 	function Fn.members()
 		local list = {}
 		local started = false
+		local own = holder:GetAttribute("DexUISectionId")
 		for _, child in page:GetChildren() do
 			if child == holder then
 				started = true
-			elseif started then
-				if child:GetAttribute("DexUISection") then
-					break
-				end
-				if child:IsA("GuiObject") then
+			elseif child:GetAttribute("DexUISection") then
+				started = false
+			elseif child:IsA("GuiObject") then
+				local of = child:GetAttribute("DexUISectionOf")
+				if (of ~= nil and of == own) or (of == nil and started) then
 					list[#list + 1] = child
 				end
 			end
@@ -13145,13 +13225,15 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 		collapsed = state
 		animToken += 1
 		local myToken = animToken
-		local scale = Core.GetUIScale()
+		local scale = math.max(Core.GetUIScale(), 0.1)
+		if DexUI._Vfx and DexUI._Vfx.BumpVis then
+			DexUI._Vfx.BumpVis()
+		end
 		if state then
-			if #hiddenByUs == 0 then
-				for _, child in Fn.members() do
-					if child.Visible then
-						hiddenByUs[#hiddenByUs + 1] = child
-					end
+			for _, child in Fn.members() do
+				if child.Visible and not hiddenSet[child] then
+					hiddenSet[child] = true
+					hiddenByUs[#hiddenByUs + 1] = child
 				end
 			end
 			for index, child in hiddenByUs do
@@ -13188,11 +13270,12 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 		else
 			local restore = table.clone(hiddenByUs)
 			table.clear(hiddenByUs)
+			table.clear(hiddenSet)
 			for index, child in restore do
 				if child.Parent then
 					local meta = childMeta[child] or { Auto = child.AutomaticSize, Clip = child.ClipsDescendants, Size = child.Size, LastH = nil }
 					if animate and index <= 14 then
-						local targetH = meta.LastH or (meta.Size.Y.Offset > 0 and meta.Size.Y.Offset or nil)
+						local targetH = child:GetAttribute("DexUICardH") or meta.LastH or (meta.Size.Y.Offset > 0 and meta.Size.Y.Offset or nil)
 						if not targetH then
 							child.AutomaticSize = meta.Auto
 							child.Visible = true
@@ -13210,16 +13293,17 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 								child.AutomaticSize = meta.Auto
 								child.ClipsDescendants = meta.Clip
 								if meta.Auto ~= Enum.AutomaticSize.Y and meta.Auto ~= Enum.AutomaticSize.XY then
-									child.Size = UDim2.new(meta.Size.X.Scale, meta.Size.X.Offset, 0, targetH)
+									child.Size = UDim2.new(meta.Size.X.Scale, meta.Size.X.Offset, 0, child:GetAttribute("DexUICardH") or targetH)
 								else
 									child.Size = meta.Size
 								end
 							end
 						end)
 					else
+						local cardH = child:GetAttribute("DexUICardH")
 						child.AutomaticSize = meta.Auto
 						child.ClipsDescendants = meta.Clip
-						child.Size = meta.Size
+						child.Size = cardH and UDim2.new(meta.Size.X.Scale, meta.Size.X.Offset, 0, cardH) or meta.Size
 						child.Visible = true
 					end
 				end
@@ -13250,28 +13334,83 @@ function Tab:AddSection(textOrOpts, maybeIcon)
 	end))
 
 	if opts.Collapsed == true then
+		collapsed = true
+		childConn = page.ChildAdded:Connect(Core.SafeSignalFn(function(child)
+			if not owning or child == holder then
+				return
+			end
+			if child:GetAttribute("DexUISection") then
+				owning = false
+				if childConn then
+					childConn:Disconnect()
+					childConn = nil
+				end
+				return
+			end
+			if not child:IsA("GuiObject") then
+				return
+			end
+			Core.SafeDefer(function()
+				if not child.Parent or not holder.Parent or not collapsed then
+					return
+				end
+				if child:GetAttribute("DexUISection") then
+					return
+				end
+				local of = child:GetAttribute("DexUISectionOf")
+				if of ~= nil and of ~= holder:GetAttribute("DexUISectionId") then
+					return
+				end
+				if child.Visible and not hiddenSet[child] then
+					if not childMeta[child] then
+						childMeta[child] = { Auto = child.AutomaticSize, Clip = child.ClipsDescendants, Size = child.Size, LastH = nil }
+					end
+					hiddenSet[child] = true
+					hiddenByUs[#hiddenByUs + 1] = child
+					child.Visible = false
+				end
+			end)
+		end))
+		holder.Destroying:Connect(function()
+			if childConn then
+				childConn:Disconnect()
+				childConn = nil
+			end
+		end)
 		Core.SafeDefer(function()
-			if holder.Parent then
+			if holder.Parent and collapsed then
 				Fn.apply(true, false)
 			end
 		end)
 	end
 
-	return {
+	local api = {
 		Instance = holder,
 		Set = function(_, v)
 			label.Text = tostring(v)
 		end,
-		SetCollapsed = function(_, state)
-			Fn.apply(state == true, true)
+		SetCollapsed = function(_, state, instant)
+			if (state == true) ~= collapsed then
+				Fn.apply(state == true, instant ~= true)
+			end
 		end,
 		IsCollapsed = function()
 			return collapsed
 		end,
+		Owns = function(_, inst)
+			return table.find(hiddenByUs, inst) ~= nil
+		end,
 		Destroy = function()
+			if childConn then
+				childConn:Disconnect()
+				childConn = nil
+			end
 			holder:Destroy()
 		end,
 	}
+	self._sectionList = self._sectionList or {}
+	table.insert(self._sectionList, api)
+	return api
 end
 function Tab:AddDivider()
 	local holder = Instance.new("Frame")
@@ -14031,12 +14170,7 @@ function DexUI:SendFeedbackWebhook(webhookUrl, stars, message, opts)
 		return false
 	end
 
-	local g = type(getgenv) == "function" and getgenv() or _G
-	local httpRequest = (type(request) == "function" and request)
-		or (type(http_request) == "function" and http_request)
-		or (type(httprequest) == "function" and httprequest)
-		or (type(g) == "table" and (rawget(g, "request") or rawget(g, "http_request") or rawget(g, "httprequest")))
-		or (type(http) == "table" and type(http.request) == "function" and http.request)
+	local httpRequest = Core.ResolveRequestFn()
 	if not httpRequest then
 		self:Notify({
 			Title = "Feedback",
@@ -16085,17 +16219,19 @@ function Tab:AddSystemInfoGrid(opts)
 
 	Core.SafeSpawn(function()
 		while alive and grid.Instance.Parent do
-			pcall(function()
-				local ping = 0
+			if grid.Instance.Visible and (not self._group or self._group.Visible) and (not self._window or self._window._state == "open") then
 				pcall(function()
-					ping = math.clamp(Stats.Network.ServerStatsItem["Data Ping"]:GetValue(), 0, 9999)
-				end)
-				grid:SetValue("Ping", math.floor(ping) .. " ms")
+					local ping = 0
+					pcall(function()
+						ping = math.clamp(Stats.Network.ServerStatsItem["Data Ping"]:GetValue(), 0, 9999)
+					end)
+					grid:SetValue("Ping", math.floor(ping) .. " ms")
 
-				local h = tonumber(os.date("%H"))
-				local m = tonumber(os.date("%M"))
-				grid:SetValue("Time of Day", Core.FormatClock(h * 60 + m))
-			end)
+					local h = tonumber(os.date("%H")) or 0
+					local m = tonumber(os.date("%M")) or 0
+					grid:SetValue("Time of Day", Core.FormatClock(h * 60 + m))
+				end)
+			end
 			task.wait(1)
 		end
 	end)
@@ -17039,6 +17175,7 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 			local _, dh = Core.MeasureText(opts.Description, 12 + curD, avail)
 			local needH = math.max(74 + curD * 2, 10 + curTH + 2 + math.max(14, dh) + 28)
 			card.Size = UDim2.new(1, 0, 0, needH)
+			card:SetAttribute("DexUICardH", needH)
 		end
 		card:GetPropertyChangedSignal("AbsoluteSize"):Connect(Core.SafeSignalFn(SubFn.fitSliderH))
 		Core.QueueLayout(SubFn.fitSliderH)
@@ -17259,6 +17396,8 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		end
 	end
 
+	local dragConns = {}
+
 	function Fn.releaseSlider()
 		if ActiveSliderOwner == sliderOwner then
 			ActiveSliderOwner = nil
@@ -17266,10 +17405,13 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 		dragging = false
 		sliderInput = nil
 		Fn.stopFollow()
+		for index = #dragConns, 1, -1 do
+			dragConns[index]:Disconnect()
+			dragConns[index] = nil
+		end
 	end
 	jan:Add(Fn.releaseSlider)
 	jan:Add(card.Destroying:Connect(Core.SafeSignalFn(Fn.releaseSlider)))
-	jan:Add(UserInputService.WindowFocusReleased:Connect(Core.SafeSignalFn(Fn.releaseSlider)))
 
 	local hitBox = Instance.new("TextButton")
 	hitBox.Name = "SliderHitBox"
@@ -17292,6 +17434,44 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 			Core.Tween(trackStroke, { Transparency = 0.8 }, 0.16)
 		end
 	end)))
+
+	function Fn.onDragMove(input)
+		if not dragging or ActiveSliderOwner ~= sliderOwner then
+			return
+		end
+		if
+			input == sliderInput
+			or (
+				sliderInput
+				and sliderInput.UserInputType == Enum.UserInputType.MouseButton1
+				and input.UserInputType == Enum.UserInputType.MouseMovement
+			)
+		then
+			Fn.updateFromX(input.Position.X)
+		end
+	end
+
+	function Fn.onDragEnd(input)
+		if not dragging or ActiveSliderOwner ~= sliderOwner then
+			return
+		end
+		if
+			input ~= sliderInput
+			and not (
+				sliderInput
+				and sliderInput.UserInputType == Enum.UserInputType.MouseButton1
+				and input.UserInputType == Enum.UserInputType.MouseButton1
+			)
+		then
+			return
+		end
+		Fn.releaseSlider()
+		Core.Tween(knob, { Size = UDim2.fromOffset(13, 13) }, 0.16)
+		Core.Tween(trackStroke, { Transparency = 0.8 }, 0.16)
+		targetAlpha = Core.SafeAlpha(value, min, max)
+		visualAlpha = targetAlpha
+		Fn.setVisual(targetAlpha, true, 0.12)
+	end
 
 	jan:Add(hitBox.InputBegan:Connect(Core.SafeSignalFn(function(input)
 		if
@@ -17323,45 +17503,9 @@ function Tab:AddSlider(idxOrOpts, maybeOpts)
 			end
 			Fn.setVisual(visualAlpha, false)
 		end))
-		jan:Add(followConn)
-	end)))
-
-	jan:Add(UserInputService.InputChanged:Connect(Core.SafeSignalFn(function(input)
-		if not dragging or ActiveSliderOwner ~= sliderOwner then
-			return
-		end
-		if
-			input == sliderInput
-			or (
-				sliderInput
-				and sliderInput.UserInputType == Enum.UserInputType.MouseButton1
-				and input.UserInputType == Enum.UserInputType.MouseMovement
-			)
-		then
-			Fn.updateFromX(input.Position.X)
-		end
-	end)))
-
-	jan:Add(UserInputService.InputEnded:Connect(Core.SafeSignalFn(function(input)
-		if not dragging or ActiveSliderOwner ~= sliderOwner then
-			return
-		end
-		if
-			input ~= sliderInput
-			and not (
-				sliderInput
-				and sliderInput.UserInputType == Enum.UserInputType.MouseButton1
-				and input.UserInputType == Enum.UserInputType.MouseButton1
-			)
-		then
-			return
-		end
-		Fn.releaseSlider()
-		Core.Tween(knob, { Size = UDim2.fromOffset(13, 13) }, 0.16)
-		Core.Tween(trackStroke, { Transparency = 0.8 }, 0.16)
-		targetAlpha = Core.SafeAlpha(value, min, max)
-		visualAlpha = targetAlpha
-		Fn.setVisual(targetAlpha, true, 0.12)
+		dragConns[1] = UserInputService.InputChanged:Connect(Core.SafeSignalFn(Fn.onDragMove))
+		dragConns[2] = UserInputService.InputEnded:Connect(Core.SafeSignalFn(Fn.onDragEnd))
+		dragConns[3] = UserInputService.WindowFocusReleased:Connect(Core.SafeSignalFn(Fn.releaseSlider))
 	end)))
 
 	api = {
@@ -18076,7 +18220,8 @@ function Tab:AddDropdown(idxOrOpts, maybeOpts)
 
 		local lastCardPos, lastCardSize, lastWinPos, lastWinSize
 		followConn = RunService.RenderStepped:Connect(Core.SafeSignalFn(function()
-			if not popupFrame or not card.Parent then
+			if not popupFrame or not popupFrame.Parent or not card.Parent then
+				Fn.closePopup()
 				return
 			end
 			local cardPos, cardSize = card.AbsolutePosition, card.AbsoluteSize
@@ -19102,7 +19247,8 @@ function Tab:AddColorPicker(idxOrOpts, maybeOpts)
 
 		local lastCardPos, lastCardSize, lastWinPos, lastWinSize
 		followConn = RunService.RenderStepped:Connect(Core.SafeSignalFn(function()
-			if not popupFrame or not card.Parent then
+			if not popupFrame or not popupFrame.Parent or not card.Parent then
+				Fn.closePopup()
 				return
 			end
 			local cardPos, cardSize = card.AbsolutePosition, card.AbsoluteSize
@@ -19761,12 +19907,11 @@ function Tab:AddConsole(opts)
 	end)))
 
 	copyBtn.MouseButton1Click:Connect(Core.SafeSignalFn(function()
-		local setclipboard = Core.hasFn("setclipboard")
-		if not setclipboard then
+		if #logs == 0 then
 			return
 		end
 
-		local lines = {}
+		local lines = table.create(#logs)
 		for _, entry in logs do
 			local clean = entry.Text
 				:gsub("<font[^>]*>", "")
@@ -19774,9 +19919,11 @@ function Tab:AddConsole(opts)
 				:gsub("&lt;", "<")
 				:gsub("&gt;", ">")
 				:gsub("&amp;", "&")
-			table.insert(lines, clean)
+			lines[#lines + 1] = clean
 		end
-		setclipboard(table.concat(lines, "\n"))
+		if not Core.CopyClipboard(table.concat(lines, "\n")) then
+			return
+		end
 
 		Core.Tween(copyIcon, { ImageColor3 = Color3.fromRGB(120, 220, 140) }, 0.12)
 		Core.SafeDelay(0.4, function()
@@ -22229,7 +22376,7 @@ do
 	end
 
 	function I18n.TryLoadCachedLocale(code)
-		if not (fn_isfile and fn_readfile and loadstring) then
+		if not (fn_isfile and fn_readfile) then
 			return false
 		end
 		local path = ASSETS_FOLDER .. "/locales/" .. code .. ".luau"
@@ -22241,8 +22388,8 @@ do
 		if not okRd or type(body) ~= "string" or #body < 16 then
 			return false
 		end
-		local okFn, chunk = pcall(loadstring, body)
-		if not okFn or type(chunk) ~= "function" then
+		local chunk = Core.LoadChunk(body)
+		if not chunk then
 			return false
 		end
 		local okRun, tbl = pcall(chunk)
@@ -22269,13 +22416,11 @@ do
 		end
 		I18n.Loading[code] = true
 		Core.SafeSpawn(function()
-			local okGet, body = pcall(function()
-				return game:HttpGet(LOCALES_CDN .. code .. ".luau")
-			end)
+			local okGet, body = Core.HttpGet(LOCALES_CDN .. code .. ".luau")
 			local loaded = false
-			if okGet and type(body) == "string" and #body >= 16 and loadstring then
-				local okFn, chunk = pcall(loadstring, body)
-				if okFn and type(chunk) == "function" then
+			if okGet and type(body) == "string" and #body >= 16 then
+				local chunk = Core.LoadChunk(body)
+				if chunk then
 					local okRun, tbl = pcall(chunk)
 					if okRun and type(tbl) == "table" and next(tbl) ~= nil then
 						I18n.MergeLocale(code, tbl)

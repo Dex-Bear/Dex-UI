@@ -158,13 +158,35 @@ function Core.PushDiagnostic(logList, sigMap, stage, feature, errMsg, tracebackS
 	return entry
 end
 
+function Core.GetEnvTable()
+	if type(getgenv) == "function" then
+		local ok, env = pcall(getgenv)
+		if ok and type(env) == "table" then
+			return env
+		end
+	end
+	return _G
+end
+
+function Core.CopyToClipboard(text)
+	local env = Core.GetEnvTable()
+	local fn = (type(env) == "table" and (rawget(env, "setclipboard") or rawget(env, "toclipboard") or rawget(env, "set_clipboard")))
+		or (type(setclipboard) == "function" and setclipboard)
+		or (type(toclipboard) == "function" and toclipboard)
+		or (type(set_clipboard) == "function" and set_clipboard)
+	if type(fn) ~= "function" then
+		return false
+	end
+	return pcall(fn, tostring(text))
+end
+
 function Core.ResolveRequestFn()
-	local env = (type(getgenv) == "function" and getgenv()) or _G
-	local fn = (type(env) == "table" and (rawget(env, "ExploitReq") or rawget(env, "request") or rawget(env, "http_request")))
-		or request
-		or http_request
-		or (syn and syn.request)
-		or (type(http) == "table" and http.request)
+	local env = Core.GetEnvTable()
+	local fn = (type(env) == "table" and (rawget(env, "ExploitReq") or rawget(env, "request") or rawget(env, "http_request") or rawget(env, "httprequest")))
+		or (type(request) == "function" and request)
+		or (type(http_request) == "function" and http_request)
+		or (type(httprequest) == "function" and httprequest)
+		or (type(http) == "table" and type(http.request) == "function" and http.request)
 	return type(fn) == "function" and fn or nil
 end
 
@@ -224,7 +246,7 @@ function BugReportManager:AttachConsoleHook(attachOpts)
 			return
 		end
 		local text = tostring(msg or "")
-		for _, phrase in ipairs(SkipLogPhrases) do
+		for _, phrase in SkipLogPhrases do
 			if string.find(text, phrase, 1, true) then
 				return
 			end
@@ -258,7 +280,10 @@ function BugReportManager:Log(msg)
 end
 
 function Core.DetectExecutorName()
-	local fn = getgenv and getgenv().identifyexecutor or identifyexecutor or getexecutorname
+	local env = Core.GetEnvTable()
+	local fn = (type(env) == "table" and (rawget(env, "identifyexecutor") or rawget(env, "getexecutorname")))
+		or (type(identifyexecutor) == "function" and identifyexecutor)
+		or (type(getexecutorname) == "function" and getexecutorname)
 	if type(fn) == "function" then
 		local ok, name = pcall(fn)
 		if ok and name and name ~= "" then
@@ -272,12 +297,16 @@ function Core.ScanCapabilities(list, custom)
 	if type(custom) == "table" and type(custom.list) == "table" and type(custom.missing) == "table" then
 		return custom.list, custom.missing
 	end
-	local env = getgenv and getgenv() or _G
+	local env = Core.GetEnvTable()
 	local missing = {}
-	for _, fnName in ipairs(list) do
-		local val = rawget(env, fnName)
+	for _, fnName in list do
+		local val = type(env) == "table" and rawget(env, fnName) or nil
 		if type(val) ~= "function" then
-			if fnName == "request" and (type(rawget(env, "http_request")) == "function" or (syn and type(syn.request) == "function")) then
+			if fnName == "request" and Core.ResolveRequestFn() ~= nil then
+				val = true
+			elseif fnName == "setclipboard" and type(env) == "table" and (type(rawget(env, "toclipboard")) == "function" or type(rawget(env, "set_clipboard")) == "function") then
+				val = true
+			elseif type(_G[fnName]) == "function" then
 				val = true
 			end
 		end
@@ -304,13 +333,13 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 
 	self._BoundErrorLog = errorLog
 	self._BoundSigMap = {}
-	for _, entry in ipairs(errorLog) do
+	for _, entry in errorLog do
 		if type(entry) == "table" and entry.signature then
 			self._BoundSigMap[entry.signature] = entry
 		end
 	end
 	if errorLog ~= self.ErrorLog then
-		for _, entry in ipairs(self.ErrorLog) do
+		for _, entry in self.ErrorLog do
 			if type(entry) == "table" and not (entry.signature and self._BoundSigMap[entry.signature]) then
 				Core.PushDiagnostic(
 					errorLog,
@@ -370,10 +399,10 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 				table.insert(lines, count > 1 and (last .. " (x" .. count .. ")") or last)
 			end
 		end
-		for _, entry in ipairs(history) do
+		for _, entry in history do
 			local message = tostring(entry.message)
 			local skip = false
-			for _, phrase in ipairs(SkipLogPhrases) do
+			for _, phrase in SkipLogPhrases do
 				if string.find(message, phrase, 1, true) then
 					skip = true
 					break
@@ -407,7 +436,7 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 	function Fn.ActiveFeatureList()
 		local out, seen = {}, {}
 		if type(lib.Flags) == "table" then
-			for flag, api in pairs(lib.Flags) do
+			for flag, api in lib.Flags do
 				if type(api) == "table" and type(api.Get) == "function" then
 					local ok, v = pcall(api.Get, api)
 					if ok and v == true then
@@ -420,7 +449,7 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 				end
 			end
 		end
-		for k, v in pairs(settings) do
+		for k, v in settings do
 			if v == true and type(k) == "string" and not seen[k] and #out < 80 then
 				seen[k] = true
 				table.insert(out, k)
@@ -453,7 +482,7 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 	function Fn.BuildReport(withLog)
 		local features = state.features and Fn.ActiveFeatureList() or {}
 		local errors = {}
-		for _, entry in ipairs(errorLog) do
+		for _, entry in errorLog do
 			if type(entry) == "table" then
 				local line = tostring(entry.time or "") .. " " .. tostring(entry.text or "")
 				if entry.traceback and entry.traceback ~= "" then
@@ -577,8 +606,7 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 	end
 
 	function Fn.CopyText(text, label, fileName)
-		local copyFn = getgenv and getgenv().setclipboard or setclipboard
-		if type(copyFn) == "function" and pcall(copyFn, text) then
+		if Core.CopyToClipboard(text) then
 			Fn.Notify("Bug Report", label .. " copied to clipboard.", "success")
 			return true
 		end
@@ -712,7 +740,21 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 			if not infoParagraph.Instance.Parent or lib.Unloaded then
 				break
 			end
-			pcall(Fn.RefreshInfo)
+			local win = tab and tab._window
+			if (not win or win._state == "open") and infoParagraph.Instance.Visible then
+				local isVis = true
+				local p = infoParagraph.Instance.Parent
+				while p and p ~= lib._Root do
+					if p:IsA("GuiObject") and not p.Visible then
+						isVis = false
+						break
+					end
+					p = p.Parent
+				end
+				if isVis then
+					pcall(Fn.RefreshInfo)
+				end
+			end
 		end
 	end)
 
@@ -820,8 +862,7 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 		Description = "Copies filtered console entries without config state",
 		Icon = "terminal",
 		Callback = function()
-			local copyFn = getgenv and getgenv().setclipboard or setclipboard
-			if type(copyFn) == "function" and pcall(copyFn, Fn.ReadGameLog()) then
+			if Core.CopyToClipboard(Fn.ReadGameLog()) then
 				Fn.Notify("Bug Report", "Game log copied to clipboard.", "success")
 			else
 				Fn.Notify("Bug Report", "Clipboard unsupported; use Save Report to File.", "warning")
@@ -912,10 +953,10 @@ function BugReportManager:BuildBugReportSection(tab, opts)
 	})
 
 	local missingMap, capRows = {}, {}
-	for _, fnName in ipairs(capMissing) do
+	for _, fnName in capMissing do
 		missingMap[fnName] = true
 	end
-	for _, fnName in ipairs(capList) do
+	for _, fnName in capList do
 		table.insert(capRows, {
 			name = fnName,
 			state = missingMap[fnName] and "Missing" or "OK",
